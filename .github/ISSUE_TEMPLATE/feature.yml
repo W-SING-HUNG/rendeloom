@@ -1,0 +1,35 @@
+name: Feature request / 功能建议
+description: Describe a real scheduling need and where the current workflow falls short.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggestions are welcome in Chinese or English. Please describe the workflow rather than sharing private calendar, team or contact information.
+        欢迎中文和英文建议。描述使用场景，不要公开私人资料。
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do? / 你要完成什么？
+      description: Who is organizing, what participants need and how often this happens.
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current workflow / 现在如何解决？
+      description: What currently works, where coordination takes extra effort, and any workaround you use.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Proposed outcome / 希望实现的结果
+      description: What people would see or be able to accomplish. A specific design is optional.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional context / 补充
+      description: Examples, accessibility concerns or constraints. Fictional data only.

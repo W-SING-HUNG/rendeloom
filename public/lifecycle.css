@@ -1,0 +1,123 @@
+.lifecycle-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 15px 18px;
+  background: #edf4ff;
+  border: 1px solid #d3e1f8;
+  border-radius: 11px;
+  margin: 20px 0;
+  color: #254b8c;
+}
+.lifecycle-banner.closed {
+  background: #f5f3ec;
+  border-color: #e4ddca;
+  color: #675523;
+}
+.lifecycle-banner p {
+  margin: 3px 0 0;
+  font-size: 0.9rem;
+  color: inherit;
+}
+.lifecycle-banner span:first-child {
+  padding-top: 2px;
+}
+.lifecycle-tools {
+  margin-top: 18px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line, #e0e6df);
+}
+.lifecycle-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 17px;
+}
+.lifecycle-title h3 {
+  margin: 0;
+}
+.lifecycle-deadline-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.lifecycle-toggle {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-bottom: 4px !important;
+}
+.lifecycle-toggle input {
+  width: 19px;
+  height: 19px;
+}
+.lifecycle-tools form {
+  margin-bottom: 14px;
+}
+.lifecycle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.lifecycle-actions .btn {
+  min-height: 40px;
+}
+.lifecycle-tools > .hint {
+  font-size: 0.85rem;
+}
+.lifecycle-optional {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e9e1;
+}
+.lifecycle-optional summary {
+  font-weight: 650;
+  cursor: pointer;
+  min-height: 40px;
+}
+.lifecycle-optional summary small {
+  color: var(--muted, #647063);
+  font-weight: 400;
+}
+.lifecycle-optional p {
+  margin: 4px 0 12px;
+}
+.duplicate-dialog {
+  width: min(100% - 28px, 520px);
+  max-height: 90vh;
+  overflow: auto;
+}
+.duplicate-dialog .lifecycle-preview {
+  max-height: 184px;
+  overflow-y: auto;
+  margin: 10px 0 12px;
+  padding-left: 25px;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.duplicate-dialog .lifecycle-preview li {
+  padding: 4px 0;
+}
+.lifecycle-readonly .plain-list li {
+  align-items: flex-start;
+}
+@media (max-width: 480px) {
+  .lifecycle-deadline-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lifecycle-actions .btn {
+    flex: 1 1 auto;
+  }
+  .lifecycle-title {
+    align-items: flex-start;
+  }
+}
+
+.first-poll-actions {
+  justify-content: center;
+  margin: 1.1rem auto 0;
+  flex-wrap: wrap;
+}

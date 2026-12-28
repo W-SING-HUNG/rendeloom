@@ -1,0 +1,740 @@
+import { t as rlText, locale, publicLink } from "./i18n.js";
+import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, revealRecordedResponse } from "./mobile-flow.js";
+import {
+  $,
+  $$,
+  put,
+  ic,
+  kicker,
+  esc,
+  api,
+  state,
+  go,
+  bindForm,
+  errbox,
+  formError,
+  toast,
+  linkButton,
+  durationLabel,
+  day,
+  dt,
+  clock,
+  zones,
+  TZ,
+  copy,
+  confirmAction,
+  canShareInvitation,
+  shareInvitation,
+} from "./ui.js";
+import {
+  eventLabel,
+  repliesOpen,
+  replyNotice,
+  readOnlyResponses,
+  lifecyclePanel,
+  bindLifecycle,
+  shareText,
+} from "./lifecycle-ui.js";
+import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
+import { voteMatrixRows } from "./vote-matrix.js";
+const val = { yes: rlText("可以", "Yes"), maybe: rlText("待定", "Maybe"), no: rlText("不方便", "No") },
+  symbols = { yes: "check", maybe: "maybe", no: "no" };
+let demoBallot = null;
+function tallyDemo(original) {
+  const r = structuredClone(original);
+  if (!demoBallot) return r;
+  r.mine = structuredClone(demoBallot);
+  r.poll.responseCount++;
+  for (let s of r.ranking) s[demoBallot.choices[s.slotId]]++;
+  r.ranking.sort(
+    (a, b) =>
+      a.requiredNo - b.requiredNo ||
+      a.requiredMaybe - b.requiredMaybe ||
+      a.no - b.no ||
+      b.yes - a.yes ||
+      String(r.poll.slots.find((s) => s.id === a.slotId)?.start).localeCompare(
+        String(r.poll.slots.find((s) => s.id === b.slotId)?.start),
+      ),
+  );
+  return r;
+}
+const detailFields = ["title", "description", "location"];
+export function detailValues(value) {
+  return Object.fromEntries(
+    detailFields.map((key) => [key, String(value[key] ?? "")]),
+  );
+}
+export function detailsPayload(form, original) {
+  const next = detailValues(form);
+  for (const key of detailFields) next[key] = next[key].trim().normalize("NFC");
+  if (!next.title) throw Error(rlText("请填写邀约标题。", "Enter a title for this group poll."));
+  for (const [key, max, label] of [
+    ["title", 120, rlText("邀约标题", "Poll title")],
+    ["description", 1000, rlText("活动说明", "Description")],
+    ["location", 180, rlText("地点", "Location")],
+  ]) {
+    if (Array.from(next[key]).length > max)
+      throw Error(label + rlText("最多填写 ", " can contain up to ") + max + rlText(" 个字符。", " characters."));
+  }
+  return { ...next, previous: detailValues(original) };
+}
+export async function pollPage(id, valid = () => true) {
+  const demo = id === null,
+    base = demo ? "" : "/api/polls/" + encodeURIComponent(id);
+  let current = await api(demo ? "/demo-data.json" : base);
+  if (!valid()) return;
+  if (demo && locale() === "en") current = { ...current, poll: { ...current.poll, title: "Weekend pottery get-together", description: "Four friends, one studio. Find an afternoon to make pottery and have tea together.", location: "Riverside Pottery Studio" } };
+  const original = demo ? current : null;
+  const guestShareState = { compactOpen: false };
+  if (demo) current = tallyDemo(original);
+  let zone = TZ,
+    tab =
+      current.isOwner || current.poll.status === "final" ? "results" : "vote",
+    draft = null,
+    detailsDraft = null;
+  const reload = async () => {
+    current = demo ? tallyDemo(original) : await api(base);
+    if (valid()) {
+      const active = document.activeElement,
+        within = active?.closest("#main") || active === document.body;
+      draw();
+      if (within) $('[data-tab="' + tab + '"]')?.focus({ preventScroll: true });
+    }
+  };
+  function capture() {
+    let f = $("#vote");
+    if (!f) return;
+    let fd = new FormData(f);
+    draft = {
+      name: fd.get("name") || "",
+      choices: Object.fromEntries(
+        current.poll.slots
+          .filter((s) => fd.has("s:" + s.id))
+          .map((s) => [s.id, fd.get("s:" + s.id)]),
+      ),
+    };
+  }
+  function draw() {
+    if (!valid()) return;
+    rememberCompactDisclosure($("#guest-share"), guestShareState);
+    let { poll: p, isOwner: host, ranking, mine, people = [] } = current,
+      final = p.status === "final";
+    const guest = !demo && !host;
+    if ((demo && final && tab === "vote") || (!host && tab === "host"))
+      tab = "results";
+    let chosen = p.slots.find((s) => s.id === p.finalSlotId),
+      rows = ranking
+        .map((r) => ({ ...r, slot: p.slots.find((s) => s.id === r.slotId) }))
+        .filter((r) => r.slot),
+      selected = draft || mine || { name: state.user?.name || "", choices: {} };
+    const best = rows.find(
+      (r) =>
+        demo ||
+        (Date.parse(r.slot.start) > Date.now() &&
+          (!host || !current.blockedSlots?.includes(r.slotId))),
+    );
+    let invitation = {
+      title: p.title + " · RendeLoom",
+      text: rlText("一起来选个合适的时间。", "Let's find a time that works."),
+      url: publicLink("/p/" + encodeURIComponent(id || "")),
+    };
+    if (!demo)
+      invitation.text = shareText(p, invitation.url)
+        .split("\n")
+        .slice(0, -1)
+        .join("\n");
+    let nativeShare = !demo && canShareInvitation(invitation);
+    let header =
+      '<div class="crumb"><a href="' +
+      (host ? "/dashboard" : "/") +
+      '">' +
+      (host ? rlText("我的邀约", "My polls") : rlText("首页", "Home")) +
+      "</a> / " +
+      (demo ? rlText("示例邀约", "Example poll") : rlText("邀约详情", "Poll details")) +
+      '</div><div class="poll-head"><div><div class="eyeline"><span class="pill ' +
+      (final ? "done" : "") +
+      '">' +
+      eventLabel(p) +
+      '</span><span class="meta">' +
+      (demo
+        ? rlText("互动示例", "Interactive demo")
+        : current.workspace
+          ? esc(current.workspace.name)
+          : host
+            ? rlText("由你发起", "Organized by you")
+            : rlText("邀请你参与", "You're invited")) +
+      "</span></div><h1>" +
+      esc(p.title) +
+      "</h1>" +
+      (p.description ? '<p class="pre">' + esc(p.description) + "</p>" : "") +
+      '<div class="facts"><span>' +
+      ic("clock") +
+      esc(durationLabel(p.duration)) +
+      "</span>" +
+      (p.location ? "<span>" + ic("pin") + esc(p.location) + "</span>" : "") +
+      "<span>" +
+      ic("group") +
+      Number(p.responseCount) +
+      rlText(' 人已回应</span></div></div><div class="head-action">', " responded</span></div></div><div class=\"head-action\">") +
+      (guest ? '<details id="guest-share" class="compact-disclosure guest-share"' + (compactDisclosureOpen(guestShareState) ? " open" : "") + '><summary><span>' + ic("link",16) + " " + rlText("分享邀请", "Share invitation") + '</span></summary><div class="compact-disclosure-body">' : "") +
+      (demo
+        ? linkButton("/new", rlText("发起自己的邀约", "Create your own group poll"), "plus")
+        : (nativeShare
+            ? '<button type="button" class="btn primary" id="native-share">' +
+              ic("arrow") +
+              rlText("分享邀约</button>", "Share invitation</button>")
+            : "") +
+          '<button type="button" class="btn quiet" id="share">' +
+          ic("link") +
+          rlText("复制邀请链接</button>", "Copy invitation link</button>")) +
+      (guest ? "</div></details>" : "") + "</div></div>";
+    const zoneUi =
+      '<label class="tz-select">' +
+      ic("globe", 16) +
+      rlText('<span class="sr">显示时区</span><select id="zone">', "<span class=\"sr\">Display time zone</span><select id=\"zone\">") +
+      zones(zone) +
+      "</select></label>";
+    let banner = chosen
+      ? '<section class="final-banner"><span>' +
+        ic("flag") +
+        rlText(" 时间定好了</span><strong>", " Confirmed time</span><strong>") +
+        esc(
+          dt(chosen.start, zone, {
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+            weekday: "long",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+          }),
+        ) +
+        '</strong><a href="' +
+        base +
+        '/calendar.ics" download class="btn white">' +
+        ic("save") +
+        rlText(" 加入日历</a></section>", " Add to calendar</a></section>")
+      : "";
+    let tabs =
+      rlText('<div class="poll-tools"><div class="tabs" role="group" aria-label="邀约视图"><button data-tab="vote" aria-pressed="', "<div class=\"poll-tools\"><div class=\"tabs\" role=\"group\" aria-label=\"Poll view\"><button data-tab=\"vote\" aria-pressed=\"") +
+      (tab === "vote") +
+      '" ' +
+      (demo && final ? "disabled" : "") +
+      rlText('>我的回应</button><button data-tab="results" aria-pressed="', ">My response</button><button data-tab=\"results\" aria-pressed=\"") +
+      (tab === "results") +
+      rlText('">时段汇总</button>', "\">Results</button>") +
+      (host
+        ? '<button data-tab="host" aria-pressed="' +
+          (tab === "host") +
+          rlText('">管理</button>', "\">Manage</button>")
+        : "") +
+      "</div>" +
+      zoneUi +
+      "</div>";
+    function vote() {
+      if (!demo && !repliesOpen(p)) return readOnlyResponses(p, mine, zone);
+      return (
+        '<section class="panel ballot"><div class="panel-heading"><div><h2>' +
+        (mine ? rlText("修改我的回应", "Edit my response") : rlText("你的时间合适吗？", "Which times work for you?")) +
+        rlText('</h2><p>为每个时段选一个意向；尚不确定能否参加时，选待定。</p></div></div><form id="vote"><label class="voter-name">你的称呼<input name="name" required maxlength="60" autocomplete="nickname" aria-describedby="voter-name-help" value="', "</h2><p>Choose your availability for each time. Select Maybe if you are not sure you can attend.</p></div></div><form id=\"vote\"><label class=\"voter-name\">Your name<input name=\"name\" required maxlength=\"60\" autocomplete=\"nickname\" aria-describedby=\"voter-name-help\" value=\"") +
+        esc(selected.name) +
+        rlText('" placeholder="大家怎么称呼你？"></label><p class="hint" id="voter-name-help">管理者可见你的称呼；其他参与者只看自己的回应与时段汇总。</p><div id="busy-check"></div>', "\" placeholder=\"How should the organizer address you?\"></label><p class=\"hint\" id=\"voter-name-help\">People who manage this poll can see your name. Other participants see their own responses and the time-slot totals.</p><div id=\"busy-check\"></div>") +
+        responseProgress(p.slots, selected.choices) +
+        '<div class="ballot-slots vote-matrix">' +
+        voteMatrixRows(p.slots, zone, {
+          labels: val, symbols, values: selected.choices, nameForSlot: id => "s:" + id,
+          kind: "poll", duration: p.duration,
+        }) +
+        "</div>" +
+        errbox +
+        '<div class="actions"><button type="submit" class="btn primary">' +
+        (mine ? rlText("保存更改", "Save changes") : rlText("保存回应", "Save response")) +
+        ic("check") +
+        "</button>" +
+        (mine
+          ? rlText('<button type="button" class="text-button" id="withdraw">撤回回应</button>', "<button type=\"button\" class=\"text-button\" id=\"withdraw\">Withdraw response</button>")
+          : "") +
+        '</div><p class="hint">' +
+        (demo
+          ? rlText("示例选择只在当前页面生效。", "Demo responses stay on this page.")
+          : rlText("在同一浏览器打开邀请链接，可以修改自己的回应。", "To edit your response, open the same invitation link in this browser.")) +
+        "</p></form></section>"
+      );
+    }
+    function results() {
+      return (
+        rlText('<section class="panel"><div class="panel-heading"><div><h2>时段汇总</h2><p>', "<section class=\"panel\"><div class=\"panel-heading\"><div><h2>Results</h2><p>") +
+        (p.responseCount
+          ? rlText("优先避开必要成员的冲突，再比较不方便和可以的人数。", "Times are ranked by conflicts for required attendees first, then the group's availability.")
+          : rlText("还没有人回应。把链接发给朋友，结果会出现在这里。", "No responses yet. Share the link with participants to collect their availability.")) +
+        "</p></div>" +
+        (demo
+          ? ""
+          : rlText('<button class="btn quiet small" id="refresh">刷新</button>', "<button class=\"btn quiet small\" id=\"refresh\">Refresh</button>")) +
+        "</div>" + (mine ? recordedResponse({demo}) : "") +
+        '<div class="rank-list">' +
+        rows
+          .map(
+            (r, i) =>
+              '<article class="rank-row"><div class="rank-index">' +
+              String(i + 1).padStart(2, "0") +
+              '</div><div class="rank-main"><div class="rank-title"><strong>' +
+              esc(day(r.slot.start, zone)) +
+              " · " +
+              esc(clock(r.slot.start, zone)) +
+              "</strong>" +
+              (p.finalSlotId === r.slotId
+                ? rlText('<span class="tag">已选定</span>', "<span class=\"tag\">Selected</span>")
+                : r.slotId === best?.slotId && !final && p.responseCount
+                  ? rlText('<span class="tag">优先考虑</span>', "<span class=\"tag\">Recommended</span>")
+                  : "") +
+              '</div><div class="stack" aria-hidden="true">' +
+              Object.keys(val)
+                .map(
+                  (k) =>
+                    '<i class="' +
+                    k +
+                    '" style="flex:' +
+                    Number(r[k]) +
+                    '"></i>',
+                )
+                .join("") +
+              rlText('</div><div class="counts"><span class="y">可以 ', "</div><div class=\"counts\"><span class=\"y\">Yes ") +
+              Number(r.yes) +
+              rlText('</span><span class="m">待定 ', "</span><span class=\"m\">Maybe ") +
+              Number(r.maybe) +
+              rlText('</span><span class="n">不方便 ', "</span><span class=\"n\">No ") +
+              Number(r.no) +
+              "</span></div>" +
+              (r.requiredNo || r.requiredMaybe
+                ? rlText('<p class="hint">必要成员：', "<p class=\"hint\">Required attendees: ") +
+                  Number(r.requiredNo) +
+                  rlText(" 人不方便，", " unavailable, ") +
+                  Number(r.requiredMaybe) +
+                  rlText(" 人待定</p>", " uncertain</p>")
+                : "") +
+              "</div>" +
+              (host && !final
+                ? Date.parse(r.slot.start) <= Date.now()
+                  ? rlText('<span class="pill">时间已过</span>', "<span class=\"pill\">Past time</span>")
+                  : current.blockedSlots?.includes(r.slotId)
+                    ? rlText('<span class="pill">已有安排</span>', "<span class=\"pill\">Already busy</span>")
+                    : '<button class="btn small quiet choose-final" data-slot="' +
+                      esc(r.slotId) +
+                      rlText('">定在此时</button>', "\">Confirm this time</button>")
+                : "") +
+              "</article>",
+          )
+          .join("") +
+        "</div></section>"
+      );
+    }
+    function management() {
+      const fields = detailsDraft?.fields || detailValues(p);
+      return (
+        '<details class="panel edit-details" id="event-details" ' +
+        (detailsDraft?.expanded ? "open" : "") +
+        rlText("><summary>编辑活动信息</summary>", "><summary>Edit event details</summary>") +
+        rlText("<p>修改名称、地点或说明不会改变邀请链接、候选时段和已有回应。", "<p>Changing the title, location or description keeps the invitation link, candidate times and existing responses.") +
+        (final ? rlText("活动已定档，修改后请通知参加者重新下载日历。", " The time is confirmed. Ask participants to download the updated calendar after editing.") : "") +
+        "</p>" +
+        rlText('<form id="edit-details"><label>邀约标题<input name="title" required maxlength="120" value="', "<form id=\"edit-details\"><label>Poll title<input name=\"title\" required maxlength=\"120\" value=\"") +
+        esc(fields.title) +
+        '"></label>' +
+        rlText('<label>地点或会议链接<input name="location" maxlength="180" value="', "<label>Location or meeting link<input name=\"location\" maxlength=\"180\" value=\"") +
+        esc(fields.location) +
+        '"></label>' +
+        rlText('<label>活动说明<textarea name="description" rows="4" maxlength="1000">', "<label>Description<textarea name=\"description\" rows=\"4\" maxlength=\"1000\">") +
+        esc(fields.description) +
+        "</textarea></label>" +
+        errbox +
+        rlText('<div class="actions"><button class="btn primary" type="submit">保存活动信息</button><button type="button" class="btn quiet" id="reload-details" ', "<div class=\"actions\"><button class=\"btn primary\" type=\"submit\">Save event details</button><button type=\"button\" class=\"btn quiet\" id=\"reload-details\" ") +
+        (detailsDraft?.conflict ? "" : "hidden") +
+        rlText(">重新加载活动信息</button></div></form></details>", ">Reload event details</button></div></form></details>") +
+        rlText('<section class="panel"><h2>必要成员</h2><p>标记必须到场的人，排序会优先考虑他们的空闲时间。</p><div class="roster">', "<section class=\"panel\"><h2>Required attendees</h2><p>Mark participants who must attend. Their availability gets priority in the ranking.</p><div class=\"roster\">") +
+        (people.length
+          ? people
+              .map((u, index) => {
+                const ref = String(u.id).slice(0, 8).toUpperCase();
+                const personTitle = u.name + " · #" + ref;
+                return (
+                  '<div class="roster-person"><div class="roster-identity"><i class="initial">' +
+                  esc([...u.name][0]) +
+                  "</i><span><strong>" +
+                  esc(u.name) +
+                  rlText("</strong><small>回应 #", "</strong><small>Response #") +
+                  esc(ref) +
+                  '</small></span></div><div class="roster-actions"><label class="required-box"><input type="checkbox" data-person="' +
+                  esc(u.id) +
+                  '" aria-label="' +
+                  esc(personTitle + rlText("，标记为必要成员", ", mark as required")) +
+                  '" ' +
+                  (u.required ? "checked " : "") +
+                  (final ? "disabled" : "") +
+                  rlText("> 必要成员</label>", "> Required</label>") +
+                  (!final
+                    ? '<button type="button" class="remove-person" data-remove="' +
+                      esc(u.id) +
+                      '" aria-label="' +
+                      esc(rlText("移除 ", "Remove ") + personTitle + rlText(" 的回应", "'s response")) +
+                      rlText('">移除</button>', "\">Remove</button>")
+                    : "") +
+                  "</div></div>"
+                );
+              })
+              .join("")
+          : rlText('<p class="hint">有人回应后，就能在这里标记。</p>', "<p class=\"hint\">Participants will appear here after they respond.</p>")) +
+        rlText('</div></section><div class="panel"><h2>邀约设置</h2>', "</div></section><div class=\"panel\"><h2>Poll settings</h2>") +
+        (final
+          ? rlText('<p>需要另选时间？重新开放后，大家可以修改回应。</p><button class="btn quiet" id="reopen">重新征集时间</button>', "<p>Need a different time? Reopen responses to let participants update their availability.</p><button class=\"btn quiet\" id=\"reopen\">Reopen responses</button>")
+          : "") +
+        (current.canMove && !demo
+          ? rlText('<form id="move-poll"><label>所属空间<select name="workspaceId"><option>正在读取…</option></select></label>', "<form id=\"move-poll\"><label>Team space<select name=\"workspaceId\"><option>Loading…</option></select></label>") +
+            errbox +
+            rlText('<button type="submit" class="btn quiet small" disabled>移动邀约</button></form>', "<button type=\"submit\" class=\"btn quiet small\" disabled>Move poll</button></form>")
+          : "") +
+        (!demo ? lifecyclePanel(p) : "") +
+        rlText('<details class="danger"><summary>删除邀约</summary><p>所有回应和这个邀请链接都会被移除。</p><button class="btn danger-btn" id="delete-poll">删除这个邀约</button></details></div>', "<details class=\"danger\"><summary>Delete poll</summary><p>All responses and this invitation link will be removed.</p><button class=\"btn danger-btn\" id=\"delete-poll\">Delete this poll</button></details></div>")
+      );
+    }
+    put(
+      '<section class="wrap page poll-page' + (guest ? " guest-poll-page" : "") + '">' +
+        header +
+        (mine && !demo
+          ? rlText('<p class="response-ref">你的回应编号 #', "<p class=\"response-ref\">Your response #") +
+            esc(String(mine.id).slice(0, 8).toUpperCase()) +
+            "</p>"
+          : "") +
+        banner +
+        (!demo ? replyNotice(p, zone) : "") +
+        tabs +
+        (tab === "vote" ? vote() : tab === "host" ? management() : results()) +
+        (!demo && !host && (final || (mine && tab === "results")) ? '<aside class="actions" aria-label="' + rlText("开始另一份邀约", "Start another poll") + '"><span class="hint">' + rlText("还想安排下一次见面？", "Planning your next get-together?") + "</span>" + linkButton("/new", rlText("发起自己的邀约", "Create your own group poll"), "plus", "quiet") + "</aside>" : "") +
+        "</section>",
+      p.title,
+    );
+    if (!demo && host && tab === "host")
+      bindLifecycle({
+        event: p,
+        base,
+        urlPrefix: "/p/",
+        workspace: current.workspace,
+        refresh: reload,
+        valid,
+      });
+    const move = $("#move-poll");
+    if (move)
+      api("/api/workspaces")
+        .then(({ workspaces = [] }) => {
+          if (!move.isConnected) return;
+          $("select", move).innerHTML =
+            rlText('<option value="">个人空间</option>', "<option value=\"\">Personal workspace</option>") +
+            workspaces
+              .filter((w) => ["owner", "editor"].includes(w.role))
+              .map(
+                (w) =>
+                  '<option value="' +
+                  esc(w.id) +
+                  '" ' +
+                  (current.workspace?.id === w.id ? "selected" : "") +
+                  ">" +
+                  esc(w.name) +
+                  "</option>",
+              )
+              .join("");
+          $("button", move).disabled = false;
+          bindForm(move, async (fd) => {
+            if (
+              !(await confirmAction(
+                rlText("移动邀约", "Move poll"),
+                rlText("变更所属空间会同时改变管理权限。", "Changing the team space also changes who can manage the poll."),
+                rlText("确认移动", "Confirm move"),
+              ))
+            )
+              return;
+            await api(base + "/workspace", "PUT", {
+              workspaceId: fd.get("workspaceId") || null,
+            });
+            await reload();
+            toast(rlText("邀约已移动", "Poll moved"));
+          });
+        })
+        .catch(() => {
+          if (move.isConnected)
+            $("select", move).innerHTML =
+              rlText("<option>工作区暂不可用，请刷新。</option>", "<option>Team spaces unavailable. Refresh to try again.</option>");
+        });
+    if (guest) bindCompactDisclosure($("#guest-share"), guestShareState);
+    if (!demo) $("#share").onclick = () => copy(invitation.url);
+    if (nativeShare)
+      $("#native-share").onclick = () =>
+        shareInvitation(invitation).catch(() =>
+          toast(rlText("暂时无法打开分享，请使用复制链接。", "Sharing is unavailable. Please copy the link instead.")),
+        );
+    $$("[data-tab]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          capture();
+          tab = b.dataset.tab;
+          draw();
+          $('[data-tab="' + tab + '"]').focus({ preventScroll: true });
+        }),
+    );
+    $("#zone").onchange = (e) => {
+      capture();
+      zone = e.target.value;
+      draw();
+      $("#zone").focus({ preventScroll: true });
+    };
+    const refresh = $("#refresh");
+    if (refresh)
+      refresh.onclick = async () => {
+        refresh.disabled = true;
+        try {
+          await reload();
+          toast(rlText("汇总已更新", "Results refreshed"));
+        } catch (e) {
+          toast(e.message);
+        } finally {
+          refresh.disabled = false;
+        }
+      };
+    let f = $("#vote");
+    if (f) {
+      bindResponseProgress(f, p.slots, (id) => "s:" + id);
+      const mount = $("#busy-check");
+      import("./busy-calendar.js")
+        .then((x) => {
+          if (mount.isConnected)
+            x.mountBusyCheck(mount, {
+              slots: p.slots,
+              duration: p.duration,
+              timezone: zone,
+            });
+        })
+        .catch(() => {});
+      bindForm(f, async (fd) => {
+        const name = fd.get("name").trim(),
+          choices = Object.fromEntries(
+            p.slots.map((s) => [s.id, fd.get("s:" + s.id)]),
+          );
+        if (!name) throw Error(rlText("请填写称呼。", "Enter your name."));
+        if (demo) demoBallot = { id: "self", name, choices };
+        else await api(base + "/ballot", "PUT", { name, choices });
+        draft = null;
+        tab = "results";
+        await reload();
+        if (valid() && current.mine) {
+          revealRecordedResponse();
+          toast(rlText("回应已保存", "Response saved"));
+        }
+      });
+      let w = $("#withdraw");
+      if (w)
+        w.onclick = async () => {
+          if (
+            !(await confirmAction(
+              rlText("撤回你的回应？", "Withdraw your response?"),
+              rlText("撤回后，你的选择将从汇总中移除。", "Your choices will be removed from the results."),
+              rlText("撤回", "Withdraw"),
+            ))
+          )
+            return;
+          try {
+            if (demo) demoBallot = null;
+            else await api(base + "/ballot", "DELETE");
+            draft = null;
+            await reload();
+            toast(rlText("回应已撤回", "Response withdrawn"));
+          } catch (e) {
+            toast(e.message);
+          }
+        };
+    }
+    $$(".choose-final").forEach(
+      (b) =>
+        (b.onclick = async () => {
+          let slot = p.slots.find((s) => s.id === b.dataset.slot);
+          if (
+            !(await confirmAction(
+              rlText("定在这个时间？", "Confirm this time?"),
+              dt(slot.start, zone) + rlText("。定下后将关闭回应，并开放日历下载。", ". Confirming closes responses and makes the calendar download available."),
+              rlText("定下时间", "Confirm time"),
+            ))
+          )
+            return;
+          b.disabled = true;
+          try {
+            await api(base + "/finalize", "POST", { slotId: slot.id });
+            await reload();
+            toast(rlText("时间已定好", "Time confirmed"));
+          } catch (e) {
+            toast(e.message);
+          } finally {
+            b.disabled = false;
+          }
+        }),
+    );
+    $$("[data-person]").forEach(
+      (b) =>
+        (b.onchange = async () => {
+          b.disabled = true;
+          try {
+            await api(
+              base + "/people/" + encodeURIComponent(b.dataset.person),
+              "PUT",
+              { required: b.checked },
+            );
+            await reload();
+            toast(rlText("必要成员已更新", "Required attendees updated"));
+          } catch (e) {
+            b.disabled = false;
+            b.checked = !b.checked;
+            toast(e.message);
+          }
+        }),
+    );
+    $$("[data-remove]").forEach(
+      (b) =>
+        (b.onclick = async () => {
+          const person = people.find((x) => x.id === b.dataset.remove);
+          if (!person) return;
+          const name =
+            person.name + " · #" + String(person.id).slice(0, 8).toUpperCase();
+          if (
+            !(await confirmAction(
+              rlText("移除此回应？", "Remove this response?"),
+              name + rlText(" 的选择将从汇总中移除。该参与者之后仍可重新回应。", "'s choices will be removed from the results. They can respond again later."),
+              rlText("移除回应", "Remove response"),
+            ))
+          )
+            return;
+          b.disabled = true;
+          try {
+            await api(
+              base + "/people/" + encodeURIComponent(person.id),
+              "DELETE",
+            );
+            await reload();
+            toast(rlText("这份回应已移除", "Response removed"));
+          } catch (e) {
+            b.disabled = false;
+            toast(e.message);
+          }
+        }),
+    );
+    const editor = $("#edit-details");
+    if (editor) {
+      const disclosure = $("#event-details"),
+        refresh = $("#reload-details");
+      const original = detailsDraft?.previous || detailValues(p);
+      const remember = () => {
+        if (!editor.isConnected) return;
+        const fields = Object.fromEntries(new FormData(editor));
+        detailsDraft = {
+          previous: original,
+          fields,
+          expanded: disclosure.open,
+          conflict: !!detailsDraft?.conflict,
+        };
+      };
+      disclosure.addEventListener("toggle", remember);
+      editor.addEventListener("input", remember);
+      refresh.addEventListener("click", async () => {
+        if (
+          !(await confirmAction(
+            rlText("重新加载活动信息？", "Reload event details?"),
+            rlText("将使用最新的活动信息，并清除本次未保存的编辑。", "Load the latest details and discard your unsaved changes."),
+            rlText("重新加载", "Reload"),
+          ))
+        )
+          return;
+        try {
+          const latest = await api(base);
+          if (!valid()) return;
+          current = latest;
+          detailsDraft = {
+            previous: detailValues(current.poll),
+            fields: detailValues(current.poll),
+            expanded: true,
+            conflict: false,
+          };
+          draw();
+          $("#event-details summary")?.focus();
+          toast(rlText("已加载最新活动信息", "Latest event details loaded"));
+        } catch (e) {
+          toast(e.message);
+        }
+      });
+      bindForm(editor, async (fd) => {
+        const payload = detailsPayload(Object.fromEntries(fd), original);
+        remember();
+        const inputs = $$("input, textarea", editor);
+        inputs.forEach((i) => (i.readOnly = true));
+        try {
+          await api(base + "/details", "PUT", payload);
+        } catch (e) {
+          if (e.status === 409) {
+            detailsDraft.conflict = true;
+            refresh.hidden = false;
+            throw Error(rlText("活动信息刚刚更新，请刷新后再编辑。", "The event details changed. Refresh before editing again."));
+          }
+          throw e;
+        } finally {
+          inputs.forEach((i) => (i.readOnly = false));
+        }
+        detailsDraft = null;
+        try {
+          await reload();
+          if (valid()) toast(rlText("活动信息已保存", "Event details saved"));
+        } catch (e) {
+          if (valid()) {
+            current.poll = { ...current.poll, ...detailValues(payload) };
+            draw();
+            toast(rlText("活动信息已保存。重新加载可查看最新回应。", "Event details saved. Reload to see the latest responses."));
+          }
+        }
+      });
+    }
+    let re = $("#reopen");
+    if (re)
+      re.onclick = async () => {
+        if (
+          !(await confirmAction(
+            rlText("重新征集时间？", "Reopen responses?"),
+            rlText("已下载的日历不会自动更新。", "Downloaded calendars will not update automatically."),
+            rlText("重新开放", "Reopen"),
+          ))
+        )
+          return;
+        try {
+          await api(base + "/reopen", "POST", {});
+          tab = "results";
+          await reload();
+          toast(rlText("已重新开放回应", "Responses reopened"));
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+    let del = $("#delete-poll");
+    if (del)
+      del.onclick = async () => {
+        if (
+          !(await confirmAction(
+            rlText("永久删除这个邀约？", "Permanently delete this poll?"),
+            rlText("所有回应和邀请链接都无法恢复。", "All responses and invitation links will be lost."),
+            rlText("永久删除", "Delete permanently"),
+          ))
+        )
+          return;
+        try {
+          await api(base, "DELETE");
+          go("/dashboard");
+          toast(rlText("邀约已删除", "Poll deleted"));
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+  }
+  draw();
+}

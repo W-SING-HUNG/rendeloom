@@ -1,0 +1,17 @@
+node_modules/
+dist/
+public/downloads/
+data/
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.db
+.wrangler/
+.DS_Store
+coverage/
+playwright-report/
+test-results/
+
+__pycache__/
+*.pyc

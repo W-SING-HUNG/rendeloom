@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chooseSeries} from '../src/series-engine.mjs';
+
+const base=Date.parse('2031-03-09T06:00:00Z');
+const mkSlot=(id,mins)=>({id,start:new Date(base+mins*60_000).toISOString()});
+const cmp=(a,b)=>{for(let i=0;i<a.length;i++) {if(a[i]!==b[i]) return a[i]<b[i]?-1:1;} return 0;};
+
+// Independent, intentionally simple oracle: enumerate bit subsets rather than
+// production's recursive search; sort per-member confirmed attendance rather
+// than using its histogram or calling its scoring helpers.
+function oracle(slots, people, count, duration) {
+  const ordered=[...slots].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||a.id.localeCompare(b.id));
+  let best=null, score=null;
+  for(let mask=0;mask<2**ordered.length;mask++){
+    const selected=ordered.filter((_,i)=>(mask>>>i)&1);
+    if(selected.length!==count)continue;
+    if(selected.some((s,i)=>i&&Date.parse(s.start)<Date.parse(selected[i-1].start)+duration*60_000))continue;
+    const rows=people.map(p=>({required:p.required,answers:selected.map(s=>p.choices[s.id]??'no')}));
+    const countState=(rows,state)=>rows.flatMap(row=>row.answers).filter(a=>a===state).length;
+    const lex=rows.map(row=>row.answers.filter(a=>a==='yes').length).sort((a,b)=>a-b).map(v=>-v);
+    const q=rows.filter(row=>row.required);
+    const s=[countState(q,'no'),countState(q,'maybe'),...lex,
+      countState(rows,'no'),-countState(rows,'yes'),...selected.map(x=>ordered.indexOf(x))];
+    if(score===null||cmp(s,score)<0){score=s;best=selected.map(x=>x.id);}
+  }
+  return best;
+}
+function rng(seed){let n=seed>>>0;return limit=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n%limit;};}
+function shuffled(xs,random){const a=[...xs];for(let i=a.length-1;i>0;i--){const j=random(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+test('multi-session recommendation agrees with independent exhaustive leximin oracle across 250 inputs',()=>{
+ const random=rng(0x19187bb);
+ for(let round=0;round<250;round++){
+   const count=2+random(4),size=3+random(8),p=random(11),duration=[30,60,90,120][random(4)];
+   let step=0;
+   const slots=Array.from({length:size},(_,i)=>{step+=15+15*random(8);return mkSlot('t'+i,step);});
+   const people=Array.from({length:p},(_,i)=>({id:'p'+i,required:random(3)===0,choices:Object.fromEntries(slots.map(s=>[s.id,['no','maybe','yes'][random(3)]]))}));
+   const expected=oracle(slots,people,count,duration);
+   const actual=chooseSeries(shuffled(slots,random),shuffled(people,random),count,duration);
+   assert.deepEqual(actual?.slotIds??null,expected,'round '+round);
+   if(actual){
+      assert.equal(actual.nonOverlapping,true);
+      assert.equal(actual.slotIds.length,count);
+      assert.equal(actual.histogram.reduce((a,b)=>a+b,0),p);
+      assert.equal(actual.coverage.length,p);
+      assert.equal(actual.perSession.reduce((sum,s)=>sum+s.yes+s.no+s.maybe,0),count*p);
+   }
+ }
+});
+
+test('half-open duration permits touching slots and rejects one-minute overlap even across DST date',()=>{
+ const slots=[mkSlot('first',30),mkSlot('touches',90),mkSlot('overlaps',89)];
+ assert.deepEqual(chooseSeries(slots,[],2,60).slotIds,['first','touches']);
+ assert.equal(chooseSeries([slots[0],slots[2]],[],2,60),null);
+});
+
+test('necessary-member priority dominates maximizing aggregate confirmations',()=>{
+ const slots=[mkSlot('a',0),mkSlot('b',60),mkSlot('c',120)];
+ const people=[{id:'required',required:true,choices:{a:'no',b:'yes',c:'yes'}},
+ ...Array.from({length:10},(_,i)=>({id:'p'+i,choices:{a:'yes',b:'no',c:'yes'}}))];
+ assert.deepEqual(chooseSeries(slots,people,2,60).slotIds,['b','c']);
+});
+
+test('leximin gives every member a turn rather than repeatedly favoring a majority',()=>{
+ const slots=[mkSlot('a',0),mkSlot('b',60),mkSlot('c',120)];
+ const people=[{id:'rare',choices:{a:'no',b:'no',c:'yes'}},
+ ...Array.from({length:8},(_,i)=>({id:'p'+i,choices:{a:'yes',b:'yes',c:'no'}}))];
+ const result=chooseSeries(slots,people,2,60);
+ assert.deepEqual(result.slotIds,['a','c']);
+ assert.equal(result.allCovered,true);
+ assert.equal(result.histogram[0],0);
+});
+
+test('maximum supported input is deterministic and returns valid aggregate accounting',()=>{
+ const random=rng(0xb17a), slots=Array.from({length:18},(_,i)=>mkSlot('s'+i,60*i));
+ const people=Array.from({length:80},(_,i)=>({id:'p'+i,required:i<4,
+  choices:Object.fromEntries(slots.map(s=>[s.id,['yes','maybe','no'][random(3)]]))}));
+ const first=chooseSeries(slots,people,5,60);
+ const second=chooseSeries([...slots].reverse(),[...people].reverse(),5,60);
+ assert.deepEqual(first.slotIds,second.slotIds);
+ assert.equal(first.slotIds.length,5);
+ assert.equal(first.histogram.reduce((a,b)=>a+b,0),80);
+ assert.equal(first.perSession.reduce((n,s)=>n+s.yes+s.no+s.maybe,0),400);
+ assert.ok(first.evaluated>0);
+ assert.equal(chooseSeries([...slots,mkSlot('too-many',10000)],people,5,60),null);
+ assert.equal(chooseSeries(slots,[...people,people[0]],5,60),null);
+});

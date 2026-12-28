@@ -1,0 +1,132 @@
+:root {
+  color-scheme: light;
+  font-family:
+    system-ui,
+    -apple-system,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  color: #20242e;
+  background: #f8f8f4;
+  font-size: 16px;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: #2044bb;
+  text-underline-offset: 4px;
+}
+a:focus-visible {
+  outline: 3px solid #bc760c;
+  outline-offset: 4px;
+}
+nav,
+main,
+footer {
+  width: min(680px, calc(100% - 3rem));
+  margin: auto;
+}
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.35rem 0;
+  border-bottom: 1px solid #d9dad5;
+}
+nav > a:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+  font-weight: 750;
+  font-size: 1.18rem;
+  letter-spacing: -0.035em;
+  color: #151b28;
+  text-decoration: none;
+}
+nav img {
+  width: 26px;
+  height: 26px;
+}
+main {
+  padding: clamp(2.5rem, 7vw, 5rem) 0 3rem;
+}
+main > p:first-child {
+  color: #3155c6;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+h1 {
+  font-size: clamp(2.2rem, 8vw, 3.6rem);
+  margin: 0.3rem 0 1rem;
+  letter-spacing: -0.06em;
+}
+h2 {
+  font-size: 1.35rem;
+  margin: 2.3rem 0 0.45rem;
+}
+p,
+li {
+  line-height: 1.9;
+  margin: 0.5rem 0;
+}
+ul {
+  padding-left: 1.35rem;
+}
+footer {
+  border-top: 1px solid #d9dad5;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem 0 2rem;
+  color: #525964;
+}
+.download-row {
+  margin: 2rem 0;
+}
+.download {
+  display: inline-block;
+  font-weight: 680;
+  background: #244bd7;
+  color: white;
+  text-decoration: none;
+  padding: 0.72em 1.15em;
+  border-radius: 0.7em;
+  margin-right: 0.8rem;
+}
+pre {
+  overflow: auto;
+  padding: 1rem 1.3rem;
+  background: #e9ecf1;
+  border-radius: 0.5rem;
+}
+code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.download:hover {
+  background: #1939a4;
+}
+
+.reader-links { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:.6rem 1rem; }
+nav { gap: .65rem; flex-wrap: wrap; }
+@media(max-width:420px){.reader-links {gap:.65rem;} nav {font-size:.92rem;} }
+/* Keep each recovery route intact when the two actions cannot share a row. */
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.not-found-actions > a {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}

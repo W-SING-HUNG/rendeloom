@@ -1,0 +1,38 @@
+{
+  "name": "Motion Mini",
+  "entry": "framer-motion/dist/dom-mini.js",
+  "license": "MIT",
+  "sha256": "e0b3c548605dc9636334475ee390505672fe854dced88c819a1434083530dfd7",
+  "bytes": 13184,
+  "packages": [
+    {
+      "name": "motion",
+      "version": "15.0.3",
+      "license": "MIT",
+      "resolved": "https://registry.npmjs.org/motion/-/motion-15.0.3.tgz",
+      "integrity": "sha512-TNEN/ALprlMM/uhPSZyTnf3volbuE383YZ2U54Vs46KMahPt6nUu6uE5/d/S3IkGgkFiF4Eo/x4bbgjP/8JBgQ=="
+    },
+    {
+      "name": "framer-motion",
+      "version": "15.0.3",
+      "license": "MIT",
+      "resolved": "https://registry.npmjs.org/framer-motion/-/framer-motion-15.0.3.tgz",
+      "integrity": "sha512-JTZdDOaGU8bSoBSuZfgd6ChDjS69q3ikNblzl0BCzYAT54thl14AO3/l8vzJDZljazP1/Kf7AviquG89TkpJVA=="
+    },
+    {
+      "name": "motion-dom",
+      "version": "15.0.3",
+      "license": "MIT",
+      "resolved": "https://registry.npmjs.org/motion-dom/-/motion-dom-15.0.3.tgz",
+      "integrity": "sha512-eqM+FHP/Xs49ZkeDbb6FTUeq/XETWiUgKESk5eMRhPYU2F0rg9plGEjMDw9q6+5GNSHjtl8VeOVJdCfHF5qsRQ=="
+    },
+    {
+      "name": "motion-utils",
+      "version": "15.0.0",
+      "license": "MIT",
+      "resolved": "https://registry.npmjs.org/motion-utils/-/motion-utils-15.0.0.tgz",
+      "integrity": "sha512-n1UOgSR8ec3XouH9/QG9JCPYgnzzETEAYtbb1CzMHgm2n2hz+udAY30PzyecDOsSBd8Mh7ZdOq3VwyqQieAnFg=="
+    }
+  ],
+  "homepage": "https://motion.dev/docs/animate"
+}

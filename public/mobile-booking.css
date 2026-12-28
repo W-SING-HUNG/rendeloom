@@ -1,0 +1,78 @@
+.booking-step,
+.booking-change-time,
+.booking-selection-mark,
+.booking-selection-summary .meta {
+  display: none;
+}
+.booking-selection-summary p {
+  margin: 0 0 18px;
+}
+@media (max-width:600px), (max-width:900px) and (max-height:500px) and (pointer:coarse) {
+  .booking-layout.is-confirmation > .booking-date-pane,
+  .booking-layout.is-choosing > .booking-form-pane {
+    display: none;
+  }
+  .booking-layout .booking-step {
+    display: block;
+    color: var(--blue);
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin: 0 0 7px;
+  }
+  .booking-selection-summary {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--paper, #fff);
+  }
+  .booking-selection-summary .meta {
+    display: block;
+    font-weight: 650;
+  }
+  .booking-selection-summary p {
+    color: var(--ink);
+    margin: 2px 0 0;
+  }
+  .booking-selection-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    background: #e3ebff;
+    color: #2146b5;
+    border-radius: 9px;
+  }
+  .booking-change-time {
+    display: inline-flex;
+    width: 100%;
+    margin: 12px 0 18px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .booking-public .booking-form-pane .panel {
+    margin-bottom: 0;
+  }
+}
+@media (min-width:320px) and (max-width:600px) {
+  .booking-date-pane .booking-times {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+  .booking-date-pane .time-button {
+    min-width: 0;
+    min-height: 52px;
+  }
+  .booking-date-pane .time-button strong {
+    white-space: nowrap;
+  }
+  .booking-date-pane .time-button small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width:600px), (max-width:900px) and (max-height:500px) and (pointer:coarse) {
+  .booking-selection-summary { scroll-margin-top: 12px; }
+}

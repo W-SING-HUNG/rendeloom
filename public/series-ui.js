@@ -1,0 +1,865 @@
+import { t as rlText, publicLink } from "./i18n.js";
+import { reveal } from "./motion.js";
+import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, focusVisible, revealRecordedResponse } from "./mobile-flow.js";
+import { activityMode, activityMatches, activityCounts, activityLabel, activityFilterOptions } from "./activity-overview.js";
+import {
+  $,
+  $$,
+  put,
+  api,
+  state,
+  go,
+  ic,
+  esc,
+  kicker,
+  linkButton,
+  bindForm,
+  errbox,
+  toast,
+  confirmAction,
+  copy,
+  shareInvitation,
+  dt,
+  zones,
+  TZ,
+  localDate,
+  wallToISO,
+  durationLabel,
+} from "./ui.js";
+import {
+  eventLabel,
+  repliesOpen,
+  replyNotice,
+  readOnlyResponses,
+  lifecyclePanel,
+  bindLifecycle,
+  shareText,
+  newDeadlineFields,
+  deadlineFromForm,
+} from "./lifecycle-ui.js";
+import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
+import { voteMatrixRows } from "./vote-matrix.js";
+async function workspacesForWrite() {
+  const r = await api("/api/workspaces");
+  return (r.workspaces || []).filter((x) =>
+    ["owner", "editor"].includes(x.role),
+  );
+}
+const spaceOption = (spaces, wid) =>
+  rlText('<option value="">个人空间</option>', "<option value=\"\">Personal workspace</option>") +
+  spaces
+    .map(
+      (w) =>
+        '<option value="' +
+        esc(w.id) +
+        '" ' +
+        (w.id === wid ? "selected" : "") +
+        ">" +
+        esc(w.name) +
+        "</option>",
+    )
+    .join("");
+const slug = (s) => encodeURIComponent(s);
+const note = (s) => '<p class="hint">' + esc(s) + "</p>";
+const fmt = (s, z) =>
+  dt(s.start, z, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+const choices = { yes: rlText("可以", "Yes"), maybe: rlText("待定", "Maybe"), no: rlText("不方便", "No") };
+const button = (title, id, clazz = "btn quiet") =>
+  '<button type="button" class="' +
+  clazz +
+  '" id="' +
+  id +
+  '">' +
+  title +
+  "</button>";
+export async function renderSeriesHome(valid) {
+  const { series } = await api("/api/series");
+  if (!valid()) return;
+  put(
+    '<section class="wrap page series-page activity-workbench"><div class="page-heading"><div>' +
+      kicker(rlText("系列排程", "Series plans")) +
+      rlText("<h1>多次相聚，一次敲定</h1><p>一起安排读书会、训练或轮值等多场活动，兼顾每位参与者能出席的场次。</p></div>", "<h1>Plan several meetings at once</h1><p>Arrange reading groups, practice sessions or shifts together, taking each person's attendance into account.</p></div>") +
+      (series.length ? linkButton("/series/new", rlText("新建系列", "New series"), "plus") : "") +
+      "</div>" +
+      (series.length
+        ? '<div class="activity-summary"><div class="list-tools series-list-tools"><label><span class="sr">' +
+          rlText("查看状态", "Filter by status") +
+          '</span><select id="series-filter">' +
+          activityFilterOptions(series) +
+          '</select></label><label class="search activity-search"><span class="sr">' +
+          rlText("搜索系列", "Search series") +
+          '</span><input id="series-search" placeholder="' +
+          rlText("搜索系列标题", "Search series titles") +
+          '" type="search"></label></div><p id="series-result-summary" class="hint" role="status"></p></div><div class="poll-list" id="series-items"></div>'
+        : '<div class="activity-empty"><div class="activity-start"><div class="activity-start-copy"><span class="tile-icon">' +
+          ic("calendar", 26) +
+          '</span>' +
+          rlText("<h2>下次不止约一次</h2><p>一次计划 2–5 场，在最多 18 个候选时间中找到适合大家的组合。</p>", "<h2>Make time for more than one meeting</h2><p>Plan 2–5 sessions together from as many as 18 candidate times.</p>") +
+          linkButton("/series/new", rlText("创建第一个系列", "Create your first series"), "plus") +
+          '</div><div class="activity-start-steps"><div>' + ic("calendar", 20) +
+          '<span><strong>' + rlText("给出候选时间", "Suggest possible times") +
+          '</strong><small>' + rlText("大家一次回应所有候选。", "Everyone responds to the same plan.") +
+          '</small></span></div><div>' + ic("group", 20) +
+          '<span><strong>' + rlText("一起敲定多场活动", "Choose a series of meetings") +
+          '</strong><small>' + rlText("比较每个人可以参加的场次。", "Compare how many sessions each person can attend.") +
+          "</small></span></div></div></div></div>") +
+      "</section>",
+    rlText("系列排程", "Series plans"),
+  );
+  const list = $("#series-items");
+  if (!list) return;
+  const filter = $("#series-filter"), search = $("#series-search"), summary = $("#series-result-summary");
+  function draw(updateCounts = false) {
+    const q = search.value.trim().toLowerCase();
+    const mode = filter.value;
+    const matched = series.filter((x) => x.title.toLowerCase().includes(q));
+    if (updateCounts) {
+      filter.innerHTML = activityFilterOptions(matched);
+      filter.value = mode;
+    }
+    const rows = matched.filter((x) => activityMatches(x, mode));
+    summary.textContent = rlText("显示 " + rows.length + " 个系列", "Showing " + rows.length + (rows.length === 1 ? " series plan" : " series plans"));
+    list.innerHTML = rows.length
+      ? rows.map((s) => {
+        const status = activityMode(s);
+        const meta = [
+          s.sessionCount + rlText(" 场", " sessions"),
+          durationLabel(s.duration) + rlText("/场", " per session"),
+          s.responseCount + rlText(" 人回应", s.responseCount === 1 ? " response" : " responses"),
+        ];
+        if (s.workspaceName) meta.push(s.workspaceName);
+        if (status === "archived") meta.push(eventLabel(s));
+        const deadline = status === "open" && s.replyDeadline
+          ? rlText("截止：", "Deadline: ") + dt(s.replyDeadline, TZ, { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short" })
+          : "";
+        return '<a class="poll-tile activity-list-row" href="/s/' +
+          slug(s.id) + '"><span class="tile-icon">' + ic("calendar", 23) +
+          '</span><div class="tile-main"><strong>' + esc(s.title) +
+          '</strong><span class="activity-meta">' +
+          meta.map((v) => "<span>" + esc(v) + "</span>").join("") +
+          (deadline ? '<span class="activity-deadline">' + esc(deadline) + "</span>" : "") +
+          '</span></div><span class="pill ' + status + '">' + esc(activityLabel(status)) +
+          "</span>" + ic("right") + "</a>";
+      }).join("")
+      : (() => {
+        const noMatch = q ? rlText("没有匹配的系列", "No matching series") : {
+          current: rlText("没有当前系列", "No current series"),
+          open: rlText("没有征集中的系列", "No series collecting responses"),
+          closed: rlText("没有已关闭回应的系列", "No series with responses closed"),
+          final: rlText("没有已确定的系列", "No confirmed series"),
+          archived: rlText("没有已归档的系列", "No archived series"),
+        }[mode];
+        const counts = activityCounts(series);
+        const archivedOnly = !q && mode === "current" && counts.archived > 0;
+        const msg = archivedOnly ? rlText("归档的活动仍可查看。", "Archived plans are still available.") :
+          q || mode !== "current" ? rlText("清除筛选，查看其他系列。", "Clear the filters to see other plans.") :
+          rlText("新建一个系列，安排下次相聚。", "Start a series to plan your next meetings.");
+        return '<div class="activity-no-results"><h2>' + esc(noMatch) + '</h2><p>' + esc(msg) + '</p>' +
+          (archivedOnly ?
+          '<button class="btn quiet small" type="button" id="series-see-archived">' + rlText("查看归档", "View archived") + '</button>' :
+          (q || mode !== "current") ?
+          '<button class="btn quiet small" type="button" id="series-clear-filters">' + rlText("清除筛选", "Clear filters") + '</button>' : "") + '</div>';
+      })();
+    $("#series-see-archived")?.addEventListener("click", () => {
+      filter.value = "archived";
+      draw();
+      filter.focus({ preventScroll: true });
+    });
+    $("#series-clear-filters")?.addEventListener("click", () => {
+      search.value = "";
+      filter.value = "current";
+      draw(true);
+      search.focus({ preventScroll: true });
+    });
+  }
+  search.oninput = () => draw(true);
+  filter.onchange = () => { draw(); reveal(summary, { kind: "switch" }); };
+  draw();
+}
+export async function renderSeriesNew(valid) {
+  const spaces = await workspacesForWrite();
+  if (!valid()) return;
+  const preferred = new URL(location.href).searchParams.get("workspace"),
+    today = localDate(Date.now(), TZ);
+  const optionalState = { compactOpen: false };
+  put(
+    rlText('<section class="wrap page series-page"><div class="crumb"><a href="/series">系列排程</a> / 新建系列</div><div class="page-heading"><div>', "<section class=\"wrap page series-page\"><div class=\"crumb\"><a href=\"/series\">Series plans</a> / New series</div><div class=\"page-heading\"><div>") +
+      kicker(rlText("系列计划", "Series plan")) +
+      rlText('<h1>把接下来几次都约好</h1><p>为每场活动使用相同的时长。参与者对所有候选时段回应。</p></div></div><form id="series-create" class="compose"><div><section class="panel"><div class="panel-heading"><span class="chapter">01</span><h2>系列信息</h2></div><label>系列名称<input name="title" placeholder="例如：一月读书会" required maxlength="120"></label><label>所属空间<select name="workspaceId">', "<h1>Find time for your next few meetings</h1><p>Use the same duration for each session. Participants respond to all the candidate times.</p></div></div><form id=\"series-create\" class=\"compose\"><div><section class=\"panel\"><div class=\"panel-heading\"><span class=\"chapter\">01</span><h2>Series details</h2></div><label>Series title<input name=\"title\" placeholder=\"e.g. January book club\" required maxlength=\"120\"></label><label>Team space<select name=\"workspaceId\">") +
+      spaceOption(spaces, preferred) +
+      rlText('</select></label><div class="row"><label>计划场次<select name="sessionCount">', "</select></label><div class=\"row\"><label>Number of sessions<select name=\"sessionCount\">") +
+      [2, 3, 4, 5].map((n) => "<option>" + n + "</option>").join("") +
+      rlText('</select></label><label>每场时长<select name="duration">', "</select></label><label>Duration per session<select name=\"duration\">") +
+      [15, 30, 45, 60, 90, 120, 180, 240]
+        .map(
+          (n) =>
+            '<option value="' +
+            n +
+            '" ' +
+            (n === 60 ? "selected" : "") +
+            ">" +
+            durationLabel(n) +
+            "</option>",
+        )
+        .join("") +
+      '</select></label></div><details class="compact-disclosure compose-extra"' + (compactDisclosureOpen(optionalState) ? " open" : "") +
+      '><summary><span>' + rlText("地点与说明", "Location and details") + '</span><small>' + rlText("选填", "Optional") + '</small></summary><div class="compact-disclosure-body">' +
+      rlText('<label>地点或会议链接 <small>选填</small><input name="location" maxlength="180"></label><label>活动说明 <small>选填</small><textarea name="description" maxlength="1000" rows="3"></textarea></label>', '<label>Location or meeting link <small>Optional</small><input name="location" maxlength="180"></label><label>Description <small>Optional</small><textarea name="description" maxlength="1000" rows="3"></textarea></label>') +
+      '</div></details></section>' +
+      rlText('<section class="panel"><div class="panel-heading"><span class="chapter">02</span><h2>候选日期</h2></div><label>参考时区<select name="timezone">', '<section class="panel"><div class="panel-heading"><span class="chapter">02</span><h2>Candidate dates</h2></div><label>Reference time zone<select name="timezone">') +
+      zones(TZ) +
+      "</select></label>" +
+      note(rlText("至少 3 个、最多 18 个候选时间。请留出更多选择，确保场次不重叠。", "Choose 3–18 candidate times. Include enough options to schedule all sessions without overlap.")) +
+      '<div id="series-dates"></div>' +
+      button(ic("plus", 16) + rlText(" 添加候选", " Add a candidate"), "series-add", "btn quiet small") +
+      newDeadlineFields() +
+      "</section>" +
+      errbox +
+      rlText('<button class="btn primary" type="submit">创建并分享 ', "<button class=\"btn primary\" type=\"submit\">Create and share ") +
+      ic("arrow") +
+      '</button></div><aside class="compose-aside"><div class="aside-mark">' +
+      ic("group", 30) +
+      rlText("</div><h2>更多时间，照顾更多人</h2><p>推荐组合先尽量避免必到成员无法参加，再考虑哪些人可能在整个系列中缺席。你可以选用推荐，也可以自行决定每场时间。</p><hr><p>", "</div><h2>More times, more opportunities to attend</h2><p>The recommendation prioritizes required attendees, then considers who might miss the entire series. Use it or choose the times yourself.</p><hr><p>") +
+      ic("shield", 16) +
+      rlText(" 管理者可查看回应者称呼和参与覆盖；参与者可查看自己的回应。</p></aside></form></section>", " Organizers see respondent names and individual attendance totals; participants see their own responses.</p></aside></form></section>"),
+    rlText("新建系列", "New series"),
+  );
+  const rows = $("#series-dates"),
+    form = $("#series-create");
+  bindCompactDisclosure($(".compose-extra", form), optionalState);
+  function offset(d, n) {
+    const v = new Date(d + "T12:00:00Z");
+    v.setUTCDate(v.getUTCDate() + n);
+    return v.toISOString().slice(0, 10);
+  }
+  let seq = 0;
+  function add(date, time = "18:00") {
+    if (rows.children.length >= 18) return;
+    const line = document.createElement("div");
+    const n = ++seq;
+    line.className = "slot-input";
+    line.innerHTML =
+      rlText('<label><span class="sr">日期 ', "<label><span class=\"sr\">Date ") +
+      n +
+      '</span><input type="date" value="' +
+      esc(date) +
+      rlText('" required></label><label><span class="sr">时间 ', "\" required></label><label><span class=\"sr\">Time ") +
+      n +
+      '</span><input type="time" value="' +
+      esc(time) +
+      rlText('" required></label><button class="icon-btn remove" aria-label="移除候选 ', "\" required></label><button class=\"icon-btn remove\" aria-label=\"Remove candidate ") +
+      n +
+      '" type="button">' +
+      ic("no") +
+      "</button>";
+    rows.append(line);
+    $("button", line).onclick = () => {
+      if (rows.children.length > 3) {
+        line.remove();
+        sync();
+      }
+    };
+    sync();
+    return line;
+  }
+  function sync() {
+    $$("button", rows).forEach((b) => (b.disabled = rows.children.length <= 3));
+    $("#series-add").disabled = rows.children.length >= 18;
+  }
+  [1, 3, 5, 8].forEach((n) => add(offset(today, n)));
+  $("#series-add").onclick = () => {
+    const last = rows.lastElementChild;
+    const line = add(
+      offset($("input[type=date]", last).value || today, 2),
+      $("input[type=time]", last).value || "18:00",
+    );
+    if (line) $("input", line).focus();
+  };
+  bindForm(form, async (f) => {
+    const organizer = state.user?.id;
+    const { id } = await api("/api/series", "POST", {
+      title: f.get("title"),
+      location: f.get("location"),
+      description: f.get("description"),
+      workspaceId: f.get("workspaceId") || null,
+      timezone: f.get("timezone"),
+      duration: Number(f.get("duration")),
+      sessionCount: Number(f.get("sessionCount")),
+      replyDeadline: deadlineFromForm(f, f.get("timezone")),
+      slots: [...rows.children].map((r) =>
+        wallToISO(
+          $("input[type=date]", r).value,
+          $("input[type=time]", r).value,
+          f.get("timezone"),
+        ),
+      ),
+    });
+    if (!valid() || state.user?.id !== organizer) {
+      if (organizer && state.user?.id === organizer)
+        toast(rlText(
+          "系列已创建。可在系列计划中查看；若列表已打开，请刷新。",
+          "Series created. Find it in Series plans; refresh the list if it is already open.",
+        ));
+      return;
+    }
+    go("/s/" + slug(id));
+    toast(rlText("系列已创建", "Series created"));
+  });
+}
+export async function renderSeriesDetail(id, valid) {
+  const url = "/api/series/" + slug(id);
+  let data = await api(url),
+    mode = data.isOwner ? "manage" : "vote",
+    zone = TZ,
+    selected = new Set(),
+    values = {},
+    draftName = "";
+  if (!valid()) return;
+  const guestShareState = { compactOpen: false };
+  const restore = () => {
+    selected = new Set(
+      data.series.status === "final"
+        ? data.series.finalSlots
+        : data.result?.slotIds || [],
+    );
+    values = { ...(data.mine?.choices || {}) };
+    draftName = data.mine?.name || "";
+  };
+  restore();
+  async function refresh() {
+    data = await api(url);
+    if (valid()) {
+      if (!data.isOwner) mode = "vote";
+      restore();
+      draw();
+    }
+  }
+  async function action(p, m, b) {
+    await api(url + p, m, b);
+    await refresh();
+  }
+  const returnToResponse = () => !data.isOwner && data.mine && repliesOpen(data.series)
+    ? '<button type="button" class="btn quiet small series-result-jump" id="series-back-response">' + rlText("返回我的回应", "Return to my response") + "</button>" : "";
+  function resultHTML() {
+    const r = data.result,
+      s = data.series;
+    if (!r)
+      return '<section class="panel series-results">' + (data.series.responseCount
+        ? rlText('<div class="empty"><h3 id="series-results-heading">当前没有可行组合</h3><p>部分候选已过或与既有安排冲突，剩余时间不足以排完全部场次。</p></div>', "<div class=\"empty\"><h3 id=\"series-results-heading\">No feasible combination right now</h3><p>Some candidates are in the past or conflict with existing commitments, leaving too few times for all sessions.</p></div>")
+        : rlText('<div class="empty"><h3 id="series-results-heading">等待第一份回应</h3><p>收集后将显示多场组合与参与覆盖情况。</p></div>', "<div class=\"empty\"><h3 id=\"series-results-heading\">Waiting for the first response</h3><p>Recommended session combinations and attendance coverage appear after participants respond.</p></div>")) + returnToResponse() + "</section>";
+    const chosen = r.slotIds
+      .map((sid, i) => {
+        const slot = s.slots.find((x) => x.id === sid),
+          a = r.perSession[i];
+        return (
+          '<li class="series-session"><div><span class="chapter">0' +
+          (i + 1) +
+          "</span><strong>" +
+          esc(fmt(slot, zone)) +
+          '</strong></div><div class="series-count"><span class="pill done">' +
+          a.yes +
+          rlText(' 可以</span><span class="pill">', " yes</span><span class=\"pill\">") +
+          a.maybe +
+          rlText(" 待定</span><span>", " maybe</span><span>") +
+          a.no +
+          rlText(" 不便</span></div></li>", " no</span></div></li>")
+        );
+      })
+      .join("");
+    const hist = r.histogram
+      .map(
+        (n, i) =>
+          '<div class="series-bar-row"><span>' +
+          i +
+          rlText(' 场</span><div class="series-bar"><span style="width:', (i === 1 ? " session" : " sessions") + "</span><div class=\"series-bar\"><span style=\"width:") +
+          Math.round((n / Math.max(1, s.responseCount)) * 100) +
+          '%"></span></div><b>' +
+          n +
+          rlText(" 人</b></div>", (n === 1 ? " participant" : " participants") + "</b></div>"),
+      )
+      .join("");
+    return (
+      '<section class="panel series-results"><div class="panel-heading">' +
+      ic("calendar", 25) +
+      '<div><h2 id="series-results-heading">' +
+      (s.status === "final" ? rlText("系列已定档", "Series confirmed") : rlText("推荐组合", "Recommended combination")) +
+      '</h2><p class="hint">' +
+      (s.status === "final"
+        ? rlText("以下时间已确定。", "These times have been confirmed.")
+        : rlText("优先必到成员，尽量让更多人有确认可参与的场次。", "Prioritize required attendees and give more participants a chance to attend.")) +
+      '</p></div></div>' + returnToResponse() + '<ol class="series-sessions">' +
+      chosen +
+      rlText('</ol><h3>每个人能确认参与几场</h3><div class="series-bars" aria-label="参与场次人数分布">', "</ol><h3>Number of sessions each participant can attend</h3><div class=\"series-bars\" aria-label=\"Distribution of confirmed attendance\">") +
+      hist +
+      '</div><div class="series-outcome"><span><strong>' +
+      r.totalYes +
+      rlText("</strong> 人次确认可以</span><span><strong>", (r.totalYes === 1 ? "</strong> confirmed attendance</span><span><strong>" : "</strong> confirmed attendances</span><span><strong>")) +
+      r.requiredNo +
+      rlText("</strong> 必到人次冲突</span></div>", (r.requiredNo === 1 ? "</strong> conflict for required attendees</span></div>" : "</strong> conflicts for required attendees</span></div>")) +
+      (r.mine
+        ? rlText('<p class="notice">按你的回应，你能确定参加 ', "<p class=\"notice\">Based on your response, you can attend ") +
+          r.mine.yes +
+          " / " +
+          s.sessionCount +
+          rlText(" 场。</p>", " sessions.</p>")
+        : "") +
+      (data.isOwner && r.coverage?.length
+        ? rlText('<details><summary>查看每位参与者的覆盖情况</summary><ul class="plain-list">', "<details><summary>View attendance coverage for each participant</summary><ul class=\"plain-list\">") +
+          r.coverage
+            .map(
+              (p) =>
+                "<li><b>" +
+                esc(data.people.find((x) => x.id === p.id)?.name) +
+                "</b><span>" +
+                p.yes +
+                rlText(" 场可以 · ", " yes · ") +
+                (p.possible - p.yes) +
+                rlText(" 场待定</span></li>", " maybe</span></li>"),
+            )
+            .join("") +
+          "</ul></details>"
+        : "") +
+      (s.status === "final"
+        ? '<a class="btn primary" href="' +
+          url +
+          '/calendar.ics" download>' +
+          ic("save") +
+          rlText(" 下载全部 ", " Download all ") +
+          s.sessionCount +
+          rlText(" 场日历</a>", " sessions</a>")
+        : "") +
+      "</section>"
+    );
+  }
+  function voteHTML() {
+    const s = data.series;
+    if (s.status === "final")
+      return (
+        (data.mine ? readOnlyResponses(s, data.mine, zone) : "") + resultHTML()
+      );
+    if (!repliesOpen(s))
+      return readOnlyResponses(s, data.mine, zone) + resultHTML();
+    return (
+      '<section class="panel"><div class="panel-heading">' +
+      ic("group", 24) +
+      rlText('<div><h2 id="series-response-heading">你的时间意向</h2><p class="hint">选出每个候选时段的真实情况；不确定就选待定。</p></div></div><form id="series-vote"><label>你的称呼<input name="name" required maxlength="60" aria-describedby="series-name-help" value="', "<div><h2 id=\"series-response-heading\">Your availability</h2><p class=\"hint\">Choose your availability for every time. Select Maybe if you are unsure.</p></div></div><form id=\"series-vote\"><label>Your name<input name=\"name\" required maxlength=\"60\" aria-describedby=\"series-name-help\" value=\"") +
+      esc(draftName) +
+      rlText('"></label><p class="hint" id="series-name-help">管理者可见你的称呼与参与场次统计；其他参与者只能看自己的回应、参与场次及汇总。</p><div id="series-busy-check"></div>', "\"></label><p class=\"hint\" id=\"series-name-help\">People who manage this plan can see your name and your attendance totals. Other participants see their own responses, their attendance totals, and the group results.</p><div id=\"series-busy-check\"></div>") +
+      (data.mine ? recordedResponse({editable:true}) + (!data.isOwner ? '<button type="button" class="btn quiet small series-result-jump" id="series-view-results">' + rlText("查看组合结果", "View results") + " " + ic("right",16) + "</button>" : "") : "") +
+      responseProgress(s.slots, values) +
+      '<div class="series-ballot vote-matrix">' +
+      voteMatrixRows(s.slots, zone, {
+        labels: choices, symbols: { yes: "check", maybe: "maybe", no: "no" },
+        values, nameForSlot: id => "choice-" + slug(id), kind: "series", duration: s.duration,
+      }) +
+      "</div>" +
+      errbox +
+      '<div class="actions"><button class="btn primary" type="submit">' +
+      (data.mine ? rlText("更新回应", "Update response") : rlText("提交回应", "Submit response")) +
+      ic("check") +
+      "</button>" +
+      (data.mine ? button(rlText("撤回回应", "Withdraw response"), "withdraw") : "") +
+      "</div></form></section>" +
+      resultHTML()
+    );
+  }
+  function manageHTML() {
+    const s = data.series;
+    return (
+      '<section class="panel"><div class="panel-heading">' +
+      ic("flag", 24) +
+      rlText("<div><h2>安排 ", "<div><h2>Schedule ") +
+      s.sessionCount +
+      rlText(' 场活动</h2><p class="hint">', " sessions</h2><p class=\"hint\">") +
+      (s.status === "final"
+        ? rlText("如需更换日期，可重新开放已有回应。", "Reopen responses if you need to change the dates.")
+        : rlText("选择推荐组合，或自行选择符合场次要求的时段。", "Use the recommended combination or choose times that fit the number of sessions.")) +
+      "</p></div></div>" +
+      (s.status === "final"
+        ? button(rlText("重新开放", "Reopen responses"), "reopen")
+        : '<div class="actions">' +
+          button(rlText("采用推荐", "Use recommendation"), "recommend") +
+          rlText('</div><form id="series-finalize"><fieldset><legend class="sr">选择系列日期</legend><div class="series-final-choices">', "</div><form id=\"series-finalize\"><fieldset><legend class=\"sr\">Select series dates</legend><div class=\"series-final-choices\">") +
+          s.slots
+            .map(
+              (x) =>
+                '<label class="series-check"><input type="checkbox" name="slot" value="' +
+                slug(x.id) +
+                '" ' +
+                (selected.has(x.id) ? "checked" : "") +
+                (data.blockedSlots?.includes(x.id) ||
+                Date.parse(x.start) <= Date.now()
+                  ? " disabled"
+                  : "") +
+                "><span>" +
+                esc(fmt(x, zone)) +
+                (Date.parse(x.start) <= Date.now()
+                  ? rlText(" · 时间已过", " · Past time")
+                  : data.blockedSlots?.includes(x.id)
+                    ? rlText(" · 已有安排", " · Already busy")
+                    : "") +
+                "</span></label>",
+            )
+            .join("") +
+          '</div></fieldset><p id="selected-count" role="status" class="hint"></p>' +
+          errbox +
+          rlText('<button class="btn primary" type="submit">确定这些日期 ', "<button class=\"btn primary\" type=\"submit\">Confirm these dates ") +
+          ic("check") +
+          "</button></form>") +
+      rlText("<hr><h3>参与者 · ", "<hr><h3>Participants · ") +
+      s.responseCount +
+      "</h3>" +
+      (data.people.length
+        ? '<ul class="plain-list">' +
+          data.people
+            .map(
+              (p) =>
+                "<li><span>" +
+                esc(p.name) +
+                " <small>#" +
+                esc(p.id.slice(0, 6)) +
+                '</small></span><div class="actions">' +
+                (s.status === "open"
+                  ? '<label class="series-required"><input type="checkbox" data-required="' +
+                    slug(p.id) +
+                    '" ' +
+                    (p.required ? "checked" : "") +
+                    rlText('> 必到</label><button type="button" class="btn quiet small" data-remove="', "> Required</label><button type=\"button\" class=\"btn quiet small\" data-remove=\"") +
+                    slug(p.id) +
+                    rlText('">移除</button>', "\">Remove</button>")
+                  : p.required
+                    ? rlText('<span class="pill">必到</span>', "<span class=\"pill\">Required</span>")
+                    : "") +
+                "</div></li>",
+            )
+            .join("") +
+          "</ul>"
+        : rlText('<p class="hint">还没有参与者。把邀请链接发给大家。</p>', "<p class=\"hint\">No participants yet. Share the invitation link with the group.</p>")) +
+      (data.canMove
+        ? rlText('<hr><form id="series-move"><label>移动到空间<select name="space"><option>正在读取…</option></select></label>', "<hr><form id=\"series-move\"><label>Move to team space<select name=\"space\"><option>Loading…</option></select></label>") +
+          errbox +
+          rlText('<button class="btn quiet" type="submit">移动系列</button></form>', "<button class=\"btn quiet\" type=\"submit\">Move series</button></form>")
+        : "") +
+      rlText('<hr><details><summary>编辑系列信息</summary><form id="series-edit"><label>系列名称<input name="title" required maxlength="120" value="', "<hr><details><summary>Edit series details</summary><form id=\"series-edit\"><label>Series title<input name=\"title\" required maxlength=\"120\" value=\"") +
+      esc(s.title) +
+      rlText('"></label><label>地点<input name="location" maxlength="180" value="', "\"></label><label>Location<input name=\"location\" maxlength=\"180\" value=\"") +
+      esc(s.location) +
+      rlText('"></label><label>说明<textarea name="description" rows="3" maxlength="1000">', "\"></label><label>Description<textarea name=\"description\" rows=\"3\" maxlength=\"1000\">") +
+      esc(s.description) +
+      "</textarea></label>" +
+      (s.status === "final"
+        ? note(rlText("日期已确定，保存后提醒参加者再次下载日历。", "Dates are confirmed. Ask participants to download the updated calendar after saving."))
+        : "") +
+      errbox +
+      rlText('<button type="submit" class="btn quiet">保存系列信息</button></form></details><hr>', "<button type=\"submit\" class=\"btn quiet\">Save series details</button></form></details><hr>") +
+      lifecyclePanel(s) +
+      button(rlText("删除这个系列", "Delete this series"), "delete-series", "btn quiet") +
+      "</section>" +
+      resultHTML()
+    );
+  }
+  function draw() {
+    if (!valid()) return;
+    rememberCompactDisclosure($("#series-guest-share"), guestShareState);
+    const s = data.series, guest = !data.isOwner;
+    put(
+      '<section class="wrap page series-page' + (guest ? " guest-poll-page" : "") + '"><div class="page-heading' + (guest ? " series-guest-header" : "") + '"><div>' +
+        kicker(rlText("多场系列计划", "Multi-session plan")) +
+        "<h1>" +
+        esc(s.title) +
+        "</h1><p>" +
+        s.sessionCount +
+        rlText(" 场 · ", " sessions · ") +
+        durationLabel(s.duration) +
+        rlText("/场 · ", " per session · ") +
+        s.responseCount +
+        rlText(" 人已回应", " responded") +
+        (data.workspace ? " · " + esc(data.workspace.name) : "") +
+        "</p>" +
+        (s.location
+          ? "<p>" + ic("pin", 18) + " " + esc(s.location) + "</p>"
+          : "") +
+        (s.description
+          ? '<p class="series-description">' + esc(s.description) + "</p>"
+          : "") +
+        '</div><span class="pill ' +
+        (s.status === "final" ? "done" : "") +
+        '">' +
+        eventLabel(s) +
+        '</span></div><div class="actions' + (guest ? " series-guest-actions" : "") + '">' +
+        (guest ? '<details id="series-guest-share" class="compact-disclosure guest-share"' + (compactDisclosureOpen(guestShareState) ? " open" : "") + '><summary><span>' + ic("link",16) + " " + rlText("分享邀请", "Share invitation") + '</span></summary><div class="compact-disclosure-body">' : "") +
+        button(ic("link") + rlText(" 分享", " Share"), "series-share", "btn primary") +
+        button(rlText("复制链接", "Copy link"), "series-copy") +
+        (guest ? "</div></details>" : "") +
+        button(rlText("刷新", "Refresh"), "series-refresh", "btn quiet") +
+        (data.isOwner
+          ? '<div class="tabs"><button type="button" data-mode="vote" aria-pressed="' +
+            (mode === "vote") +
+            rlText('">参与</button><button type="button" data-mode="manage" aria-pressed="', "\">Respond</button><button type=\"button\" data-mode=\"manage\" aria-pressed=\"") +
+            (mode === "manage") +
+            rlText('">管理</button></div>', "\">Manage</button></div>")
+          : "") +
+        "</div>" +
+        replyNotice(s, zone) +
+        rlText('<label class="series-zone">显示时区<select id="series-zone">', "<label class=\"series-zone\">Display time zone<select id=\"series-zone\">") +
+        zones(zone) +
+        '</select></label><div class="series-layout">' +
+        (mode === "manage" ? manageHTML() : voteHTML()) +
+        "</div>" + (!data.isOwner && (data.mine || s.status === "final") ? '<aside class="actions" aria-label="' + rlText("开始另一份计划", "Start another plan") + '"><span class="hint">' + rlText("还想安排下一组活动？", "Planning another set of events?") + "</span>" + linkButton("/series/new", rlText("创建自己的系列计划", "Create your own series plan"), "plus", "quiet") + "</aside>" : "") + "</section>",
+      s.title,
+    );
+    if (data.isOwner && mode === "manage")
+      bindLifecycle({
+        event: s,
+        base: url,
+        urlPrefix: "/s/",
+        workspace: data.workspace,
+        refresh,
+        valid,
+      });
+    if (guest) bindCompactDisclosure($("#series-guest-share"), guestShareState);
+    $("#series-view-results")?.addEventListener("click", () => focusVisible($("#series-results-heading")));
+    $("#series-back-response")?.addEventListener("click", () => focusVisible($("#series-response-heading")));
+    $("#series-share").onclick = () =>
+      shareInvitation({
+        title: s.title,
+        text: shareText(s, publicLink("/s/" + slug(id)))
+          .split("\n")
+          .slice(0, -1)
+          .join("\n"),
+        url: publicLink("/s/" + slug(id)),
+      });
+    $("#series-copy").onclick = () => copy(publicLink("/s/" + slug(id)));
+    $("#series-refresh").onclick = async () => {
+      if (
+        $("#series-vote") &&
+        Object.keys(values).length &&
+        !(await confirmAction(
+          rlText("刷新统计", "Refresh results"),
+          rlText("尚未提交的时间选择将恢复为已保存的回应。", "Unsaved choices will be replaced with your saved response."),
+          rlText("刷新", "Refresh"),
+        ))
+      )
+        return;
+      try {
+        await refresh();
+        toast(rlText("统计已更新", "Results updated"));
+      } catch (e) {
+        toast(e.message);
+      }
+    };
+    $$("[data-mode]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          mode = b.dataset.mode;
+          draw();
+          $('[data-mode="' + mode + '"]').focus();
+        }),
+    );
+    $("#series-zone").onchange = (e) => {
+      zone = e.target.value;
+      draw();
+      $("#series-zone").focus();
+    };
+    const vote = $("#series-vote");
+    if (vote) {
+      bindResponseProgress(vote, s.slots, (id) => "choice-" + slug(id));
+      vote.oninput = (e) => {
+        if (e.target.name === "name") draftName = e.target.value;
+      };
+      vote.onchange = (e) => {
+        if (e.target.name.startsWith("choice-"))
+          values[e.target.name.slice(7)] = e.target.value;
+      };
+      const busy = $("#series-busy-check");
+      if (busy)
+        import("./busy-calendar.js")
+          .then((x) => {
+            if (busy.isConnected)
+              x.mountBusyCheck(busy, {
+                slots: s.slots,
+                duration: s.duration,
+                timezone: zone,
+              });
+          })
+          .catch(() => {});
+      bindForm(vote, async (f) => {
+        await action("/ballot", "PUT", {
+          name: f.get("name"),
+          choices: Object.fromEntries(
+            s.slots.map((x) => [x.id, f.get("choice-" + x.id)]),
+          ),
+        });
+        if (valid() && data.mine) {
+          revealRecordedResponse();
+          toast(rlText("回应已保存", "Response saved"));
+        }
+      });
+      if ($("#withdraw"))
+        $("#withdraw").onclick = async () => {
+          if (
+            !(await confirmAction(
+              rlText("撤回这份回应", "Withdraw this response?"),
+              rlText("组织者的统计将删除你的回应。", "Your response will be removed from the organizer's results."),
+              rlText("撤回", "Withdraw"),
+            ))
+          )
+            return;
+          try {
+            await action("/ballot", "DELETE");
+            toast(rlText("已撤回", "Response withdrawn"));
+          } catch (e) {
+            toast(e.message);
+          }
+        };
+    }
+    const finalize = $("#series-finalize");
+    if (finalize) {
+      const sync = () => {
+        $("#selected-count").textContent =
+          rlText("已选择 ", "Selected ") + selected.size + " / " + s.sessionCount + rlText(" 场", " sessions");
+        $("button[type=submit]", finalize).disabled =
+          selected.size !== s.sessionCount;
+      };
+      finalize.onchange = () => {
+        selected = new Set($$("input:checked", finalize).map((x) => x.value));
+        sync();
+      };
+      sync();
+      $("#recommend").disabled = !data.result;
+      $("#recommend").onclick = () => {
+        selected = new Set(data.result.slotIds);
+        draw();
+        $("#recommend").focus();
+      };
+      bindForm(finalize, async (f) => {
+        if (
+          await confirmAction(
+            rlText("确定这组时间？", "Confirm these times?"),
+            rlText("参与者可以下载包含全部活动的日历。", "Participants can download a calendar containing every session."),
+            rlText("确定", "Confirm"),
+          )
+        ) {
+          await action("/finalize", "POST", {
+            slotIds: f.getAll("slot"),
+            revision: s.revision,
+          });
+          toast(rlText("系列日期已确定", "Series dates confirmed"));
+        }
+      });
+    }
+    $$("[data-required]").forEach(
+      (b) =>
+        (b.onchange = async () => {
+          const previous = !b.checked;
+          b.disabled = true;
+          try {
+            await action("/people/" + b.dataset.required, "PUT", {
+              required: b.checked,
+            });
+          } catch (e) {
+            b.checked = previous;
+            b.disabled = false;
+            toast(e.message);
+          }
+        }),
+    );
+    $$("[data-remove]").forEach(
+      (b) =>
+        (b.onclick = async () => {
+          if (
+            await confirmAction(
+              rlText("移除回应", "Remove response"),
+              rlText("该参与者的回应将从统计中移除。", "This participant's response will be removed from the results."),
+              rlText("移除", "Remove"),
+            )
+          )
+            try {
+              await action("/people/" + b.dataset.remove, "DELETE");
+            } catch (e) {
+              toast(e.message);
+            }
+        }),
+    );
+    if ($("#reopen"))
+      $("#reopen").onclick = async () => {
+        if (
+          await confirmAction(
+            rlText("重新开放", "Reopen responses"),
+            rlText("原有回应仍将保存。旧日历的日期随后可能变更。", "Existing responses will be kept. Confirmed dates can then change."),
+            rlText("重新开放", "Reopen"),
+          )
+        )
+          try {
+            await action("/reopen", "POST", {});
+          } catch (e) {
+            toast(e.message);
+          }
+      };
+    if ($("#delete-series"))
+      $("#delete-series").onclick = async () => {
+        if (
+          await confirmAction(
+            rlText("永久删除系列", "Permanently delete this series?"),
+            rlText("全部回应也会删除，邀请链接不再可用。", "All responses will be deleted and the invitation link will stop working."),
+            rlText("删除", "Delete"),
+          )
+        )
+          try {
+            await api(url, "DELETE", {});
+            go("/series");
+            toast(rlText("系列已删除", "Series deleted"));
+          } catch (e) {
+            toast(e.message);
+          }
+      };
+    const details = $("#series-edit");
+    if (details)
+      bindForm(details, async (f) => {
+        await action("/details", "PUT", {
+          title: f.get("title"),
+          location: f.get("location"),
+          description: f.get("description"),
+          revision: s.revision,
+        });
+        toast(rlText("系列信息已保存", "Series details saved"));
+      });
+    const move = $("#series-move");
+    if (move) {
+      $("button", move).disabled = true;
+      workspacesForWrite()
+        .then((spaces) => {
+          if (!move.isConnected) return;
+          $("select", move).innerHTML = spaceOption(spaces, s.workspaceId);
+          $("button", move).disabled = false;
+          bindForm(move, async (f) => {
+            if (
+              await confirmAction(
+                rlText("移动系列", "Move series"),
+                rlText("改变系列所属空间及对应的管理权限。", "Change the team space and the associated management permissions."),
+                rlText("确认移动", "Confirm move"),
+              )
+            ) {
+              await action("/workspace", "PUT", {
+                workspaceId: f.get("space") || null,
+              });
+              toast(rlText("系列已移动", "Series moved"));
+            }
+          });
+        })
+        .catch((e) => {
+          $("select", move).innerHTML = rlText("<option>暂时无法读取工作区</option>", "<option>Team spaces unavailable</option>");
+          toast(e.message);
+        });
+    }
+  }
+  draw();
+}

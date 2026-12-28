@@ -1,0 +1,47 @@
+{
+  "poll": {
+    "id": "example",
+    "title": "周末的陶艺小聚",
+    "description": "四个人，一间工作室。选个能一起捏泥、喝茶的下午。",
+    "location": "河畔陶艺工作室",
+    "timezone": "Asia/Shanghai",
+    "duration": 90,
+    "createdAt": "2027-01-01T00:00:00Z",
+    "status": "open",
+    "finalSlotId": null,
+    "responseCount": 4,
+    "slots": [
+      { "id": "sat-am", "start": "2027-01-09T02:00:00.000Z" },
+      { "id": "sat-pm", "start": "2027-01-09T06:00:00.000Z" },
+      { "id": "sun-pm", "start": "2027-01-10T06:00:00.000Z" }
+    ]
+  },
+  "isOwner": false,
+  "ranking": [
+    {
+      "slotId": "sat-pm",
+      "yes": 4,
+      "maybe": 0,
+      "no": 0,
+      "requiredNo": 0,
+      "requiredMaybe": 0
+    },
+    {
+      "slotId": "sun-pm",
+      "yes": 3,
+      "maybe": 1,
+      "no": 0,
+      "requiredNo": 0,
+      "requiredMaybe": 0
+    },
+    {
+      "slotId": "sat-am",
+      "yes": 2,
+      "maybe": 1,
+      "no": 1,
+      "requiredNo": 1,
+      "requiredMaybe": 0
+    }
+  ],
+  "mine": null
+}

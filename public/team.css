@@ -1,0 +1,102 @@
+/* Team spaces share the application workspace shell. */
+.team-page .page-heading{align-items:flex-start}
+.team-lead{max-width:45rem}
+.team-titleline{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.team-emblem{display:grid;place-items:center;flex:0 0 auto;width:46px;height:46px;border-radius:12px;color:var(--blue);background:var(--pale);font-size:20px;font-weight:770;line-height:1}
+.team-titleline h1,.team-titleline h2{margin:0}
+.team-titleline .team-emblem{width:58px;height:58px;font-size:26px}
+.team-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(270px,1fr);gap:22px;align-items:start}
+.team-grid .panel{min-width:0}
+.team-grid .team-stack{display:grid;gap:16px;min-width:0}
+.team-grid .panel+.panel{margin-top:0}
+.team-space-list{display:grid;gap:12px}
+.team-space{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:15px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:16px;text-decoration:none;color:var(--ink);background:var(--paper);transition:background .18s,border-color .18s}
+.team-space:hover{background:var(--pale);border-color:var(--blue)}
+.team-space .team-info,.team-row .team-info{min-width:0;text-align:left}
+.team-space .team-info strong,.team-row .team-info strong{display:block;line-height:1.35;overflow-wrap:anywhere}
+.team-space .team-info small,.team-row .team-info small{display:block;margin-top:4px;color:var(--muted);line-height:1.55;overflow-wrap:anywhere}
+.team-role{font-size:.78rem;border-radius:999px;background:#eef1eb;color:#35463d;display:inline-flex;align-items:center;gap:.35rem;padding:.3rem .6rem;font-weight:700;white-space:nowrap}
+.team-role[data-role=owner]{background:#e5ebff;color:#1e41bd}
+.team-role[data-role=admin]{background:#e9ede5;color:#35463d}
+.team-row{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--border)}
+.team-row:last-child{border-bottom:0;padding-bottom:0}
+.team-member-initial{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:50%;background:#e8ede5;color:#31433a;font-size:1rem;font-weight:760}
+.team-row .team-info{flex:1}
+.team-row .team-role-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.team-row select{max-width:130px;min-height:36px;margin:0;padding:6px 28px 6px 10px;line-height:1.3;font-size:.82rem}
+.team-actions{text-align:left;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.team-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:17px 0;border-block:1px solid var(--border);margin:20px 0 26px}
+.team-stats>div{padding:4px 10px;min-width:0}
+.team-stats>div+div{border-left:1px solid var(--border)}
+.team-stats strong{display:block;font-size:clamp(1.5rem,4vw,1.9rem);letter-spacing:-.055em;line-height:1.2}
+.team-stats small{display:block;margin-top:4px;color:var(--muted)}
+.team-invite{padding:12px;background:var(--pale);border-radius:11px;color:var(--ink);margin-top:12px}
+.team-invite p{margin:0 0 7px}
+.team-invite input{margin:0;min-width:0;max-width:100%;font:13px ui-monospace,SFMono-Regular,Consolas,monospace}
+.team-empty{padding:26px 18px;border:1px dashed var(--border);border-radius:10px;color:var(--muted);text-align:center}
+.team-empty .ico{color:var(--blue);display:block;margin:0 auto 12px}
+.team-empty p{margin:0}
+.team-danger{border-color:#e9d4cf}
+.team-danger summary{font-weight:650;cursor:pointer}
+.team-danger details{border-top:1px solid var(--border);padding-top:14px;margin-top:16px}
+.team-poll-card{color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:12px;padding:13px 4px;border-bottom:1px solid var(--border)}
+.team-poll-card:last-child{border-bottom:0;padding-bottom:0}
+.team-poll-card:hover strong{color:var(--blue)}
+.team-poll-card .team-info{min-width:0;flex:1}
+.team-poll-card .team-info strong,.team-poll-card .team-info small{display:block;overflow-wrap:anywhere}
+.team-poll-card .team-info small{color:var(--muted);margin-top:3px}
+.team-invite-form{display:grid;gap:8px}
+.team-invite-form label{margin:0}
+@media(max-width:820px){.team-grid{grid-template-columns:minmax(0,1fr);gap:16px}}
+@media(max-width:420px){.team-space{padding:13px 10px;gap:9px}.team-role{font-size:.72rem;padding:.3rem .45rem}.team-row{gap:8px;flex-wrap:wrap}.team-row .team-role-controls{width:100%;padding-left:44px;justify-content:flex-start}.team-stats>div{padding:4px 6px}.team-poll-card .team-info small{font-size:.78rem}}
+@media(prefers-reduced-motion:reduce){.team-space{transition:none}}
+
+.team-subheading{margin:22px 0 6px}.team-stats strong.team-stat-compact{font-size:1.1rem;letter-spacing:0;overflow-wrap:anywhere}.team-stats>.team-stat-wide{grid-column:span 2}.team-self{display:inline!important;color:var(--muted);font-weight:500}.team-danger{margin-top:20px}
+
+.team-row .team-info small.team-self{margin:0}.team-poll-card>span:last-of-type{flex-shrink:0}@media(max-width:420px){.team-poll-card{gap:8px}.team-poll-card .team-emblem{width:36px;height:36px}.team-poll-card .team-info small{overflow-wrap:normal}}
+
+.team-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.team-filter .hint{margin:0}.team-filter .hint[hidden]{display:none}.team-poll-card .pill.closed{background:#fff0cf;color:#74480a}.team-poll-card .pill.closed:before{background:currentColor}
+
+/* Quiet, single-level activity cards: the task is the activity, not its frame. */
+.team-grid .team-stack > .panel { margin-block: 0; }
+.team-grid .team-stack { gap: 16px; }
+.team-page .page-heading .team-actions { margin-top: 0; flex-shrink: 0; max-width: 100%; }
+.team-page .page-heading > div:first-child { min-width: 0; }
+.team-page .team-empty { border: 0; background: var(--surface-soft, #edf2f7); }
+.team-page .team-first-space h3 { margin: 0 0 6px; font-size: 1.16rem; }
+.team-page .team-first-space p { margin-bottom: 16px; }
+.team-page .team-filter { display: grid; gap: 8px; }
+.team-filter .tabs { justify-self: start; flex-wrap: wrap; max-width: 100%; }
+.team-filter .tabs button { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.team-activity-states { display: flex; gap: 6px 14px; flex-wrap: wrap; }
+.team-activity-states[hidden], .team-filter .activity-status-count[hidden] { display: none !important; }
+.team-state-count { display: inline-flex; gap: 5px; padding: 3px 0; align-items: baseline; min-width: 0; font-size: .78rem; color: var(--muted); }
+.team-state-count strong { font-variant-numeric: tabular-nums; color: var(--ink); }
+.team-page #team-activity-update:empty { display: none; }
+.team-page .team-list-error { padding: 10px 0 0; }
+.team-page .team-list-error p { margin: 0 0 8px; font-size: .84rem; color: #80502f; }
+.team-poll-card.activity-list-row { display: grid; grid-template-columns: auto minmax(0, 1fr) max-content auto; gap: 11px; padding: 14px 4px; align-items: center; border-radius: 8px; }
+.team-poll-card.activity-list-row:hover { background: var(--surface-soft, #edf2f7); }
+.team-poll-card.activity-list-row:focus-visible { outline-offset: -3px; }
+.team-poll-card.activity-list-row:last-child { padding-bottom: 14px; }
+@media(max-width: 1100px) {
+  .team-poll-card.activity-list-row { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .team-poll-card.activity-list-row .pill { grid-column: 2; justify-self: start; }
+  .team-poll-card.activity-list-row > .ico:last-child { display: none; }
+}
+@media(max-width: 660px) {
+  .team-page .page-heading .team-actions { width: 100%; }
+  .team-filter .tabs { width: 100%; }
+  .team-filter .tabs button { flex: 1 1 auto; min-height: 44px; min-width: 0; }
+  .team-page .team-empty { padding: 22px 12px; }
+}
+
+/* On stacked compact layouts, management is one explicit jump away instead
+   of being hidden after a potentially long activity list. */
+.team-section-links, .team-back-activities { display: none; }
+@media (max-width: 820px) {
+  .team-section-links { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 16px; }
+  .team-section-links .btn, .team-back-activities { min-height: 44px; min-width: 0; white-space: normal; align-items: center; }
+  .team-back-activities { display: inline-flex; margin: 2px 0 10px; }
+  .team-page #team-activities h2, .team-page #team-members h2, .team-page #team-invites h2 { scroll-margin-top: 68px; }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "rendeloom",
+  "version": "1.6.0",
+  "description": "Open-source scheduling workspace for group plans, fair series, personal appointments and shared teams.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node server/start.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "check": "npm test && npm run build",
+    "release:source": "node scripts/release.mjs",
+    "dev": "node scripts/dev.mjs",
+    "prestart": "node scripts/prepare-download.mjs",
+    "backup": "node scripts/backup.mjs create",
+    "verify:backup": "node scripts/backup.mjs verify",
+    "maintenance": "node scripts/maintenance.mjs"
+  },
+  "author": "W-SING-HUNG",
+  "license": "MIT"
+}

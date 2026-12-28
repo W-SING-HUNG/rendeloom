@@ -1,0 +1,74 @@
+name: Bug report / 错误反馈
+description: Report a reproducible product or self-hosting problem.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security vulnerability, use the repository's private reporting channel described in SECURITY.md instead. Do not post real invitation, private calendar subscription or booking management links, passwords, recovery codes, cookies, personal information, account exports or production databases here.
+        安全问题请按 SECURITY.md 私下报告。请用虚构资料复现，不公开真实账号或访问凭据。
+  - type: input
+    id: version
+    attributes:
+      label: RendeLoom version / 产品版本
+      placeholder: "1.x.x"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / 功能模块
+      options:
+        - Group invitation / 多人邀约
+        - Series plans / 系列计划
+        - Team spaces / 团队空间
+        - Availability and booking / 可用时间及预约
+        - Calendar / 日历
+        - Account and login / 账号与登录
+        - Installation or deployment / 安装或部署
+        - Private busy blocks / 私人忙时段
+        - Notifications / 站内通知
+        - Calendar subscription / 日历订阅
+        - Interface language / 界面语言
+        - Accessibility, responsive layout or motion / 无障碍、响应式及动效
+        - Other / 其他
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment / 环境
+      description: Browser, operating system, display timezone, and if relevant Node/Docker/Workers. Do not include secrets or private URLs or subscription links.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Use fictional names, locations and test accounts. If useful, a small synthetic calendar file may help.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior / 实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Additional evidence / 补充材料
+      description: Redacted screenshots or relevant error messages; never include credentials, private links or personal data.
+  - type: checkboxes
+    id: data_check
+    attributes:
+      label: Privacy / 隐私检查
+      options:
+        - label: I have removed private information and authentication credentials from this report.
+          required: true

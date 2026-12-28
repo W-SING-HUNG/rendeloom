@@ -1,0 +1,163 @@
+/* An independently answerable native radio group stays on every row.
+   Repeated visual headings keep the three intentions readable on a long,
+   compact ballot without a sticky overlay obscuring keyboard focus. */
+.vote-matrix {
+  container-type: inline-size;
+  container-name: ballot;
+  --vote-col: 44px;
+  --vote-gap: 4px;
+}
+.vote-matrix .vote-matrix-header,
+.vote-matrix .vote-matrix-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, var(--vote-col));
+  gap: var(--vote-gap);
+  align-items: center;
+  min-width: 0;
+}
+.vote-matrix .vote-matrix-header {
+  text-align: center;
+  color: var(--ink);
+  font-size: .78rem;
+  font-weight: 650;
+  background: var(--surface-soft, #edf2f7);
+  border-radius: 8px;
+  padding: 9px 3px;
+  margin: 5px 0 2px;
+}
+.vote-matrix .vote-matrix-header > span:first-child { text-align: start; }
+.vote-matrix .vote-matrix-header > span {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.vote-matrix .vote-matrix-row {
+  padding: 4px 3px;
+  min-height: 51px;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+.vote-matrix .vote-matrix-row:last-child { border-bottom: 0; }
+.vote-matrix .vote-matrix-date-start:not(:first-of-type) { border-top: 1px solid var(--border); }
+.vote-matrix .vote-matrix-when {
+  grid-column: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.vote-matrix .vote-matrix-when strong,
+.vote-matrix .vote-matrix-when small { display: block; }
+.vote-matrix .vote-matrix-when strong {
+  font-size: .86rem;
+  font-weight: 670;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.vote-matrix .vote-matrix-when small {
+  font-size: .78rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.vote-matrix .vote-matrix-repeat-date .vote-matrix-when strong { display: none; }
+.vote-matrix .vote-matrix-choices {
+  grid-column: 2 / 5;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--vote-gap);
+  min-width: 0;
+}
+.vote-matrix .vote-matrix-choices > :is(.choice, .series-option) {
+  position: relative;
+  margin: 0;
+  min-width: 44px;
+  min-height: 44px;
+  width: 100%;
+  cursor: pointer;
+}
+.vote-matrix .vote-matrix-choices > :is(.choice, .series-option) > input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.vote-matrix .vote-matrix-choices > :is(.choice, .series-option) > .vote-choice-ui {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: row;
+  width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 3px;
+  gap: 4px;
+  border: 1px solid var(--control-border, #7b877c);
+  border-radius: 8px;
+  background: #fff;
+  white-space: normal;
+  box-shadow: none;
+  transition: background var(--motion-control, 180ms), border-color var(--motion-control, 180ms);
+}
+.vote-matrix .vote-choice-ui .ico { flex: 0 0 17px; }
+.vote-matrix .vote-choice-ui .vote-choice-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: .82rem;
+  font-weight: 620;
+}
+.vote-matrix .vote-matrix-choices > .yes > .vote-choice-ui { color: #17563b; }
+.vote-matrix .vote-matrix-choices > .maybe > .vote-choice-ui { color: #78580b; }
+.vote-matrix .vote-matrix-choices > .no > .vote-choice-ui { color: #8c3d35; }
+.vote-matrix .vote-matrix-choices > .yes > input:checked + .vote-choice-ui {
+  color: #17563b;
+  background: #dff0e6;
+  border: 2px solid #267951;
+}
+.vote-matrix .vote-matrix-choices > .maybe > input:checked + .vote-choice-ui {
+  color: #78580b;
+  background: #faeed2;
+  border: 2px solid #a77511;
+}
+.vote-matrix .vote-matrix-choices > .no > input:checked + .vote-choice-ui {
+  color: #8c3d35;
+  background: #f8e6e2;
+  border: 2px solid #b3513e;
+}
+.vote-matrix .vote-matrix-choices > :is(.choice, .series-option) > input:focus-visible + .vote-choice-ui {
+  outline: 3px solid #bc760c;
+  outline-offset: 2px;
+  z-index: 1;
+}
+@media (hover: hover) {
+  .vote-matrix .vote-matrix-choices > :is(.choice, .series-option) > input:not(:checked):hover + .vote-choice-ui { background: #f1f4f6; }
+}
+/* Use the actual available ballot column width, not device name. On a large
+   result page the left series ballot may be narrower than the viewport. */
+@container ballot (min-width: 500px) {
+  .vote-matrix .vote-matrix-header,
+  .vote-matrix .vote-matrix-row {
+    --vote-col: minmax(84px, 112px);
+    --vote-gap: 7px;
+  }
+  .vote-matrix .vote-matrix-header { display: none; }
+  .vote-matrix .vote-choice-ui .vote-choice-text {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    overflow: visible;
+    white-space: nowrap;
+  }
+  .vote-matrix .vote-matrix-when strong { font-size: .95rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vote-matrix .vote-matrix-choices > :is(.choice, .series-option) > .vote-choice-ui { transition: none; }
+}

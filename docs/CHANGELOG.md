@@ -1,0 +1,116 @@
+# 版本说明 / Release notes
+
+## 1.6.0
+
+- **预约选择**：手机按日期、实际可约小时与具体时刻、确认资料组织任务。日期和时区信息集中显示，通常不重复写在每个时刻。密集的小时按需分页，保留所有可选的真实开始时间、跨日与重复小时语义。改期也使用同一选择模式，原预约在新时段确认成功前保持不变。
+- **回应与查找**：多人邀约和系列计划采用更紧凑的三态回应，并保留每项完整含义、真实回应进度及持久回执；工作台搜索、空间和状态筛选集中，状态数量以实际记录为准。
+- **规则与账户**：按星期或具体日期单独编辑可用时间，日期例外支持查询和分页，所有更改统一保存。预约的地点、说明和高级规则按需展开，输入保留；批量结束其他登录会话从会话栏目直接进入。
+- **反馈与交互**：明确当前步骤和真实加载状态，使用随源码提供的 Motion Mini 协调选择和展开反馈，保持减少动效及失败回退。调整通知可见措辞和指南链接。已有预约凭据、确认、重复保护及恢复机制不变。
+
+### English
+
+- Compact booking follows three steps: date, actual available hour and exact time, then confirmation details. Shared date and time-zone context replaces repetitive labels. Dense hours are paginated when needed, with every actual start, overnight transition and repeated hour preserved. Rescheduling uses the same picker and retains the original reservation until the replacement succeeds.
+- Group and series polls use more compact three-choice responses, preserving each choice, truthful progress and persistent receipts. Workspace search, state and space filters are grouped using actual record counts.
+- Edit availability by weekday or individual date. Find and page through date exceptions, and save all changes together. Booking location, description and advanced rules are disclosed on demand without losing values. Bulk session revocation is accessible before the session list.
+- Clear step and loading feedback, with the included Motion Mini for meaningful selection and disclosure transitions. Reduced motion and fallback remain supported. Notification language and guide links are refined. Booking credentials, confirmation, duplicate protection and recovery remain unchanged.
+
+## 1.5.0
+
+- **手机任务层级**：单次与系列新建将选填地点和说明按需展开，保留原字段、截止及候选设置。访客分享不抢占回应主流程，成功提交后可直接看到持久的已记录状态。系列汇总及团队成员、邀请提供清晰的页内入口。
+- **预约**：紧凑屏分为选择时段、确认资料两阶段。所选日期与时间保留在确认页，允许更改日期或时刻并返回原选项，继续使用已输入的资料。窄屏候选采用保留完整文本与触控尺寸的双列，所有可用时间仍可选择。宽屏布局、预约凭据、重复保护及断网恢复不变。
+- **日历**：选中日与真实日程数有明确入口，月历保留完整日期。订阅及日历操作按需展开，桌面继续并列展示月历与日程。
+- **交互运动**：利用随源码提供的 Motion Mini 协调明确的菜单、展开、步骤和反馈转场；不延迟实际操作及焦点，支持实时减少动效与失败回退。
+- **开源署名**：W-SING-HUNG；MIT 许可证及第三方版权声明随源码提供。
+
+### English
+
+- On compact screens, optional event location and description use on-demand disclosure while retaining the original fields, deadlines and candidate times. Guests can respond without sharing actions dominating the page. Successful responses bring their persistent confirmation into view; series results and team member or invitation sections have direct, contextual navigation.
+- Booking time selection and confirmation are separate steps on compact screens. The selected time remains visible with the details, and guests can change it without losing their entered information. A compact two-column time grid retains every available slot, readable labels and touch targets. Wide-screen layout, booking credentials, duplicate protection and interrupted-request recovery remain unchanged.
+- The calendar provides a direct selected-day overview with the actual event count. All dates remain available; calendar actions and subscription settings can be disclosed on demand. Wide desktops retain the side-by-side month and agenda.
+- The included Motion Mini library coordinates meaningful menu, disclosure, step and feedback transitions without delaying the real interaction or focus. Reduced motion and failure fallback remain supported.
+- Project copyright: W-SING-HUNG. The source includes the MIT license and upstream notices.
+
+## 1.4.0
+
+- **工作台与信息层级**：更新首页、导航、表面层级和活动列表；根据实际记录呈现状态计数和筛选结果，新用户直接进入清楚的首次创建流程。手机按实际宽度重新安排状态与标题，平板保留触控和横竖屏连续体验。
+- **日历与回应**：宽桌面同时展示月历和所选日期安排；日程类别辅以形状标记。单次与系列回应显示真实完成进度，已保存的选择具有持久、明确的反馈。
+- **交互运动**：统一用于模式切换、确认及细小状态变化的受控动效；在界面可操作后执行，响应减少动效偏好并取消已经离开的界面的旧动效。
+- **弱网与任务连续性**：独立请求并行加载，已提交任务的旧回包不强制改变用户当前页面；保留真实保存结果和下一步反馈。选择预约时段后，窄屏会将下一步输入区域带入可见范围。团队筛选可即时显示已读取的活动，并重新核验访问权限和结果。
+
+### English
+
+- Refined the landing page, workspace surfaces, navigation and activity lists; status counts and filters reflect actual records. First-use screens emphasize the next meaningful action. Mobile titles and state controls have room to read, while tablet touch and orientation remain supported.
+- The monthly calendar and selected-day agenda share a wide desktop canvas. Calendar categories include shape cues. Group and series responses show actual completion progress and persistent feedback for recorded choices.
+- A coordinated motion layer supports real view switches, confirmation and small state changes after the interface is usable. Reduced-motion preferences and obsolete screen transitions are respected.
+- Independent loading requests run concurrently; a completed request no longer takes the user back to a page they left. The saved result remains available. When a guest chooses a time on a compact screen, the next input remains visible. Team activity filters show already-loaded data while rechecking permission and refreshing the results.
+
+## 1.3.1
+
+- 修正英文预约、改期页面时区提示的句末标点，以及回应截止时间分享文案的括号，保留中文原有标点。
+- Corrected English punctuation in time-zone guidance on booking and rescheduling pages and in shared response-deadline text; Chinese punctuation remains unchanged.
+
+## 1.3.0
+
+- **简体中文与 English**：界面语言可切换并记忆，参与者填写的内容不自动翻译；英文使用指南、隐私与条款同步提供。公开中英页面提供规范的语言链接及站点地图，邀请、私人安排和账户页面不参与搜索索引。
+- **分享与后续组织**：英文界面分享英文邀请链接；参与完成或时间确定后，可直接发起自己的活动。
+- **手机、平板与电脑**：优化粗指针触控目标与平板工作台布局，竖屏紧凑导航、横屏宽区侧栏；旋转时保留未提交的候选内容。修正窄平板新建邀约和系列表单控件越框。
+- **私人日历订阅**：创建、轮换或撤销只读订阅链接。默认忙闲模式，详细模式遵循当前访问权限；日历应用按其刷新间隔读取。
+- **账户保护与运维**：成功登录后限制保留的有效会话；账户设置支持密码确认后退出其他会话。SQLite 备份校验依据已记录迁移校验数据库结构，新增可先预览再执行的过期技术记录清理命令。
+
+- **交互与可访问性**：依据 [设计规范与验收标准](DESIGN.md) 改善月历辅助日期、表单边界与键盘焦点的可辨识性，并适配文字间距调整。明确多人邀约中的不确定意向和回应资料可见范围。
+- **密码政策**：新密码采用 15–128 个 Unicode 码点并在本地检查常见及可预期的完整密码；原有密码仍可用于登录及确认。
+- **日历互操作**：取消预约的独立日历记录标明不占用时间，保留原日历身份和修订信息。
+
+### English release notes
+
+- Switch between English and Simplified Chinese with a remembered language preference and matching public help and policy pages; user-entered content is unchanged. Public language variants are listed in the sitemap, while private pages and invitation links carry no-index controls.
+- English invitations carry the selected language. Guests can start their own plan after a response or confirmed event.
+- Refined touch targets and tablet workspaces: compact navigation at portrait widths, a sidebar on wider displays, preserved scheduling drafts across orientation changes, and contained candidate-time form controls.
+- Subscribe to a private read-only calendar feed, with busy-only or permission-aware detail modes and explicit link rotation or revocation. Calendar apps retrieve updates on their own schedules.
+- Improved account-session controls and migration-aware SQLite backup validation. A separate maintenance command previews or removes eligible expired technical records.
+
+- Improved calendar text, necessary form boundaries, keyboard focus and text-spacing behavior using the [design and accessibility criteria](DESIGN.md). Clarified uncertain responses and name visibility at voting time.
+- New passwords use 15–128 Unicode code points and local whole-password screening for common and predictable values. Existing sign-in and password confirmation continue to accept the existing password.
+- Standalone cancelled appointment calendar records remain identifiable and mark the time as transparent.
+
+### 从 1.2 升级 / Upgrade from 1.2
+
+按[部署指南](DEPLOYMENT.md)备份数据，先在独立副本应用编号迁移并验证旧邀请、账户、预约、日历与新的订阅操作，再切换服务。新订阅需要用户主动开启。Keep the matching previous executable and backup. Your previous links and confirmed schedules remain usable; calendar subscriptions must be created by the account holder.
+
+## 1.2.0
+
+- **长期组织**：给邀约和系列计划设回应截止、手动暂停或继续收集。归档与恢复只整理活动列表；原邀请与已定日期继续有效，仍计入活动数量上限。未来候选耗尽或系列不足所需场次时，保留原回应并停止收取新回应。复制活动时选择新日期，新链接和投票独立生成，不带原回应、参与凭据或确认状态。
+- **分享快捷文案**：整理并分享催票、定档和改期信息，由用户选择发送渠道。
+- **私人忙时段**：管理单次或有限的每周重复安排。只对本人显示名称，防止与自己已确认的预约、活动或其他忙时段发生冲突，不改动其他已定日程。
+- **原地改期**：主办人或持有原私人管理凭据的来宾可为未来确认预约选择新时间；新时间成功前保留原预约。沿用预约身份与日历标识，更新修订。
+- **预约资料清除**：已结束或取消的预约可由主办人清除来宾称呼、联系方式和备注，保留非个人时间记录；旧来宾凭据失效。
+- **站内通知**：授权用户可查看与回应、活动、团队及预约相关的变化，可分页和标记已读。读取时根据当前权限显示，撤回访问权限后相应通知不再可见。
+- **备份运维**：新增 SQLite 在线备份与只读验证命令，不覆盖已有备份文件。
+- **开放协作**：增加英文介绍、使用指南、公开贡献准则、问题模板与私下安全反馈说明。网页实际界面仍为简体中文。
+
+### 从 1.1 升级
+
+按[部署指南](DEPLOYMENT.md)备份现有数据并在独立副本上应用新版本的编号迁移。验证旧邀约、系列、团队、预约、账户及新加入的功能后再切换服务；保留旧版本与升级前备份。现有活动、链接与预约不会因新增的整理功能自动归档、关闭或取消。
+
+## 1.1.0
+
+RendeLoom 从多人约时间扩展为可自行部署的协同日程工作台。现有邀约及对外邀请链接继续使用。
+
+- **团队空间**：创建固定小组，发出七天有效、一次性使用的邀请，以所有者、编辑者和查看者角色共同组织活动。将自己发起的活动在个人与有编辑权限的空间之间移动。成员访问退出后失效；删除空间时其他成员发起的活动回到各自个人工作台。
+- **系列计划**：一次收集多个候选时间的回应，为 2–5 场活动挑选互不重叠的日期。推荐先降低必要成员缺席及待定次数，再改善确认出席机会最少者的覆盖。管理者可核对推荐、选择组合、确认或重新开放，并编辑标题、地点和说明；参与者下载包含全部场次的日历。
+- **个人预约**：设置每周空闲时间和日期例外，创建不同会面时长、提前量、开放范围、间隔及每日限制的预约链接。来宾确认后获得私人管理链接，能查看、取消和下载自己的预约。提交连接中断后，可以通过原浏览器检查已有预约。
+- **时间协调**：个人新预约与本人创建并定档的活动共享已占用时间，已确认预约的前后留白也计入时间限制。加入团队不是确认个人出席；外部日历以文件对照或下载方式使用。
+- **我的日历**：在选定时区查看个人月历，汇总自身已确定的邀约、系列场次和确认预约，可下载整月 `.ics`；月度超出 5,000 条日程时改为按日查看和下载。失去空间访问权限后，仍存在的本人承诺只显示占用，不展示空间活动详情。
+- **账户管理**：可更改称呼、查看及结束登录会话、轮换恢复码，并使用当前密码导出账户资料。
+
+### 从 1.0 升级
+
+1. 下载新版本源码，核对 SHA-256，将其解压到独立目录。
+2. 按[部署指南](DEPLOYMENT.md)备份现有 SQLite 或 D1 数据。将新版本指向一份独立备份副本，执行 `npm test`，然后用 Node.js 24 `npm start`（或对应目标部署流程）应用编号迁移。在旧活动、新活动与账号功能均正常后再切换服务。
+3. 保留旧版本及升级前备份，保持原数据库位置和 HTTPS 域名的设置。新版本不会自动修改过去已存在的日程冲突；请根据实际安排协调这些时间。
+
+更多使用方式见网站 `/guide`；公开部署说明见[部署指南](DEPLOYMENT.md)和[安全说明](SECURITY.md)。
+
+## 1.0.0
+
+多人邀约、三态回复、必要成员优先、当地时区、本机日历冲突对照、确定时间及独立日历导出。包括开源自托管、账户恢复、基础访问权限及删除管理。

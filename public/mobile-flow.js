@@ -1,0 +1,103 @@
+import { cancelMotion, reveal, revealSequence } from "./motion.js";
+
+// Responsive disclosure keeps one set of controls in the document. A compact
+// choice belongs to the current view and survives DOM refreshes and rotation.
+const compact = globalThis.matchMedia?.("(max-width: 600px)");
+const bindings = new WeakMap();
+const isCompact = () => !!compact?.matches;
+export const compactDisclosureOpen = (state = {}) =>
+  !isCompact() || !!state.compactOpen;
+
+export function rememberCompactDisclosure(details, state) {
+  if (details && bindings.get(details)?.compact && isCompact())
+    state.compactOpen = details.open;
+}
+
+function syncDisclosure(details, record) {
+  const nextCompact = isCompact();
+  // A user can change the native disclosure before the queued toggle event.
+  if (record.compact && details.open !== record.expectedOpen)
+    record.state.compactOpen = details.open;
+  if (nextCompact && !record.compact) {
+    const focus = document.activeElement;
+    if (focus && details.contains(focus) && !focus.closest("summary"))
+      record.state.compactOpen = true;
+  }
+  record.compact = nextCompact;
+  record.expectedOpen = compactDisclosureOpen(record.state);
+  if (details.open !== record.expectedOpen) {
+    if (!record.expectedOpen) cancelMotion(details);
+    details.open = record.expectedOpen;
+  }
+}
+
+function syncAll() {
+  for (const details of document.querySelectorAll("details[data-compact-disclosure]")) {
+    const record = bindings.get(details);
+    if (record) syncDisclosure(details, record);
+  }
+}
+if (compact?.addEventListener) compact.addEventListener("change", syncAll);
+else compact?.addListener?.(syncAll);
+
+export function bindCompactDisclosure(details, state, { motionSelector = "" } = {}) {
+  if (!details || bindings.has(details)) return;
+  const summary = details.querySelector(":scope > summary");
+  if (!summary) return;
+  details.dataset.compactDisclosure = "";
+  let indicator = summary.querySelector(".disclosure-indicator");
+  if (!indicator) {
+    indicator = document.createElement("span");
+    indicator.className = "disclosure-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+    summary.append(indicator);
+  }
+  const record = { state, compact: isCompact(), expectedOpen: compactDisclosureOpen(state) };
+  bindings.set(details, record);
+  syncDisclosure(details, record);
+  details.addEventListener("toggle", () => {
+    if (!details.isConnected) return;
+    const userChanged = details.open !== record.expectedOpen;
+    record.expectedOpen = details.open;
+    if (!record.compact) {
+      // The wide layout presents supplementary fields directly.
+      if (!details.open) syncDisclosure(details, record);
+      return;
+    }
+    record.state.compactOpen = details.open;
+    if (!details.open) { cancelMotion(details); return; }
+    if (userChanged) {
+      const context = motionSelector ? [...details.querySelectorAll(motionSelector)].slice(0, 2) : [];
+      if (context.length) revealSequence([indicator, ...context], { kind: "disclosure" });
+      else reveal(indicator, { kind: "disclosure" });
+    }
+  });
+}
+
+export function focusVisible(element, { block = "center" } = {}) {
+  if (!element?.isConnected || typeof element.focus !== "function") return false;
+  if (element.tabIndex < 0 && !element.hasAttribute("tabindex"))
+    element.setAttribute("tabindex", "-1");
+  element.focus({ preventScroll: true });
+  const rect = element.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
+  const width = viewport?.width || window.innerWidth, height = viewport?.height || window.innerHeight;
+  const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+  const within = rect.left >= left && rect.right <= left + width &&
+    rect.top >= top && rect.bottom <= top + height;
+  const hit = within ? document.elementFromPoint(x, y) : null;
+  if (!within || (hit !== element && !element.contains(hit))) {
+    // Only call from explicit navigation or completed user actions.
+    element.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+  }
+  return document.activeElement === element;
+}
+
+export function revealRecordedResponse(scope = document) {
+  const status = scope?.querySelector("[data-recorded-response]");
+  if (!status?.isConnected) return false;
+  const focused = focusVisible(status);
+  reveal(status.querySelector(".recorded-response-icon"), { kind: "confirmation" });
+  return focused;
+}

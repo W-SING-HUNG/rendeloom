@@ -1,0 +1,13 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+const input = process.argv[2];
+if (!input || process.argv.length !== 3) throw Error("Usage: node scripts/generate-password-blocklist.mjs /path/to/pinned-public-source.txt");
+const buffer = await readFile(input);
+const digest = (v) => createHash("sha256").update(v).digest("hex");
+if (digest(buffer) !== "c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0") throw Error("Incorrect source version or corrupt file.");
+const source = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+const values = [...new Set(source.split("\n").map(v => v.endsWith("\r") ? v.slice(0,-1) : v).filter(v => [...v].length >= 15 && [...v].length <= 128).map(digest))].sort();
+if (values.length !== 331) throw Error("Unexpected source count.");
+const line = "// Local common-password screening data. SecLists 2026.2 NCSC 100k common-password list, 331 exact full values matching 15–128 Unicode code points.\n// See docs/SECURITY.md for source, licence and reproduction.\nexport const COMMON_PASSWORD_SHA256 = [\n";
+await writeFile(new URL("../src/password-common.mjs", import.meta.url), line + values.map(v => "  " + JSON.stringify(v) + ",").join("\n") + "\n];\n");
+console.log("Common password digests generated:", values.length);

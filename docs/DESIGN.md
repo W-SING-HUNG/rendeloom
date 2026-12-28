@@ -1,0 +1,58 @@
+# Design and accessibility · 设计与无障碍
+
+RendeLoom is designed around the same scheduling tasks on phones, tablets and computers. Interfaces should make the next action easy to find, communicate what has changed, and let participants finish their tasks without an unnecessary account or avoidable loss of entered information.
+
+## Design decisions
+
+| Area | Product approach | Reference and verification |
+| --- | --- | --- |
+| Touch and pointer input | Measure the interactive hit region, not the pictogram. Primary controls on touch devices aim for 44 × 44 CSS px; compact calendar grids may use narrower cells while maintaining spacing and readable labels. Pointer-based desktop layouts can be denser. | [WCAG 2.2 minimum target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum) sets a 24 × 24 CSS-pixel AA threshold with specific exceptions, including spacing. [Enhanced target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html) is a 44 × 44 CSS-pixel AAA target with its own exceptions. [Apple HIG buttons](https://developer.apple.com/design/human-interface-guidelines/buttons) and [Material accessibility guidance](https://m3.material.io/foundations/designing/structure) use native pt and dp units; they inform ergonomics rather than define web CSS requirements. |
+| Type and spacing | The application starts at 16 CSS px with 1.55 line height; headings and supplementary labels use distinct roles. Group an input with its label and related feedback, and let text wrap when its available space changes. Status and activity title columns must not compete for a few characters on narrow screens. Keep secondary detail and control states distinguishable from the primary task. | WCAG does not prescribe a universal default font size. [Resize text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) addresses enlargement up to 200%. [Text spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html) addresses user overrides, not mandatory default tracking. See the [proximity principle](https://www.nngroup.com/articles/gestalt-proximity/) for meaningful grouping. |
+| Color and state | Dark text on light surfaces, a blue primary action and distinct interaction states. Keep required field boundaries and focus indicators legible against the actual adjacent surface; do not apply a stronger border indiscriminately to decorative cards. | [Contrast (minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) uses 4.5:1 for ordinary text and 3:1 for qualifying large text. [Non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) uses 3:1 for visual information necessary to identify controls and states, with defined exceptions. [Use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) requires meaningful information to be available beyond color alone. |
+| Keyboard | Use labeled form controls, native buttons and dialogs, an explicit visible focus indicator, and restore focus after navigation or dismissing a dialog or compact menu. In-page navigation keeps current form drafts; leaving a dialog without confirming restores the still-current control. | [Focus visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html), [Focus not obscured (minimum)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html), and [Labels or instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html). Verify with real Tab, Enter, and Escape operations. |
+| Responsive layout | Compact workspace navigation opens at narrower content widths; larger tablet landscape and desktop layouts retain the sidebar. Resizing should preserve form data, selected dates and other active state. Long scheduling tables may scroll within their own region. On wide desktops the selected-day agenda sits beside the month; it remains in the document flow on smaller devices. The active input should be visible when a multi-step task advances to it. | [Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) addresses usability at a width equivalent to 320 CSS px and permits separate scrolling of content that requires a two-dimensional layout, such as data tables. Breakpoints are application layout choices, not universal hardware specifications. |
+| Compact task hierarchy | Keep core scheduling actions discoverable; optional settings are disclosed on demand and preserve their values. After choosing a time, guests can confirm details or return explicitly to the chosen slot. Successful submissions expose the persistent result. Selected-day and team section navigation lead directly to their actual content. Vertical page length depends on real available times and events; it has no universal maximum. | [Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow) protects information and function at 320 CSS px, and [Focus not obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum) protects keyboard navigation from author-created overlays. [Apple HIG disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls), [NN/g scrolling and attention](https://www.nngroup.com/articles/scrolling-and-attention/) and [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) guide prioritization, not a fixed number of screens. Verify actual task entry, elapsed scroll distance, chosen-time and response feedback with phone viewports; retain full data and interaction quality. |
+| Time selection and dense schedules | Offer only server-supplied available starts. On compact displays, choose a date, an available hour and a specific start before confirming details. Group by local day, hour and offset; repeat-hour and overnight options remain distinct. The duration, date and time zone are stated in context instead of repeated on every ordinary time row. A dense hour is paginated when needed; all exact UTC starts remain accessible. Weekly availability and date exceptions use a single editable draft, compact summaries and searchable, paginated date entries rather than expanding every form at once. | [Apple HIG pickers](https://developer.apple.com/design/human-interface-guidelines/pickers), [Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables), [Disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls), [Cal.com availability](https://cal.com/help/availabilities/availability-dashboard-overview), [Acuity scheduling elements](https://help.acuityscheduling.com/hc/en-us/articles/16676894249101-Elements-of-a-scheduler). These are interaction references, not requirements to reproduce another product. [WCAG redundant entry](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry) and [error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification) guide draft preservation and validation. Verify choices against the full API set, actual transitions, keyboard focus and saved data; page size is a design choice. |
+| Motion and feedback | The CSS motion tokens support immediate state feedback; the application motion layer uses 125 ms for small selections, 180 ms for focused content changes, 220 ms for panel entrances and 240 ms for confirmation. State, focus and result rendering do not wait for motion. Respect reduced-motion preferences at startup and when they change during a session; cancel obsolete effects on navigation. While work is in flight, announce real saving activity through a status region outside the busy form, prevent duplicate requests, and prevent obsolete responses from replacing the current route. | [Animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) is an enhanced AAA criterion. [Status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) addresses programmatically determinable status changes. [Nielsen's response-time guidance](https://www.nngroup.com/articles/response-times-3-important-limits/) distinguishes perceived immediacy, continued task flow and longer waits. The motion tokens are product choices, not normative durations. |
+| Scheduling language | Keep response meanings consistent across group polls and series plans. Explain uncertain availability, local time zones, and access to response data at the relevant action. Keep guest participation and confirmed-calendar actions separate from account creation. Show true counts and answer progress only from the available data; avoid duplicated calls to action and empty filters during first use. | [Nielsen Norman Group usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) describe understandable terminology, user control, system feedback and error prevention. |
+
+## 设计约定
+
+- 触控区域按真实可点击范围衡量，不把图标本体尺寸误认为触控区。电脑的精细指针与手机、平板的粗指针采用适合的密度。
+- 正文、次要说明和标题承担不同信息层级；用实际可阅读的内容决定排版，在缩放、文字间距调整与横竖屏时保持内容和功能。
+- 正文、重要图形、控件边界及选中/焦点状态分别判断对比度。颜色不应成为理解日程类型或选择状态的唯一途径。
+- 适配断点依据可用内容空间和任务流程，手机、平板竖横屏及电脑使用同一产品数据。动效用于反馈，不代替状态信息。
+- 预约按真实日期和可用小时定位具体时刻，保留时区变化及重复小时；同一时区、日期与时长不在每行重复。状态筛选和长日期例外使用真实计数、紧凑摘要与可检索分层编辑。
+
+## Verification
+
+Run the application checks with Node.js 24:
+
+```sh
+npm test
+```
+
+The browser regression suite uses Chromium with an isolated SQLite database. Install the browser driver and use an installed Chrome/Chromium instance:
+
+```sh
+python -m pip install 'playwright==1.55.0'
+python scripts/check-viewport.py
+python scripts/check-bilingual.py
+python scripts/check-tablet.py
+python scripts/check-accessibility.py
+python scripts/check-async-experience.py
+python scripts/check-booking-focus.py
+python scripts/check-booking-feedback.py
+python scripts/check-polish.py
+python scripts/check-workspace-activity.py
+python scripts/check-motion.py
+python scripts/check-motion-sequence.py
+python scripts/check-mobile-flow.py
+python scripts/check-settings-flow.py
+python scripts/check-time-picker.py
+python scripts/check-time-picker-extreme.py
+python scripts/check-common-components.py
+python scripts/check-vote-matrix.py
+```
+
+The browser tests cover measured viewport and pointer profiles, keyboard interactions, actual scheduling workflows, form geometry, language changes and selected accessibility criteria. User agents, operating systems, input methods and user preferences vary; verify relevant behavior on the environments you support.

@@ -1,0 +1,299 @@
+.series-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: start;
+  gap: 24px;
+  margin-top: 22px;
+}
+.series-layout > .panel {
+  margin: 0;
+}
+.series-zone {
+  max-width: 300px;
+  margin-top: 18px;
+}
+.series-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.series-choice {
+  padding: 13px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line, #e4e8eb);
+  margin: 0;
+}
+.series-choice legend {
+  padding: 0;
+  color: var(--ink, #1a2433);
+  font-size: 0.95rem;
+}
+.series-choice legend span {
+  font-weight: 400;
+  color: var(--muted, #697586);
+}
+.series-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.series-option {
+  display: flex;
+  position: relative;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+}
+.series-option input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.series-option span {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  text-align: center;
+  border: 1px solid var(--line, #dbe1e8);
+  border-radius: 9px;
+  color: var(--muted, #596778);
+  font-size: 0.875rem;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+.series-option input:focus-visible + span {
+  outline: 3px solid #3169cd;
+  outline-offset: 3px;
+}
+.series-option input:checked + span {
+  font-weight: 700;
+  border-color: currentColor;
+}
+.series-option.yes input:checked + span {
+  color: #0d7256;
+  background: #e0f3ec;
+}
+.series-option.maybe input:checked + span {
+  color: #89550c;
+  background: #fff0ce;
+}
+.series-option.no input:checked + span {
+  color: #a83244;
+  background: #fae7e9;
+}
+.series-sessions,
+.plain-list {
+  padding: 0;
+  list-style: none;
+  margin: 0 0 18px;
+}
+.series-session {
+  padding: 11px 0;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line, #e4e8eb);
+  flex-wrap: wrap;
+}
+.series-session > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.series-count {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 0.8rem;
+}
+.series-bars {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.series-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 0.85rem;
+}
+.series-bar-row > span, .series-bar-row > b {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.series-bar-row > span { grid-column: 1; grid-row: 1; }
+.series-bar-row > b { grid-column: 2; grid-row: 1; justify-self: end; text-align: right; }
+.series-bar-row > .series-bar { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+/* Shared desktop columns keep bar starts and widths comparable. The compact
+   two-row arrangement also provides a legible non-subgrid fallback. */
+@supports (grid-template-columns: subgrid) {
+  @media (min-width: 601px) {
+    .series-bars { grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 9px 8px; }
+    .series-bar-row { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 8px; }
+    .series-bar-row > .series-bar { grid-column: 2; grid-row: 1; }
+    .series-bar-row > b { grid-column: 3; grid-row: 1; }
+  }
+}
+.series-guest-actions .guest-share .compact-disclosure-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.series-bar {
+  height: 9px;
+  border-radius: 6px;
+  background: #eef1f4;
+  overflow: hidden;
+}
+.series-bar span {
+  display: block;
+  height: 100%;
+  background: #365ec4;
+  border-radius: 6px;
+  transition: width 0.25s ease;
+}
+.series-outcome {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid #e4e8eb;
+  padding-top: 16px;
+  margin-bottom: 16px;
+  gap: 12px;
+}
+.series-outcome span {
+  font-size: 0.82rem;
+  color: var(--muted, #627080);
+}
+.series-outcome strong {
+  display: block;
+  font-size: 1.65rem;
+  line-height: 1.1;
+  color: var(--ink, #192636);
+  font-variant-numeric: tabular-nums;
+}
+.series-results summary {
+  cursor: pointer;
+  padding: 9px 0;
+}
+.plain-list li {
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #e7e9ed;
+  overflow-wrap: anywhere;
+}
+.plain-list small {
+  color: #6b7788;
+}
+.series-final-choices {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.series-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  background: #f5f7fa;
+  border-radius: 8px;
+  min-height: 44px;
+}
+.series-check input,
+.series-required input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.series-required {
+  display: flex;
+  gap: 6px;
+  flex-direction: row;
+  align-items: center;
+  margin: 0;
+}
+.series-page hr {
+  border: none;
+  border-top: 1px solid #e3e8ec;
+  margin: 22px 0;
+}
+@media (max-width: 850px) {
+  .series-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .series-option span,
+  .series-bar span {
+    transition: none;
+  }
+}
+/* A finalized visitor view has no ballot or management panel beside its results. */
+.series-layout > .panel:only-child {
+  grid-column: 1 / -1;
+}
+.series-layout .series-check:has(input:disabled) {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+.series-layout .panel-heading {
+  justify-content: flex-start;
+  align-items: center;
+}
+.series-layout .panel-heading > .ico {
+  flex: 0 0 auto;
+  color: var(--blue);
+}
+.series-page .series-zone {
+  display: block;
+  width: min(100%, 300px);
+  max-width: 100%;
+  margin: 20px 0 0;
+  font-size: 14px;
+  font-weight: 630;
+}
+#series-finalize > fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.series-page form .series-option,
+.series-page form .series-check,
+.series-page form .series-required {
+  margin-bottom: 0;
+}
+
+/* Keep the overview's next action and result controls readable on every device. */
+.series-page.activity-workbench .page-heading > .btn {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.series-page.activity-workbench .page-heading > div { min-width: 0; }
+.series-page .series-list-tools label:first-child { min-width: min(14rem, 100%); }
+.series-page .series-list-tools select { width: 100%; margin: 0; }
+.series-page #series-result-summary { margin: 0; }
+.series-page .activity-summary { margin-bottom: 12px; }
+.series-page .activity-list-row:focus-visible { outline-offset: -3px; }
+
+/* The results stay in the same document; compact layouts offer a direct route
+   between the saved response and its actual recommendation. */
+.series-result-jump { display: none; }
+@media (max-width: 850px) {
+  .series-result-jump { display: inline-flex; min-height: 44px; align-items: center; margin: 6px 0 12px; max-width: 100%; white-space: normal; }
+}
