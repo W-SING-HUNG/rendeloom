@@ -263,7 +263,7 @@ with tempfile.TemporaryDirectory(prefix="rendeloom-bilingual-") as temp:
                 g.locator("#close-move").click()
                 g.locator("#move-panel").wait_for(state="hidden")
                 g.locator("#language-switch").click()
-                g.wait_for_url("**?lang=zh#key="+key)
+                g.wait_for_url(lambda url: url == local+receipt+"?lang=zh#key="+key)
                 assert urlparse(g.url).fragment=="key="+key
                 rendered("guest receipt zh",g,"zh-CN",expect="Reading appointment")
                 g.locator("#reschedule-booking").click()
@@ -271,7 +271,7 @@ with tempfile.TemporaryDirectory(prefix="rendeloom-bilingual-") as temp:
                 g.locator("#close-move").click()
                 g.locator("#move-panel").wait_for(state="hidden")
                 g.locator("#language-switch").click()
-                g.wait_for_url("**?lang=en#key="+key)
+                g.wait_for_url(lambda url: url == local+receipt+"?lang=en#key="+key)
                 rendered("guest receipt en",g,expect="Reading appointment")
                 guest.close()
 
