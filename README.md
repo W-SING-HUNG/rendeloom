@@ -1,0 +1,141 @@
+# RendeLoom
+
+[English](README.en.md) · [English user guide](docs/USER_GUIDE.en.md)
+
+![RendeLoom — Group plans and personal bookings.](docs/cover.svg)
+
+**一起，找个好时间。** RendeLoom 是一套可以自行部署的协同日程工具。既能发链接约朋友聚会，也能为固定小组统一安排系列活动、共享团队管理，并把自己的可用时间开放给客户或同伴预约。
+
+RendeLoom is a self-hostable scheduling workspace. Create group polls, coordinate multiple sessions with equitable attendance, invite collaborators into team spaces, and share personal availability for appointments. The interface supports English and Simplified Chinese.
+
+在页面语言菜单中选择简体中文或 English。参与者填写的姓名、活动标题与其他内容保留原文。
+
+## 产品界面
+
+以下为真实运行界面，所有活动、成员与预约均使用虚构示例数据。
+
+![RendeLoom 首页，展示免登录的三态多人时间意向示例](docs/screenshots/home.png)
+
+<details>
+<summary>查看团队空间与统一日历</summary>
+
+![团队空间中可区分当前和归档活动、查看系列计划并管理成员角色](docs/screenshots/workspace.png)
+
+![统一月历中同一天展示普通邀约、个人预约、私人忙时和系列活动](docs/screenshots/calendar.png)
+
+</details>
+
+[390px 移动端日历截图](docs/screenshots/calendar-mobile.png) · [English 首页](docs/screenshots/home-en.png) · [English 邀约结果](docs/screenshots/poll-en.png)
+
+[390px 手机预约 · 选择日期](docs/screenshots/booking-mobile-date.png) · [选择时间](docs/screenshots/booking-mobile-select.png) · [确认资料](docs/screenshots/booking-mobile-confirm.png)
+
+[手机紧凑回应](docs/screenshots/vote-mobile.png) · [手机可用时间编辑](docs/screenshots/availability-mobile.png) · [手机邀约工作台](docs/screenshots/dashboard-mobile.png)
+
+同一网站适配手机、平板横竖屏及电脑。平板竖屏使用紧凑工作台导航，宽屏保留侧栏，触控与旋转布局保留正在填写的安排。 手机预约依次选择日期、可预约小时中的具体时刻，再确认资料。时段只来自实际可用时间，返回更改会保留原输入。长候选回应使用紧凑的三态选择列表；每周时间和日期例外独立编辑、统一保存。日历可以直接查看选定日程，低频设置按需展开。
+
+[834×1194 平板竖屏日历](docs/screenshots/tablet-portrait.png) · [1180×820 平板横屏团队空间](docs/screenshots/tablet-landscape.png)
+
+## 从邀约到定档
+
+1. **发起。** 注册账号，记录恢复码。填写活动名、时区、时长和候选时间，也可以附上地点和说明。
+2. **回应。** 将邀约链接发给大家。访客不用注册，只需填写称呼，逐项选择「可以」「待定」或「不方便」。回应征集开放时，在原浏览器打开链接即可修改或撤回自己的回应。
+3. **比较。** 发起人可将已回应的人标为必要成员。例如读书会的领读人周六无法出席，即使周六人数更多，能让领读人到场的周日也会优先。未回应不计作缺席。
+4. **定档。** 发起人确认候选时间。所有收到链接的人可以查看结果并下载 `.ics` 日历文件。若活动改期，重新开放并确认后，在原链接下载新的日历文件。
+
+访客只看汇总和自己的回应。需要核对档期时，可以在「对照我的日历」中选择自己的 `.ics` 文件。文件在本机读取，不会上传到服务器，也不会自动替你回应。
+
+## 从一次见面到持续协作
+
+| 场景 | 功能 |
+| --- | --- |
+| 固定小组 | 创建团队空间，发邀请链接，分配所有者、编辑者和查看者角色，共享空间活动管理。 |
+| 重复组织 | 设置回应截止、暂停或恢复回应；归档只整理工作台，原链接和定档日历不变。复制活动到新日期，生成全新链接，不带旧回应及凭据。 |
+| 多次活动 | 一次征集 2–5 场活动的安排；从 3–18 个候选时间里找出互不重叠的组合。先减少必要成员缺席与不确定，再尽量照顾参加机会最少的人。组织者保留最终选择权，可下载包含多场日程的 `.ics` 文件。 |
+| 长期可用时间 | 按周设置可用时段和日期例外；添加单次或每周重复的私人忙时段，标题仅本人可见。预约类型设置时长、间隔、前后留白、提前量、开放天数和每日上限。 |
+| 对外预约 | 将预约链接发给来宾，对方选时间、填称呼及联系方式后即可预约。各预约类型之间共享已占用时间；个人预约、预约前后留白与本人创建且已定档的单次及系列活动互相防止时间重叠。来宾保存确认后的私人管理链接，用它查询、改期、取消及下载日历。 |
+
+个人月历把自己创建并已确定的单次邀约、系列场次、确认预约和私人忙时段排在一起，可选择显示时区并按月或按日下载日历。账户设置可更新称呼、管理登录会话、更换恢复码并导出自己的账户资料。有相关操作权限的登录用户可以在站内通知中查看活动与预约变化。
+
+团队邀请每人一条、有效期七天，必须登录并主动确认加入。团队角色不等于实名验证；邀请和活动应分享给适当的人。加入团队不自动成为个人日程；可在日历中创建私人只读订阅链接，将服务内已定安排提供给外部日历应用定期读取。默认只展示忙闲；若选择详细模式，也不会传出私人忙时段标题或来宾联系方式。外部日历通过文件对照、下载或主动读取该订阅，不会向网站写入日程。发起人可在预约记录查看，来宾用私人管理链接查看与操作；需要改期时，选择新的可用时间，成功前原预约保持不变。发起人可清除已结束或取消的预约中的来宾个人资料。
+
+## 四步开始运行
+
+1. 从发行版附件或网站的「开源与下载」获取源代码 ZIP 与 `SHA256SUMS.txt`。在同一目录核对校验值，再将 ZIP 解压到自己的目录。Linux 使用 `sha256sum -c SHA256SUMS.txt`；macOS 使用 `shasum -a 256 -c SHA256SUMS.txt`；Windows PowerShell 使用 `Get-FileHash .\rendeloom-1.6.0.zip -Algorithm SHA256`，对照清单中的 SHA-256。
+2. 安装 **Node.js 24** 和 npm，在解压的项目目录打开终端，运行 `node --version` 确认版本。
+3. 在项目根目录运行下面的命令，启动网站。
+
+   ```sh
+   npm start
+   ```
+
+4. 打开 **http://127.0.0.1:3000**。先体验示例，再注册发起人账户创建自己的邀约。将恢复码保存在私人密码管理器；账户以邮箱登录，但不会发送确认邮件或密码恢复邮件。
+
+首次启动会创建 SQLite 数据库并运行迁移。应用运行不需要另行安装 JavaScript 依赖或配置外部服务密钥；所用 Motion Mini 已随源码提供，无需连接 CDN。
+
+| 地址 | 用途 |
+| --- | --- |
+| `/demo` | 试填一份邀约，或用内置示例日历体验冲突对照 |
+| `/guide` | 查看回应、排序、预约及日历的使用说明（英文版 /en/guide） |
+| `/new` | 发起自己的邀约 |
+| `/dashboard` | 查看个人及团队的多人邀约 |
+| `/workspaces` | 创建空间、邀请成员并管理团队活动 |
+| `/series` | 发起或查看多场活动的系列计划 |
+| `/availability` | 设置个人每周可用时间和日期例外 |
+| `/appointment-types` | 配置并分享预约链接 |
+| `/bookings` | 查看、改期及管理预约记录 |
+| `/busy` | 设置仅自己可见的私人忙时段 |
+| `/inbox` | 查看与自己权限相关的站内通知 |
+| `/calendar` | 在月历中查看及下载已确定的个人日程 |
+| `/account` | 管理账户 |
+| `/healthz` | 所有当前业务所需数据库表均可查询时返回健康状态 |
+
+## 用 Docker 部署
+
+```sh
+docker compose up -d --build
+```
+
+本地访问 `http://localhost:3000`。公开部署时设置 `PUBLIC_ORIGIN` 为实际的 HTTPS 地址，并让反向代理转发到服务。数据保存在独立卷内。具体配置、数据库备份、恢复和 Cloudflare Workers + D1 部署见[部署指南](docs/DEPLOYMENT.md)。
+
+独立部署的 SQLite 可使用内置在线备份与只读验证命令：
+
+```sh
+DATABASE_PATH=/srv/rendeloom/main.sqlite npm run backup -- /srv/backups/rendeloom-new.sqlite
+npm run verify:backup -- /srv/backups/rendeloom-new.sqlite
+```
+
+备份目标使用已存在的私有目录和新文件名；详情见部署指南。D1 的备份与恢复使用其部署平台提供的功能。
+
+本地 SQLite 可先查看过期技术记录，再明确执行清理：
+
+```sh
+DATABASE_PATH=/srv/rendeloom/main.sqlite npm run maintenance -- --dry-run
+DATABASE_PATH=/srv/rendeloom/main.sqlite npm run maintenance -- --apply
+```
+
+维护命令只清理过期或失效的会话、限流记录、团队邀请和站内通知，不删除活动、预约、账号、回应或个人日程。
+
+## 构建与测试
+
+```sh
+npm test
+npm run release:source
+npm run build
+```
+
+网页、图标和字体不依赖外部 CDN。Node 服务和 Workers 部署共用同一套业务逻辑与数据库迁移。候选时间以 UTC 保存，各参与者通过浏览器时区查看。确定时间、删除邀约等管理操作由服务器核验发起人身份；邀约链接本身不授予管理权限。
+
+## 参与项目
+
+- [版本说明](docs/CHANGELOG.md)：版本变化和升级步骤。
+- [设计与无障碍](docs/DESIGN.md)：控件、可读性、布局及响应式设计依据。
+- [动效系统](docs/MOTION.md)：高频操作使用浏览器原生动效，重要状态采用固定版本、本地托管的 Motion Mini；支持减少动态效果，无需外部 CDN。
+- [贡献指南](CONTRIBUTING.md)：本地开发、问题反馈和回归检查。
+- [安全问题报告](SECURITY.md)、[安全说明](docs/SECURITY.md)：私下反馈、账户、访客链接及公开部署设置。
+- [社区准则](CODE_OF_CONDUCT.md)。
+
+## 开源许可
+
+RendeLoom 以 [MIT 许可证](LICENSE) 发布，支持个人使用、商用和自行部署。第三方归属：[Motion Mini](public/vendor/LICENSE-motion-mini.txt)、[SecLists 公共口令数据](docs/password-list-license.txt)。
+
+Copyright © 2026 W-SING-HUNG.
