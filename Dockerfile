@@ -1,6 +1,6 @@
 FROM node:24-bookworm-slim AS source
 WORKDIR /source
-COPY .gitignore .dockerignore Dockerfile compose.yaml CONTRIBUTING.md LICENSE README.md README.en.md CODE_OF_CONDUCT.md SECURITY.md package.json ./
+COPY .gitignore .gitattributes .dockerignore Dockerfile compose.yaml CONTRIBUTING.md LICENSE README.md README.en.md CODE_OF_CONDUCT.md SECURITY.md package.json ./
 COPY .github/workflows/verify.yml .github/workflows/verify.yml
 COPY .github/workflows/browser.yml .github/workflows/browser.yml
 COPY .github/workflows/release.yml .github/workflows/release.yml

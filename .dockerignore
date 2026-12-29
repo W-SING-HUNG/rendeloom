@@ -10,6 +10,7 @@
 !src/
 !src/**
 !.gitignore
+!.gitattributes
 !.dockerignore
 !.github/
 !.github/workflows/
