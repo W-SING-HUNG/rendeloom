@@ -303,17 +303,18 @@ export async function bookings(req, env, ctx) {
       };
     const lo = dateEpoch(from) - 2 * DAY,
       hi = dateEpoch(plusDate(from, days)) + 2 * DAY;
-    const [busyResult, countResult] = await db.batch([
-      occupancy(db, t.owner_id, lo, hi, exclude),
-      q(
-        "SELECT start_ms FROM bookings WHERE type_id=? AND status='confirmed' AND start_ms>=? AND start_ms<? AND (? IS NULL OR id<>?)",
-        t.id,
-        lo,
-        hi,
-        exclude,
-        exclude,
-      ),
-    ]);
+    const occupied = occupancy(db, t.owner_id, lo, hi, exclude);
+    // A daily cap needs the booking starts from the same snapshot as occupancy.
+    // Without a cap, occupancy alone determines which slots are available.
+    const [busyResult, countResult] = type.dailyLimit
+      ? await db.batch([
+          occupied,
+          q(
+            "SELECT start_ms FROM bookings WHERE type_id=? AND status='confirmed' AND start_ms>=? AND start_ms<? AND (? IS NULL OR id<>?)",
+            t.id, lo, hi, exclude, exclude,
+          ),
+        ])
+      : [await occupied.all()];
     const result = availableSlots({
       schedule: sc,
       type,

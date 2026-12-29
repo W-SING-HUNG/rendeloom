@@ -1,5 +1,5 @@
 import { t as rlText } from "./i18n.js";
-import { compactDisclosureOpen, bindCompactDisclosure } from "./mobile-flow.js";
+import { compactDisclosureOpen, bindCompactDisclosure, focusVisible } from "./mobile-flow.js";
 import {
   $,
   $$,
@@ -159,8 +159,7 @@ export async function compose(valid = () => true) {
           "</option>",
       )
       .join("");
-  let base = localDate(Date.now(), TZ),
-    id = 0;
+  const base = localDate(Date.now(), TZ);
   const optionalState = { compactOpen: false };
   put(
     rlText(
@@ -220,49 +219,48 @@ export async function compose(valid = () => true) {
   const f = $("#create"),
     rows = $("#date-rows");
   bindCompactDisclosure($(".compose-extra", f), optionalState);
+  let checkedSlots=[];
+  function clearSlotIssue() {
+    const issue=$(".slot-issue",rows);
+    if(!issue)return;
+    const row=issue.closest(".slot-input"),field=$('[aria-invalid="true"]',row);
+    field?.removeAttribute("aria-invalid");field?.removeAttribute("aria-describedby");issue.remove();
+  }
+  function pointToSlot(row,fieldName,message) {
+    const field=$('input[name="'+fieldName+'"]',row),issue=document.createElement("p");
+    issue.id="candidate-issue";issue.className="form-error slot-issue";
+    issue.textContent=message;row.append(issue);
+    field.setAttribute("aria-invalid","true");field.setAttribute("aria-describedby",issue.id);
+    focusVisible(field);
+  }
   function add(date, time = "18:00") {
     if (rows.children.length >= 32) {
       toast(rlText("最多添加 32 个时段", "You can add up to 32 times"));
       return;
     }
-    let n = ++id,
-      div = document.createElement("div");
+    const div=document.createElement("div");
     div.className = "slot-input";
-    div.innerHTML =
-      rlText(
-        '<label><span class="sr">候选日期 ',
-        '<label><span class="sr">Candidate date ',
-      ) +
-      n +
-      '</span><input type="date" required name="date" value="' +
-      esc(date) +
-      rlText(
-        '"></label><label><span class="sr">开始时间 ',
-        '"></label><label><span class="sr">Start time ',
-      ) +
-      n +
-      '</span><input type="time" required name="time" value="' +
-      esc(time) +
-      rlText(
-        '"></label><button type="button" class="icon-btn remove" aria-label="删除第 ',
-        '"></label><button type="button" class="icon-btn remove" aria-label="Remove candidate ',
-      ) +
-      n +
-      rlText(' 个候选时段">', '  ">') +
-      ic("no", 17) +
-      "</button>";
+    div.innerHTML='<label><span class="sr"></span><input type="date" required name="date" value="'+esc(date)+'"></label>'+
+      '<label><span class="sr"></span><input type="time" required name="time" value="'+esc(time)+'"></label>'+
+      '<button type="button" class="icon-btn remove">'+ic("no",17)+'</button>';
     rows.append(div);
     $(".remove", div).onclick = () => {
       if (rows.children.length === 2) return;
-      div.remove();
-      count();
+      const neighbour=div.nextElementSibling||div.previousElementSibling;
+      clearSlotIssue();div.remove();count();focusVisible($("input[name=date]",neighbour));
     };
     count();
     return div;
   }
   function count() {
     let size = rows.children.length;
-    $$(".remove", rows).forEach((b) => (b.disabled = size <= 2));
+    [...rows.children].forEach((row,i)=>{
+      const n=i+1,labels=$$("label .sr",row);
+      labels[0].textContent=rlText("候选日期 ","Candidate date ")+n;
+      labels[1].textContent=rlText("开始时间 ","Start time ")+n;
+      const remove=$(".remove",row);
+      remove.disabled=size<=2;remove.setAttribute("aria-label",rlText("删除第 "+n+" 个候选时段","Remove candidate "+n));
+    });
     $("#addslot").disabled = size >= 32;
   }
   add(offsetDate(base, 1));
@@ -275,29 +273,34 @@ export async function compose(valid = () => true) {
     );
     if (d) $("input", d).focus();
   };
+  rows.addEventListener("input",clearSlotIssue);
+  $('[name="timezone"]',f).addEventListener("change",clearSlotIssue);
+  f.addEventListener("submit",event=>{
+    if(f.dataset.busy)return;
+    clearSlotIssue();checkedSlots=[];
+    const timezone=$('[name="timezone"]',f).value,first=new Map(),now=Date.now();
+    for(const [index,row] of [...rows.children].entries()){
+      const date=$("input[name=date]",row).value,time=$("input[name=time]",row).value;
+      let iso,field="time",message;
+      try{iso=wallToISO(date,time,timezone);}
+      catch(error){message=error.message;}
+      if(!message&&first.has(iso)){
+        const n=first.get(iso);
+        message=rlText("与第 "+n+" 个候选时段重复，请更改日期或开始时间。","This matches candidate "+n+". Change the date or start time.");
+      }else if(!message&&Date.parse(iso)<=now){
+        field=date<localDate(now,timezone)?"date":"time";
+        message=rlText("这个时段已经开始，请改为尚未开始的时间。","This time has already started. Choose a future date or time.");
+      }
+      if(message){
+        event.preventDefault();event.stopImmediatePropagation();
+        const summary=$("[data-error]",f);if(summary){summary.textContent="";summary.hidden=true;}
+        pointToSlot(row,field,message);return;
+      }
+      first.set(iso,index+1);checkedSlots.push(iso);
+    }
+  });
   bindForm(f, async (fd) => {
-    let timezone = fd.get("timezone"),
-      slots = [...rows.children].map((x) =>
-        wallToISO(
-          $("input[name=date]", x).value,
-          $("input[name=time]", x).value,
-          timezone,
-        ),
-      );
-    if (new Set(slots).size !== slots.length)
-      throw Error(
-        rlText(
-          "候选时段有重复，请保留不同的日期或时间。",
-          "Some candidate times are duplicates. Keep distinct dates or times.",
-        ),
-      );
-    if (slots.some((s) => Date.parse(s) <= Date.now()))
-      throw Error(
-        rlText(
-          "请选择尚未开始的时间。",
-          "Choose a time that has not started yet.",
-        ),
-      );
+    const timezone=fd.get("timezone"),slots=checkedSlots.slice();
     if (!String(fd.get("title")).trim())
       throw Error(rlText("请填写邀约标题。", "Enter a poll title."));
     const organizer = state.user?.id;

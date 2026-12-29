@@ -1,0 +1,105 @@
+"""Check localized planning paths, result summaries, and keyboard disclosures."""
+import os
+from pathlib import Path
+from shutil import which
+import socket
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+from urllib.request import urlopen
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+CHROME = os.environ.get("CHROME_BIN") or which("chromium") or which("google-chrome")
+if not CHROME:
+    raise SystemExit("Set CHROME_BIN to an installed Chromium browser.")
+
+def check_page(page, origin, lang, width, height, touch):
+    page.goto(f"{origin}/?lang={lang}")
+    page.locator("#hero-start").wait_for()
+    page.evaluate("document.fonts.ready")
+    result = page.locator(".result-lead")
+    if width <= 390:
+        box = result.bounding_box()
+        assert box and box["y"] + box["height"] <= height, (lang, width, box)
+    buttons = page.locator("[data-suite]")
+    for btn in buttons.all():
+        hit = btn.bounding_box()
+        assert hit and hit["height"] >= 43.99 and hit["width"] >= 43.99, (lang, width, btn.inner_text(), hit)
+    assert page.locator("html").evaluate("(el) => el.scrollWidth") == width
+
+    for idx, path, fragment in [(0, "/new", None), (1, "/series/new", "series"), (2, "/appointment-types", "appointments")]:
+        page.locator(f'[data-suite="{idx}"]').focus()
+        page.keyboard.press("Space")
+        assert page.locator(f'[data-suite="{idx}"]').get_attribute("aria-pressed") == "true"
+        assert page.locator("#hero-start").get_attribute("href") == path
+        secondary = page.locator("#hero-explore")
+        if fragment:
+            guide = ("/en/guide" if lang == "en" else "/guide") + "#" + fragment
+            assert secondary.get_attribute("href") == guide
+            secondary.click()
+            assert page.url.endswith(guide)
+            heading = page.locator("#" + fragment + " h2")
+            assert heading.is_visible()
+            page.go_back()
+            page.locator("#preview").wait_for()
+        else:
+            assert secondary.get_attribute("href") == "/demo"
+
+    page.locator('[data-suite="0"]').click()
+    for scene, expected in enumerate(([2, 4, 2], [4, 2, 1], [2, 1, 4])):
+        button = page.locator(f'[data-scene="{scene}"]')
+        button.tap() if touch else button.click()
+        assert button.get_attribute("aria-pressed") == "true"
+        rows = page.locator(".agreement-list li")
+        assert [row.locator(".filled").count() for row in rows.all()] == list(expected)
+        winning_time = rows.nth(expected.index(4)).locator(".agreement-date").inner_text()
+        assert winning_time == result.locator("strong").inner_text()
+        summary = page.locator(".sample-breakdown summary")
+        summary.focus()
+        page.keyboard.press("Enter")
+        assert page.locator(".preview-table").is_visible()
+        counts = page.locator(".preview-table tbody tr").first.locator(".matrix-count")
+        assert [int(c.inner_text()) for c in counts.all()] == list(expected)
+        assert page.locator("html").evaluate("(el) => el.scrollWidth") == width
+        page.keyboard.press("Space")
+        assert not page.locator(".preview-table").is_visible()
+
+with TemporaryDirectory(prefix="rendeloom-planning-") as tmp:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    origin = f"http://127.0.0.1:{port}"
+    server = subprocess.Popen(["node", "server/start.mjs"], cwd=ROOT, stdout=subprocess.DEVNULL,
+        env={**os.environ, "HOST": "127.0.0.1", "PORT": str(port),
+             "PUBLIC_ORIGIN": origin, "DATABASE_PATH": str(Path(tmp) / "local.sqlite")})
+    try:
+        for _ in range(100):
+            try:
+                if urlopen(origin + "/healthz", timeout=.5).status == 200:
+                    break
+            except OSError:
+                time.sleep(.1)
+        else:
+            raise RuntimeError("Local app did not become ready.")
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=CHROME)
+            for lang in ("zh", "en"):
+                for width, height in [(320, 800), (390, 844), (834, 1194), (1440, 900)]:
+                    touch = width < 1000
+                    ctx = browser.new_context(viewport={"width": width, "height": height},
+                        is_mobile=touch, has_touch=touch, reduced_motion="reduce", locale="en-US" if lang == "en" else "zh-CN")
+                    try:
+                        page = ctx.new_page()
+                        errors = []
+                        page.on("pageerror", lambda e: errors.append(str(e)))
+                        check_page(page, origin, lang, width, height, touch)
+                        assert not errors, errors
+                        print(f"{lang} {width}×{height}: choices, breakdown and destinations passed.", flush=True)
+                    finally:
+                        ctx.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait()

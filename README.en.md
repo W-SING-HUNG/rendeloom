@@ -2,11 +2,21 @@
 
 [简体中文](README.md) · [English user guide](docs/USER_GUIDE.en.md)
 
-![RendeLoom — Group plans and personal bookings.](docs/cover.svg)
+**Find a time together.** Share one invitation and let each guest mark availability in their own time zone. RendeLoom compares the options, shows which required guests can attend, and gives everyone a calendar file when you confirm. Group plans and personal bookings share one schedule so confirmed time is no longer offered for appointments.
 
-**A scheduling workspace that you can run yourself.** Send one link to find a time with friends or colleagues, plan several sessions fairly, organize a shared team, or let someone book an appointment during your available hours. Guests do not need an account to respond to an event or make a personal appointment.
+[Try a poll without signing up](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en) · [User guide](https://rendeloom.aurora-starl-7757.chatgpt.site/en/guide) · [Source downloads](https://rendeloom.aurora-starl-7757.chatgpt.site/en/opensource)
 
-The web interface supports English and Simplified Chinese. Use the language menu to switch. Event titles, participant names and other content entered by users remain in their original language. Calendar files and time-zone conversions use standard calendar conventions.
+![RendeLoom — Group plans and personal bookings](docs/cover.svg)
+
+## Run it on your computer
+
+Install [Node.js 24](https://nodejs.org/en/download), then extract the [source ZIP](https://rendeloom.aurora-starl-7757.chatgpt.site/en/opensource). From the folder containing `package.json`, run:
+
+```sh
+npm start
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first launch creates a local SQLite database. You do not need a separate database service or a dependency install. Stop with **Ctrl+C**; starting again keeps your accounts and schedules. [Verify your download, change the port, or maintain your installation](docs/LOCAL_DEVELOPMENT.en.md) · [Deploy with Docker or Workers](docs/DEPLOYMENT.md)
 
 ## Screenshots
 
@@ -50,39 +60,9 @@ A single responsive site works across phones, portrait and landscape tablets, an
 
 A guest may compare candidate times with an exported `.ics` file. The file is processed on their own device; its contents are not uploaded. A calendar subscription lets a calendar app retrieve your RendeLoom schedule at its own refresh intervals. Its default mode reveals only busy times; detailed mode still excludes private busy-block titles and guest contact information. Downloaded files and read-only feeds do not import external events or modify the service.
 
-## Quick start
+## Host it for a team
 
-1. Download the release source ZIP and its `SHA256SUMS-1.6.1.txt` from the release assets or the product download page. Keep both files together and verify them before extracting: Linux — `sha256sum -c SHA256SUMS-1.6.1.txt`; macOS — `shasum -a 256 -c SHA256SUMS-1.6.1.txt`; Windows PowerShell — `Get-FileHash .\rendeloom-1.6.1.zip -Algorithm SHA256`, then compare the result with the manifest.
-2. Install **Node.js 24** and npm. No separate package installation or external service account is needed. The optional Motion Mini browser asset is already included and served locally.
-3. From the extracted project directory, run:
-
-   ```sh
-   npm start
-   ```
-
-4. Open **http://127.0.0.1:3000**. Try the example at `/demo`, then create an account to manage your own events. Keep the recovery code somewhere private. Account recovery uses that code rather than a reset email.
-
-The first start initializes a SQLite database and applies the numbered migrations. Put the database on a persistent private volume for deployment. For Docker, HTTPS, data backup and Workers + D1 hosting, read the [deployment guide](docs/DEPLOYMENT.md).
-
-```sh
-docker compose up -d --build
-```
-
-For an independent SQLite installation, create and verify a backup without overwriting an existing file:
-
-```sh
-DATABASE_PATH=/srv/rendeloom/main.sqlite npm run backup -- /srv/backups/rendeloom-new.sqlite
-npm run verify:backup -- /srv/backups/rendeloom-new.sqlite
-```
-
-Use an existing private destination directory. See the [deployment guide](docs/DEPLOYMENT.md) for operational requirements; hosted D1 backups use the provider's authorized workflow. Local SQLite installations can also inspect and explicitly clean expired technical records:
-
-```sh
-DATABASE_PATH=/srv/rendeloom/main.sqlite npm run maintenance -- --dry-run
-DATABASE_PATH=/srv/rendeloom/main.sqlite npm run maintenance -- --apply
-```
-
-This keeps accounts, events, ballots, bookings and personal scheduling data intact.
+Serve RendeLoom over HTTPS behind a reverse proxy and store the SQLite database on a persistent private volume. See the [deployment guide](docs/DEPLOYMENT.md) for Docker, Workers + D1, backups and upgrades. Use the [local development guide](docs/LOCAL_DEVELOPMENT.en.md) to run or restore a private copy on your own machine.
 
 ## Learn and use
 

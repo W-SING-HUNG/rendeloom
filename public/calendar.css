@@ -54,7 +54,7 @@
   text-align: left;
   font: inherit;
 }
-.calendar-cell:nth-child(7n) {
+.calendar-cells > :last-child .calendar-cell {
   border-right: 0;
 }
 .calendar-cell:hover {
@@ -419,3 +419,20 @@ a.calendar-event:hover {
     margin-top: 0;
   }
 }
+
+.calendar-cells > [role=gridcell] {display:flex;min-width:0;}
+.calendar-cells > [role=gridcell] > .calendar-cell {width:100%;}
+.calendar-month-toggle {
+  display:inline-flex;align-items:center;gap:.3em;min-height:44px;
+  margin:0;padding:0 .3em;background:transparent;border:0;border-radius:6px;
+  color:inherit;font:inherit;cursor:pointer;
+}
+.calendar-month-toggle:hover,.calendar-month-toggle[aria-expanded=true] {background:var(--wash,#eef3f7);}
+.calendar-month-toggle[aria-expanded=true] svg {transform:rotate(180deg);}
+.calendar-date-form:not([hidden]) {
+  display:flex;align-items:end;gap:10px;flex-wrap:wrap;
+  padding:12px;margin:10px 0 0;background:var(--wash,#f3f6fa);border-radius:9px;
+}
+.calendar-date-form label {flex:1 1 9rem;max-width:17rem;min-width:0;margin:0;}
+.calendar-date-form input {max-width:100%;min-width:0;}
+.calendar-date-form .btn {min-height:44px;}

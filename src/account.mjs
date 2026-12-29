@@ -59,27 +59,41 @@ function exportResponse(db, id, header) {
       if (page.length < limit) break;
     }
     yield '],"appointments":[';
-    let lastTime = -8640000000000000,
-      lastId = "";
+    // Each booking retains its type and private receipt digest when rescheduled,
+    // cancelled or anonymized. Use the existing unique (type_id,key_hash) index
+    // instead of a mutable meeting time, and never serialize the private cursor.
+    let typeCursor = "";
     comma = false;
+    const columns = "id,type_id,title,description,location,timezone,start_ms,end_ms,status,sequence,created_at,cancelled_at,updated_at,initial_start_ms,anonymized_at,key_hash";
     for (;;) {
-      const page = all(
-        await stmt(
-          db,
-          "SELECT id,type_id,title,description,location,timezone,start_ms,end_ms,status,sequence,created_at,cancelled_at,updated_at,initial_start_ms,anonymized_at FROM bookings WHERE owner_id=? AND (start_ms>? OR (start_ms=? AND id>?)) ORDER BY start_ms,id LIMIT ?",
-          id,
-          lastTime,
-          lastTime,
-          lastId,
-          limit,
-        ).all(),
-      );
-      if (!page.length) break;
-      yield (comma ? "," : "") + page.map((x) => JSON.stringify(x)).join(",");
-      comma = true;
-      lastTime = page.at(-1).start_ms;
-      lastId = page.at(-1).id;
-      if (page.length < limit) break;
+      const types = all(await stmt(db,
+        "SELECT id FROM appointment_types WHERE owner_id=? AND id>? ORDER BY id LIMIT ?",
+        id, typeCursor, limit,
+      ).all());
+      if (!types.length) break;
+      // Bound both the number of queries in a round and their result size.
+      // Each batch fetches at most eight 128-row pages, even for archived types.
+      for (let i = 0; i < types.length; i += 8) {
+        let pending = types.slice(i, i+8).map(type => ({ id: type.id, cursor: null }));
+        while (pending.length) {
+          const pages = await db.batch(pending.map(({id: type, cursor}) =>
+            cursor === null
+              ? stmt(db, `SELECT ${columns} FROM bookings WHERE type_id=? AND owner_id=? ORDER BY key_hash LIMIT ?`, type, id, limit)
+              : stmt(db, `SELECT ${columns} FROM bookings WHERE type_id=? AND owner_id=? AND key_hash>? ORDER BY key_hash LIMIT ?`, type, id, cursor, limit)
+          ));
+          const next = [];
+          for (let j = 0; j < pages.length; j++) {
+            const page = all(pages[j]);
+            if (!page.length) continue;
+            yield (comma ? "," : "") + page.map(({key_hash, ...item}) => JSON.stringify(item)).join(",");
+            comma = true;
+            if (page.length === limit) next.push({ id: pending[j].id, cursor: page.at(-1).key_hash });
+          }
+          pending = next;
+        }
+      }
+      typeCursor = types.at(-1).id;
+      if (types.length < limit) break;
     }
     yield "]}";
   }

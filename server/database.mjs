@@ -53,13 +53,19 @@ export function openDatabase(path = ":memory:") {
         stmt()
           .all(...args)
           .map((r) => Object.values(r)),
+      // Only application-owned SELECT statements can use a read transaction.
+      // WITH, PRAGMA and DML (including RETURNING) take the conservative path.
+      _select: /^\s*SELECT\b/i.test(sql),
       _exec: exec,
     };
   }
   return {
     prepare: (sql) => prep(sql),
     batch: async (arr) => {
-      sqlite.exec("BEGIN IMMEDIATE");
+      // A WAL read transaction gives all SELECTs one committed snapshot,
+      // without competing with an active writer for the sole write lock.
+      // Mixed and write batches still reserve the lock before their first read.
+      sqlite.exec(arr.every(st => st._select === true) ? "BEGIN DEFERRED" : "BEGIN IMMEDIATE");
       try {
         const out = arr.map((st) => st._exec());
         sqlite.exec("COMMIT");

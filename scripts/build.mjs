@@ -1,6 +1,7 @@
 import { readFile, mkdir, writeFile, copyFile, cp } from "node:fs/promises";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assetTable, assetReader } from "./worker-assets.mjs";
 import { mime, walkPublic } from "../server/assets.mjs";
 
 // Build the static, named-import ES module graph into one standards-only Worker.
@@ -64,21 +65,19 @@ const pack = async (file) => {
   return tag;
 };
 const entry = await pack(resolve(root, "src/worker.mjs"));
-const assets = {};
+const { files: assets, segments, add } = assetTable();
 for (const file of await walkPublic(resolve(root, "public"))) {
   const path =
     "/" + relative(resolve(root, "public"), file).split(sep).join("/");
-  assets[path] = [
-    mime[extname(file)],
-    (await readFile(file)).toString("base64"),
-  ];
+  add(path, mime[extname(file)], await readFile(file));
 }
 if (!assets["/index.html"]) throw new Error("Home page not found");
 const script =
   emissions.join("\n") +
   "\nconst files=" +
   JSON.stringify(assets) +
-  ';\nconst loadAsset=async path=>{const file=Object.hasOwn(files,path)&&files[path];if(!file)return null;const bytes=Uint8Array.from(atob(file[1]),b=>b.charCodeAt(0));return new Response(bytes,{headers:{"Content-Type":file[0],"Cache-Control":"no-cache"}});};\nexport default ' +
+  ";\nconst segments=" + JSON.stringify(segments) +
+  ";\nconst loadAsset=(" + assetReader.toString() + ")(files,segments);\nexport default " +
   entry +
   ".createWorker(loadAsset);\n";
 await mkdir(out, { recursive: true });

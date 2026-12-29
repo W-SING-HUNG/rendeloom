@@ -869,6 +869,10 @@ textarea {
   gap: 8px;
   padding: 4px 0;
 }
+.slot-input .slot-issue {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+}
 .slot-input label {
   margin: 0 !important;
 }
@@ -1929,4 +1933,122 @@ dialog input {
 }
 @media (prefers-reduced-motion: reduce) {
   .compact-disclosure .disclosure-indicator { transition: none; }
+}
+
+/* The chosen planning mode groups its explanation, example, and next action. */
+.suite-hero .hero-copy .selection-rail {
+  border: 0;
+  padding: 4px;
+  gap: 2px;
+  margin: 19px 0 12px;
+  display: inline-flex;
+  max-width: 100%;
+  background: #e9ece7;
+  border-radius: 12px;
+}
+.suite-hero .hero-copy .selection-rail button {
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 1 auto;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  color: #3e5059;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+.suite-hero .hero-copy .selection-rail button[aria-pressed="true"] {
+  background: #fff;
+  color: #1739a6;
+  border-color: #cbd4e4;
+  box-shadow: 0 1px 3px #182c4a14;
+}
+.suite-hero .hero-copy .selection-rail button:focus-visible,
+.suite-hero .sample-breakdown summary:focus-visible {
+  outline: 3px solid #284cbb;
+  outline-offset: 2px;
+}
+.suite-hero #hero-summary { margin: 0 0 18px; text-wrap: pretty; }
+.suite-hero .blueprint .poll-paper {
+  min-height: auto;
+  padding: clamp(17px, 2vw, 26px);
+}
+.suite-hero .poll-paper .paper-title { gap: 8px; }
+.suite-hero .poll-paper .paper-glyph { width: 36px; height: 36px; border-radius: 10px; }
+.suite-hero .poll-paper .result-lead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin: 15px 0 13px;
+  padding: 11px 14px;
+  color: #124c3c;
+  background: #e5f2e8;
+  border-radius: 9px;
+}
+.suite-hero .poll-paper .result-stamp {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 650;
+}
+.suite-hero .poll-paper .result-lead strong {
+  color: #123e34;
+  font-size: clamp(20px, 2vw, 28px);
+  font-weight: 740;
+  line-height: 1.15;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+.suite-hero .poll-paper .result-lead strong span { font-size: .65em; letter-spacing: 0; }
+.agreement-head, .agreement-list li {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+}
+.agreement-head {
+  grid-template-columns: 1fr auto;
+  color: #4c5c62;
+  font-size: 12px;
+  font-weight: 600;
+}
+.agreement-list ul { list-style: none; padding: 0; margin: 3px 0 0; }
+.agreement-list li {
+  grid-template-columns: minmax(80px, 1fr) minmax(42px, .64fr) minmax(35px, auto);
+  min-height: 31px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.agreement-date { color: #4c5c62; }
+.agreement-date b { color: #172733; font-weight: 650; }
+.agreement-meter {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
+}
+.agreement-meter i { display: block; height: 6px; border-radius: 3px; background: #e9eeec; }
+.agreement-meter .filled { background: #788f88; }
+.is-shared .agreement-meter .filled { background: #247158; }
+.agreement-count { text-align: end; color: #41534e; font-weight: 650; }
+.sample-breakdown { margin-top: 7px; border-top: 1px solid #dbe2df; }
+.sample-breakdown summary {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; min-height: 44px; width: 100%; list-style: none; cursor: pointer;
+  color: #304f94; font-size: 13px; font-weight: 650;
+}
+.sample-breakdown summary::-webkit-details-marker { display: none; }
+.sample-breakdown[open] summary svg { transform: rotate(180deg); }
+.sample-breakdown[open] .preview-table { margin-top: 0; }
+@media (max-width: 860px) {
+  .suite-hero .hero-copy .selection-rail button { padding-inline: 7px; }
+}
+@media (max-width: 440px) {
+  .suite-hero .hero-copy .selection-rail { display: flex; width: fit-content; margin: 15px 0 10px; }
+  .suite-hero .hero-copy .selection-rail button { padding-inline: 7px; font-size: 12px; }
+  .suite-hero .hero-copy .selection-rail button svg { display: none; }
+  .suite-hero #hero-actions { gap: 7px; }
+  .suite-hero #hero-actions .btn { padding-inline: 12px; }
+  .suite-hero .blueprint .poll-paper { padding: 16px; }
+}
+@media (forced-colors: active) {
+  .agreement-meter i { border: 1px solid GrayText; }
+  .agreement-meter i.filled { background: Highlight; forced-color-adjust: none; }
+  .suite-hero .hero-copy .selection-rail button[aria-pressed="true"] { border-color: Highlight; }
 }

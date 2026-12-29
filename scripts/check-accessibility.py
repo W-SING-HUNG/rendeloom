@@ -163,10 +163,20 @@ with TemporaryDirectory(prefix="rendeloom-a11y-") as temp:
                             if menu.get_attribute("aria-expanded")=="false":break
                         else:raise AssertionError((label,"menu stayed open after focus left"))
                         assert page.evaluate("""()=>{const e=document.activeElement,r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);return !e.closest('#app-navigation')&&x>=0&&y>=0&&x<innerWidth&&y<innerHeight&&(hit===e||e.contains(hit));}"""),(label,"compact navigation keyboard focus")
-                    day_focus=focus_solid(outer,inner=True)
+                    # A month grid has one Tab stop; arrows and Page Up/Down
+                    # navigate from that date. Adjacent dates retain readable labels.
+                    active_date=page.locator('.calendar-cell[tabindex="0"]')
+                    assert active_date.count()==1
+                    day_focus=focus_solid(active_date,inner=True)
                     previous=page.locator(".calendar-toolbar h2").inner_text()
-                    page.keyboard.press("Enter")
-                    page.wait_for_function("(s)=>document.querySelector('.calendar-toolbar h2')?.innerText!==s",arg=previous)
+                    page.keyboard.press("PageUp")
+                    from playwright.sync_api import expect
+                    expect(page.locator(".calendar-toolbar h2")).not_to_have_text(previous)
+                    expect(page.locator('.calendar-cell[tabindex="0"]')).to_be_focused()
+                    # Keep pointer access to the visible off-month cell as well.
+                    outer=page.locator(".calendar-out").first
+                    adjacent=outer.get_attribute("data-day");outer.click()
+                    expect(page.locator('.calendar-cell[tabindex="0"]')).to_have_attribute('data-day',adjacent)
                     assert not errors,(label,errors)
                     print(f"{lang} {w}x{h}: actual text weekday={weekday:.3f} date={day:.3f}, necessary login={login:.3f} form={field:.3f}, keyboard reader={reader:.3f} artwork={art:.3f} calendar={day_focus:.3f}; reflow and motion regression passed.",flush=True)
                     ctx.close()

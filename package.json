@@ -1,6 +1,6 @@
 {
   "name": "rendeloom",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Open-source scheduling workspace for group plans, fair series, personal appointments and shared teams.",
   "private": true,
   "type": "module",
@@ -13,6 +13,7 @@
     "build": "node scripts/build.mjs",
     "check": "npm test && npm run build",
     "release:source": "node scripts/release.mjs",
+    "verify:downloads": "node scripts/verify-downloads.mjs",
     "dev": "node scripts/dev.mjs",
     "prestart": "node scripts/prepare-download.mjs",
     "backup": "node scripts/backup.mjs create",

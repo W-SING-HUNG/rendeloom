@@ -11,6 +11,17 @@ const labels=()=>({poll:t("多人邀约","Group poll"),series:t("系列场次","
 const monthOf=s=>s.slice(0,7);
 const addMonth=(y,m,d)=>new Date(Date.UTC(y,m-1+d,1)).toISOString().slice(0,7);
 function plusDay(s,n){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+// A full month query uses the first day of the following month as its exclusive end.
+const firstDay="1000-01-01",lastDay="9998-11-30";
+const inCalendarRange=date=>/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=firstDay&&date<=lastDay;
+function keyboardDay(date,key,shift){
+ const weekday=(new Date(date+"T12:00:00Z").getUTCDay()+6)%7;
+ const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7,Home:-weekday,End:6-weekday};
+ if(Object.hasOwn(delta,key))return plusDay(date,delta[key]);
+ if(key!=="PageUp"&&key!=="PageDown")return null;
+ const [y,m,d]=date.split("-").map(Number),offset=(key==="PageUp"?-1:1)*(shift?12:1),last=new Date(Date.UTC(y,m+offset,0));
+ last.setUTCDate(Math.min(last.getUTCDate(),d));return last.toISOString().slice(0,10);
+}
 const countLabel=n=>n+t(" 项日程",n===1?" event":" events");
 
 /** Index exact server-supplied local-day UTC intervals, once per loaded range. */
@@ -81,6 +92,7 @@ function subscriptionPanel({subscription,draft,raw,error,loading,loaded,disclosu
 export async function renderCalendar(valid=()=>true){
  const initialZone=TZ,initialDay=localDate(Date.now(),initialZone);
  let state={month:monthOf(initialDay),selected:initialDay,zone:initialZone,index:new Map(),url:"",dayOnly:false},serial=0,navBusy=false,limit=100;
+ let dateOpen=false,dateDraft=initialDay;
  let subscription=null,subDraft=defaultDraft(),raw=null,subError="",subBusy=false,subLoaded=false;
  const actionDisclosure={compactOpen:false}, subscriptionDisclosure={compactOpen:false};
  const subscribed=api(subscriptionEndpoint).then(value=>({value}),reason=>({reason}));
@@ -91,20 +103,21 @@ export async function renderCalendar(valid=()=>true){
    if(!valid())return;
    const panel=$(".calendar-panel");if(!panel)return;
    if(busy)panel.setAttribute("aria-busy","true");else panel.removeAttribute("aria-busy");
-   $$("#cal-prev,#cal-next,#cal-today,#cal-zone,#calendar-agenda-jump,[data-day]",panel).forEach(x=>x.disabled=busy);
+   $$("#cal-prev,#cal-next,#cal-today,#cal-zone,#cal-date-toggle,#cal-specific-date,#cal-date-form button,#calendar-agenda-jump,[data-day]",panel).forEach(x=>x.disabled=busy||x.hasAttribute("data-unavailable"));
  };
  async function navigate(month,selected,focus,zone=state.zone){
    if(navBusy||!valid())return;
+   const previous=document.activeElement,restore=previous?.closest("#cal-date-form")?"#cal-specific-date":previous?.dataset?.day?'[data-day="'+previous.dataset.day+'"]':previous?.id?"#"+previous.id:null;
    navBusy=true;controlsBusy(true);const generation=++serial,snapshot={month,selected,zone};
    try{
      const result=await fetchCalendar(snapshot,state.dayOnly&&month===state.month&&zone===state.zone);
      if(!valid()||generation!==serial)return;
-     state={...snapshot,...result};limit=100;navBusy=false;draw();$(focus)?.focus({preventScroll:true});
+     state={...snapshot,...result};dateOpen=false;dateDraft=selected;limit=100;navBusy=false;draw();focusVisible($(focus));
      const marks=$(".calendar-selected .calendar-marks");if(marks?.childElementCount)reveal(marks,{kind:"selection"});
    }catch(e){
      if(!valid()||generation!==serial)return;
      navBusy=false;controlsBusy(false);const select=$("#cal-zone");if(select)select.value=state.zone;
-     toast(e.message);
+     if(restore)$(restore)?.focus({preventScroll:true});toast(e.message);
    }
  }
  async function refreshSubscription(){
@@ -169,6 +182,8 @@ export async function renderCalendar(valid=()=>true){
    const cells=Array.from({length:total},(_,i)=>plusDay(q.from,i-before)),active=index.get(selected)||[],kinds=labels(),shown=active.slice(0,limit);
    const monthName=new Intl.DateTimeFormat(locale(),{year:"numeric",month:"long",timeZone:"UTC"}).format(new Date(month+"-01T00:00:00Z"));
    const selectedLabel=dt(selected+"T12:00:00Z","UTC",{month:locale()==="en"?"short":"long",day:"numeric",weekday:"short"});
+   const monthButton='<button type="button" id="cal-date-toggle" class="calendar-month-toggle" aria-controls="cal-date-form" aria-expanded="'+dateOpen+'" aria-label="'+esc(t("跳转到日期，当前显示","Go to date, showing ")+monthName)+'">'+esc(monthName)+ic("chevronDown",16)+'</button>';
+   const jumpForm='<form id="cal-date-form" class="calendar-date-form"'+(dateOpen?"":" hidden")+'><label>'+t("跳转到日期","Go to date")+'<input required id="cal-specific-date" type="date" min="'+firstDay+'" max="'+lastDay+'" value="'+esc(dateDraft)+'"></label><button type="submit" class="btn primary">'+t("前往","Go")+'</button></form>';
    const agendaJump='<button id="calendar-agenda-jump" type="button" class="calendar-agenda-jump" aria-controls="calendar-agenda"><span class="calendar-agenda-copy"><strong><time datetime="'+esc(selected)+'">'+esc(selectedLabel)+'</time></strong><small>'+esc(countLabel(active.length))+'</small></span><span class="calendar-agenda-link">'+t("查看日程","View day")+' '+ic("right",16)+'</span></button>';
    const itemsHTML=shown.map(e=>{
      const body='<span class="calendar-event-date">'+esc(clock(e.start,zone))+"<small>"+esc(clock(e.end,zone))+'</small></span><div class="calendar-event-body"><span class="calendar-event-type"><i class="cal-'+esc(e.kind)+'"></i>'+
@@ -180,14 +195,14 @@ export async function renderCalendar(valid=()=>true){
      '</p></div><details class="calendar-actions compact-disclosure" id="calendar-actions"'+(compactDisclosureOpen(actionDisclosure)?" open":"")+'><summary><span>'+t("日历操作","Calendar actions")+'</span></summary><div class="actions compact-disclosure-body">'+linkButton("/busy",t("私人忙时","Private busy"),"lock","quiet")+
      '<a class="btn quiet" href="/api/calendar.ics?'+esc(url)+'" download>'+ic("save")+
      (dayOnly?t(" 下载当天日历"," Download day"):t(" 下载本月日历"," Download month"))+'</a></div></details></div>'+
-     '<div class="panel calendar-panel"><div class="calendar-toolbar"><div class="actions"><button id="cal-prev" class="icon-btn" aria-label="'+esc(t("上个月","Previous month"))+'">'+ic("back")+'</button><h2>'+esc(monthName)+
-     '</h2><button id="cal-next" class="icon-btn" aria-label="'+esc(t("下个月","Next month"))+'">'+ic("right")+'</button><button id="cal-today" class="btn quiet small">'+t("今天","Today")+
+     '<div class="panel calendar-panel"><div class="calendar-toolbar"><div class="actions"><button id="cal-prev" '+(month===monthOf(firstDay)?'data-unavailable disabled ':'')+'class="icon-btn" aria-label="'+esc(t("上个月","Previous month"))+'">'+ic("back")+'</button><h2>'+monthButton+
+     '</h2><button id="cal-next" '+(month===monthOf(lastDay)?'data-unavailable disabled ':'')+'class="icon-btn" aria-label="'+esc(t("下个月","Next month"))+'">'+ic("right")+'</button><button id="cal-today" class="btn quiet small">'+t("今天","Today")+
      '</button></div><label class="calendar-zone"><span class="sr">'+t("日历时区","Calendar time zone")+'</span><select id="cal-zone">'+zones(zone)+'</select></label></div>'+
-     agendaJump+'<div class="calendar-grid"><div class="calendar-weekdays">'+weekdays().map(d=>"<span>"+esc(d)+"</span>").join("")+'</div><div class="calendar-cells">'+
-     cells.map(date=>{
+     jumpForm+agendaJump+'<span id="cal-keys" class="sr">'+t("方向键按天或周浏览，Home 和 End 跳转到周首或周末。Page Up 和 Page Down 按月浏览，配合 Shift 按年浏览。","Use arrows for days or weeks, Home or End for week boundaries, and Page Up or Page Down for months. Hold Shift to move by year.")+'</span><div class="calendar-grid" role="grid" aria-label="'+esc(monthName)+'" aria-describedby="cal-keys"><div class="calendar-weekdays" role="row">'+weekdays().map(d=>'<span role="columnheader">'+esc(d)+'</span>').join("")+'</div><div role="rowgroup">'+
+     cells.map((date,i)=>{
        const inner=monthOf(date)===month,known=inner&&index.has(date),items=known?index.get(date):[],count=items.length;
-       return '<button type="button" class="calendar-cell '+(inner?"":"calendar-out ")+(date===today?"calendar-today ":"")+(date===selected?"calendar-selected":"")+'" data-day="'+date+'" aria-label="'+esc(date+" "+(known?countLabel(count):t("选择日期查看","Select date to view")))+'" aria-pressed="'+(date===selected)+'"><span>'+Number(date.slice(-2))+'</span><div class="calendar-marks">'+
-         items.slice(0,2).map(e=>'<i class="cal-'+esc(e.kind)+'"></i>').join("")+(count>2?"<small>+"+(count-2)+"</small>":"")+"</div></button>";
+       return (i%7===0?'<div class="calendar-cells" role="row">':'')+'<div role="gridcell" aria-selected="'+(date===selected)+'"><button type="button" tabindex="'+(date===selected?'0':'-1')+'" '+(!inCalendarRange(date)?'data-unavailable disabled ':'')+(date===today?'aria-current="date" ':'')+'class="calendar-cell '+(inner?"":"calendar-out ")+(date===today?"calendar-today ":"")+(date===selected?"calendar-selected":"")+'" data-day="'+date+'" aria-label="'+esc(date+" "+(known?countLabel(count):t("选择日期查看","Select date to view")))+'" aria-pressed="'+(date===selected)+'"><span>'+Number(date.slice(-2))+'</span><div class="calendar-marks">'+
+         items.slice(0,2).map(e=>'<i class="cal-'+esc(e.kind)+'"></i>').join("")+(count>2?"<small>+"+(count-2)+"</small>":"")+"</div></button></div>"+(i%7===6?"</div>":"");
      }).join("")+'</div></div>'+
      (dayOnly?'<p class="hint">'+t("本月日程较多，当前按日加载。选择日期查看其全部安排。","This month has many events. Select a date to load that day's complete schedule.")+'</p>':"")+
      '<div class="calendar-key">'+Object.entries(kinds).map(([kind,label])=>'<span><i class="cal-'+kind+'"></i>'+esc(label)+"</span>").join("")+'</div></div>'+
@@ -209,11 +224,30 @@ export async function renderCalendar(valid=()=>true){
    $("#cal-next").onclick=()=>{const next=addMonth(year,m,1);navigate(next,next+"-01","#cal-next");};
    $("#cal-today").onclick=()=>navigate(monthOf(today),today,"#cal-today");
    $("#cal-zone").onchange=e=>navigate(month,selected,"#cal-zone",e.target.value);
-   $$("[data-day]").forEach(b=>b.onclick=()=>{
-     if(navBusy||!valid())return;const date=b.dataset.day;
-     if(monthOf(date)!==month||dayOnly)navigate(monthOf(date),date,'[data-day="'+date+'"]');
-     else{state={...state,selected:date};limit=100;draw();$('[data-day="'+date+'"]')?.focus({preventScroll:true});
+   const toggle=$("#cal-date-toggle"),dateForm=$("#cal-date-form"),dateInput=$("#cal-specific-date");
+   function showDate(open){
+     dateOpen=open;dateForm.hidden=!open;toggle.setAttribute("aria-expanded",String(open));
+     if(open){dateDraft=selected;dateInput.value=selected;dateInput.focus();}
+     else toggle.focus();
+   }
+   toggle.onclick=()=>showDate(!dateOpen);
+   dateInput.oninput=()=>{dateDraft=dateInput.value;};
+   dateForm.onkeydown=e=>{if(e.key==="Escape"&&!navBusy){e.preventDefault();showDate(false);}};
+   const selectDay=date=>{
+     if(navBusy||!valid()||!inCalendarRange(date))return;
+     const focus='[data-day="'+date+'"]';
+     if(monthOf(date)!==month||dayOnly)navigate(monthOf(date),date,focus);
+     else{state={...state,selected:date};dateOpen=false;dateDraft=date;limit=100;draw();focusVisible($(focus));
        const marks=$(".calendar-selected .calendar-marks");if(marks?.childElementCount)reveal(marks,{kind:"selection"});}
+   };
+   dateForm.onsubmit=e=>{e.preventDefault();if(dateForm.reportValidity())selectDay(dateInput.value);};
+   $$("[data-day]").forEach(b=>{
+     b.onclick=()=>selectDay(b.dataset.day);
+     b.onkeydown=e=>{
+       if(e.altKey||e.ctrlKey||e.metaKey)return;
+       const next=keyboardDay(b.dataset.day,e.key,e.shiftKey);
+       if(next!==null){e.preventDefault();selectDay(next);}
+     };
    });
    const more=$("#more-calendar");if(more)more.onclick=()=>{limit+=100;draw();$("#more-calendar")?.focus({preventScroll:true});};
    bindSubscription();controlsBusy(navBusy);

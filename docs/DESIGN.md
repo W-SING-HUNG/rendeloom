@@ -16,6 +16,12 @@ RendeLoom is designed around the same scheduling tasks on phones, tablets and co
 | Motion and feedback | The CSS motion tokens support immediate state feedback; the application motion layer uses 125 ms for small selections, 180 ms for focused content changes, 220 ms for panel entrances and 240 ms for confirmation. State, focus and result rendering do not wait for motion. Respect reduced-motion preferences at startup and when they change during a session; cancel obsolete effects on navigation. While work is in flight, announce real saving activity through a status region outside the busy form, prevent duplicate requests, and prevent obsolete responses from replacing the current route. | [Animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) is an enhanced AAA criterion. [Status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) addresses programmatically determinable status changes. [Nielsen's response-time guidance](https://www.nngroup.com/articles/response-times-3-important-limits/) distinguishes perceived immediacy, continued task flow and longer waits. The motion tokens are product choices, not normative durations. |
 | Scheduling language | Keep response meanings consistent across group polls and series plans. Explain uncertain availability, local time zones, and access to response data at the relevant action. Keep guest participation and confirmed-calendar actions separate from account creation. Show true counts and answer progress only from the available data; avoid duplicated calls to action and empty filters during first use. | [Nielsen Norman Group usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) describe understandable terminology, user control, system feedback and error prevention. |
 
+## Calendar and form navigation
+
+The month grid has one Tab stop. Arrow keys move by day or week, Home and End move to the ends of the week, and Page Up/Down changes the month. Hold Shift with Page Up/Down to change the year. Selecting the month title opens a native date field for a direct jump. The selected day remains available in the agenda independently of viewport size. See the [WAI-ARIA grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/).
+
+A new group poll can contain up to 32 candidate times. On submission, an invalid time is identified next to the relevant input, including duplicate candidates or a local time that does not exist. The other values stay in place. Removing a candidate returns keyboard focus to an adjacent row. See [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html).
+
 ## 设计约定
 
 - 触控区域按真实可点击范围衡量，不把图标本体尺寸误认为触控区。电脑的精细指针与手机、平板的粗指针采用适合的密度。
@@ -37,6 +43,9 @@ The browser regression suite uses Chromium with an isolated SQLite database. Ins
 ```sh
 python -m pip install 'playwright==1.55.0'
 python scripts/check-viewport.py
+python scripts/check-home-choices.py
+python scripts/check-calendar-navigation.py
+python scripts/check-candidate-errors.py
 python scripts/check-bilingual.py
 python scripts/check-tablet.py
 python scripts/check-accessibility.py

@@ -78,8 +78,8 @@ test("an in-flight month navigation and subscription lookup never access DOM aft
  const savedFetch=globalThis.fetch,originalDocument=Object.getOwnPropertyDescriptor(globalThis,"document");
  let alive=true,lateDOM=0,monthRequest=0,navReject,subscriptionResolve;
  const check=()=>{if(!alive){lateDOM++;throw Error("Stale route touched unmounted DOM");}};
- function node(){return {disabled:false,value:"UTC",dataset:{},focus(){check();},setAttribute(){check();},removeAttribute(){check();},addEventListener(){check();}};}
- const controls={"#cal-prev":node(),"#cal-next":node(),"#cal-today":node(),"#cal-zone":node()};
+ function node(){return {disabled:false,value:"UTC",dataset:{},focus(){check();},hasAttribute(){check();return false;},setAttribute(){check();},removeAttribute(){check();},addEventListener(){check();}};}
+ const controls={"#cal-prev":node(),"#cal-next":node(),"#cal-today":node(),"#cal-zone":node(),"#cal-date-toggle":node(),"#cal-date-form":node(),"#cal-specific-date":node()};
  const sampleDay=node();sampleDay.dataset.day="2027-01-01";
  const panel={...node(),querySelectorAll(){check();return [...Object.values(controls),sampleDay];}};
  let html="";

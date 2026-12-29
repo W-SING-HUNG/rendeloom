@@ -1,5 +1,21 @@
 # 版本说明 / Release notes
 
+## 1.7.0
+
+- **从首页开始**：切换多人邀约、系列计划或个人预约时，主操作和说明随之切换。手机上先看到大家重合的时段，需要时再展开每个人的回应。
+- **直接跳到某一天**：点击月历标题，输入日期即可前往。Tab 一次进入或离开日期区；方向键按天或周移动，Page Up/Down 按月翻阅，配合 Shift 按年翻阅。
+- **改正候选时间**：重复、已经过去或因时区换时而不存在的候选时间直接在对应输入处提示。删除一项后，键盘焦点留在相邻候选。
+- **账户导出**：批量导出预约时，即使某项预约在导出期间改了时间，仍按原有预约身份导出一次。此次更新无需数据库迁移。
+- **预约与自托管**：未设每日上限的预约无需额外统计当日预约数。SQLite 月历读取可在另一个连接写入时使用已提交的快照。旧版及本版的具名源码归档各有独立校验值；下载页可直接访问代码仓库与历史版本。
+
+### English
+
+- The homepage now follows the selected task: a group poll, a recurring series or a personal booking. The mobile example shows a shared time first, with individual responses one disclosure away.
+- Select the month title to jump directly to a date. Tab enters or leaves the grid once, arrows move by day or week, and Page Up/Down moves by month. Hold Shift to move by year.
+- Duplicate, past and nonexistent local candidate times are identified at the affected input. Removing a row leaves keyboard focus on an adjacent candidate.
+- Rescheduling appointments during an account export no longer makes an existing booking appear twice or disappear between pages. No database migration is required.
+- Booking pages without a daily limit avoid an unnecessary count query. Self-hosted calendar reads can use a committed SQLite snapshot while another connection is writing. Each release download keeps its own checksum; the download page links directly to the repository and release history.
+
 ## 1.6.1
 
 - A focused sign-in, registration and recovery layout with responsive field widths, a single primary action and a shared availability illustration.

@@ -56,15 +56,29 @@ function preview(i = 0) {
   return (
     '<div class="preview-top"><span class="preview-label"><i></i>' +
     t("互动示例", "Interactive example") +
-    '</span><span class="number-type">R / 0' +
-    (i + 1) +
-    '</span></div><div class="paper"><div class="paper-title"><div><span class="paper-meta">' +
+    '</span><span class="number-type">' +
+    t("三个候选时段", "Three possible times") +
+    '</span></div><div class="paper poll-paper"><div class="paper-title"><div><span class="paper-meta">' +
     t("时间意向表 · 4 人已回应", "Availability · 4 responses") +
     "</span><h2>" +
     s.title +
     '</h2></div><div class="paper-glyph">' +
     ic("calendar", 25) +
-    '</div></div><table class="preview-table"><caption class="sr">' +
+    '</div></div><div class="match result-lead"><span class="result-stamp">' +
+    ic("check", 15) + t("四人都有空", "All four are free") +
+    '</span><strong><span>' + s.days[best] + '</span> ' + s.times[best] +
+    '</strong></div><div class="agreement-list"><div class="agreement-head"><span>' +
+    t("候选时间", "Possible times") + '</span><span>' + t("可以参加", "Available") + '</span></div><ul>' +
+    s.times.map((time, column) => {
+      const yes = s.choices.filter(person => person[column] === 1).length;
+      return '<li' + (column === best ? ' class="is-shared"' : '') + '><span class="agreement-date">' +
+        s.days[column] + ' <b>' + time + '</b></span><span class="agreement-meter" aria-hidden="true">' +
+        s.choices.map((_, n) => '<i' + (n < yes ? ' class="filled"' : '') + '></i>').join("") +
+        '</span><span class="agreement-count"><span aria-hidden="true">' + yes + ' / ' + s.choices.length +
+        '</span><span class="sr">' + t('共' + s.choices.length + '人，' + yes + '人可以参加', yes + ' of ' + s.choices.length + ' available') + '</span></span></li>';
+    }).join("") +
+    '</ul></div><details class="sample-breakdown"><summary>' + t("查看回应明细", "Response breakdown") +
+    ic("chevronDown", 16) + '</summary><table class="preview-table"><caption class="sr">' +
     t("4 位参与者的时段意向汇总", "Availability totals for four participants") +
     '</caption><thead><tr><th scope="col">' +
     t("意向", "Response") +
@@ -106,15 +120,7 @@ function preview(i = 0) {
           "</tr>",
       )
       .join("") +
-    '</tbody></table><div class="match"><span>' +
-    ic("check", 15) +
-    " " +
-    t("全员可以", "Works for everyone") +
-    "</span><strong>" +
-    s.days[best] +
-    " " +
-    s.times[best] +
-    '</strong></div></div><div class="sample-switch" role="group" aria-label="' +
+    '</tbody></table></details></div><div class="sample-switch" role="group" aria-label="' +
     t("切换示例场景", "Choose an example") +
     '">' +
     samples
@@ -134,7 +140,7 @@ function preview(i = 0) {
 }
 const products = [
   {
-    label: t("多人邀约", "Group polls"),
+    label: t("多人邀约", "Group poll"),
     role: "GROUP POLLS",
     icon: "group",
     title: t("把不同时间汇在一起", "Find time together"),
@@ -142,11 +148,14 @@ const products = [
       "朋友、同好、异地团队，从多个候选里找出大家都能参加的时间。",
       "Share a few possible times with friends, communities or remote teams, and find the best fit.",
     ),
+    summary: t("发一条链接收集大家的空闲时间，再挑一个都能来的日子。", "Share one link, compare everyone’s availability, and pick a time together."),
+    hint: t("受邀者无需注册 · 自动转换时区", "Guests don’t need an account · Local time zones"),
+    secondary: ["/demo", t("试试示例", "Try a poll")],
     href: "/new",
     action: t("发起邀约", "Create a poll"),
   },
   {
-    label: t("系列计划", "Series plans"),
+    label: t("系列计划", "Series"),
     role: "SERIES PLANS",
     icon: "calendar",
     title: t("让每一次相聚都有安排", "Plan the whole series"),
@@ -154,11 +163,14 @@ const products = [
       "一组活动、不同日期和共同参与者，一次收集意向，统一管理多场活动。",
       "Collect availability once and coordinate multiple sessions with the same participants.",
     ),
+    summary: t("用同一条链接收集多场活动的回应，分别为每一场定下时间。", "Share one link for several sessions. Collect responses and choose a time for each."),
+    hint: t("一个系列可安排多场活动", "Coordinate multiple sessions in one series"),
+    secondary: [localizedLink("/guide") + "#series", t("查看用法", "How it works")],
     href: "/series/new",
     action: t("创建系列", "Create a series"),
   },
   {
-    label: t("个人预约", "Personal bookings"),
+    label: t("个人预约", "Booking"),
     role: "PERSONAL BOOKINGS",
     icon: "clock",
     title: t("把你的空闲时间开放给别人", "Let people book your time"),
@@ -166,6 +178,9 @@ const products = [
       "维护每周可用时间、休假日期与预约规则，访客通过专属链接选时段。",
       "Set your hours, exceptions and booking rules. Guests choose an available time from a reusable link.",
     ),
+    summary: t("设好可约时间并分享个人链接，让访客自己选一个合适的时段。", "Set your availability, share your booking link, and let guests choose a time."),
+    hint: t("只展示可约时段，不公开日程内容", "Guests see open slots, not your calendar"),
+    secondary: [localizedLink("/guide") + "#appointments", t("查看用法", "How it works")],
     href: "/appointment-types",
     action: t("创建预约链接", "Create a booking link"),
   },
@@ -174,7 +189,7 @@ function seriesPreview() {
   return (
     '<div class="preview-top"><span class="preview-label"><i></i>' +
     t("系列计划示意", "Series example") +
-    '</span><span class="number-type">R / SERIES</span></div><div class="paper"><div class="paper-title"><div><span class="paper-meta">' +
+    '</span><span class="number-type">' + t("三场聚会", "Three sessions") + '</span></div><div class="paper"><div class="paper-title"><div><span class="paper-meta">' +
     t("一个链接 · 多场活动", "One link · multiple sessions") +
     "</span><h2>" +
     t("读书社的三次聚会", "Three book club meetings") +
@@ -223,7 +238,7 @@ function bookingPreview() {
   return (
     '<div class="preview-top"><span class="preview-label"><i></i>' +
     t("个人预约示意", "Booking example") +
-    '</span><span class="number-type">R / BOOK</span></div><div class="paper"><div class="paper-title"><div><span class="paper-meta">' +
+    '</span><span class="number-type">' + t("每次 30 分钟", "30 min per booking") + '</span></div><div class="paper"><div class="paper-title"><div><span class="paper-meta">' +
     t("由工作时间自动生成", "Generated from working hours") +
     "</span><h2>" +
     t("30 分钟交流", "30-minute conversation") +
@@ -274,7 +289,7 @@ function featureSketch(index) {
 let weaveSeen = false;
 function weaveIllustration() {
   return '<div class="weave-diagram" aria-hidden="true"><div class="weave-heading"><span>' +
-    t("时间交叠示意", "Availability illustration") + '</span><span class="weave-caption">R / 02</span></div>' +
+    t("时间交叠示意", "Availability illustration") + '</span><span class="weave-caption">17:00–21:00</span></div>' +
     '<div class="weave-timeline"><div class="weave-axis"><span>17:00</span><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span></div>' +
     '<div class="weave-row"><span class="weave-person">A</span><div class="weave-track"><i class="weave-window window-a"></i></div></div>' +
     '<div class="weave-row"><span class="weave-person">B</span><div class="weave-track"><i class="weave-window window-b"></i></div></div>' +
@@ -300,30 +315,15 @@ export function home() {
         '把时间留给<br><span class="hero-em">想见的人</span><span class="blue-stop">。</span>',
         'Make time for<br><span class="hero-em">what matters.</span>',
       ) +
-      "</h1><p>" +
-      t(
-        "从朋友相聚、系列活动到个人预约。RendeLoom 让你用一套工具找到合适的时间、收集回应，并把安排放进日历。",
-        "From dinner with friends to multi-session plans and personal bookings. Find the right time, collect responses, and keep your plans in one calendar.",
-      ) +
-      '</p><div class="actions" id="hero-actions">' +
-      heroPrimary(products[0]) +
-      linkButton("/demo", t("试试示例", "Try a group poll"), "right", "quiet") +
-      '</div><div class="hero-note">' +
-      ic("group", 16) +
-      " " +
-      t(
-        "受邀者无需注册 · 自动转换时区",
-        "No account needed for guests · Time zones handled",
-      ) +
-      '</div><div class="suite-tabs" role="group" aria-label="' +
-      t("产品功能预览", "Explore product examples") +
+      '</h1><div class="suite-tabs selection-rail" role="group" aria-label="' +
+      t("选择安排方式", "Choose how to schedule") +
       '">' +
       products
         .map(
           (feature, i) =>
             '<button type="button" data-suite="' +
             i +
-            '" aria-pressed="' +
+            '" aria-controls="hero-summary hero-actions preview" aria-pressed="' +
             (i === 0) +
             '">' +
             ic(feature.icon, 17) +
@@ -332,7 +332,12 @@ export function home() {
             "</span></button>",
         )
         .join("") +
-      '</div></div><div class="blueprint" id="preview">' +
+      '</div><p id="hero-summary">' + products[0].summary +
+      '</p><div class="actions" id="hero-actions">' + heroPrimary(products[0]) +
+      '<a id="hero-explore" class="btn quiet" href="' + products[0].secondary[0] + '">' +
+      products[0].secondary[1] + ic("right", 18) + '</a></div><div class="hero-note">' +
+      ic("group", 16) + '<span id="hero-hint">' + products[0].hint +
+      '</span></div></div><div class="blueprint" id="preview">' +
       preview(0) +
       "</div></section>" +
       '<section class="suite-workflow"><div class="wrap"><div class="suite-section-heading"><div>' +
@@ -424,6 +429,7 @@ export function home() {
   $$("[data-suite]").forEach(
     (b) =>
       (b.onclick = () => {
+        if (selected === Number(b.dataset.suite)) return;
         selected = Number(b.dataset.suite);
         $$("[data-suite]").forEach((x) =>
           x.setAttribute("aria-pressed", x === b),
@@ -431,6 +437,12 @@ export function home() {
         const action = $("#hero-start");
         action.href = products[selected].href;
         action.innerHTML = products[selected].action + ic("arrow", 18);
+        const [href, label] = products[selected].secondary;
+        const explore = $("#hero-explore");
+        explore.href = href;
+        explore.innerHTML = label + ic("right", 18);
+        $("#hero-summary").textContent = products[selected].summary;
+        $("#hero-hint").textContent = products[selected].hint;
         showContent();
       }),
   );

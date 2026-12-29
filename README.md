@@ -2,13 +2,21 @@
 
 [English](README.en.md) · [English user guide](docs/USER_GUIDE.en.md)
 
-![RendeLoom — Group plans and personal bookings.](docs/cover.svg)
+**一起，找个好时间。** 发起人给大家一条链接，参与者按各自时区标出空闲。RendeLoom 把可行时间排在一起，显示哪些必要成员能到场；选定后，每个人都能把安排加入自己的日历。个人预约和多人邀约共用一份日程，已占用的时间不再开放预约。
 
-**一起，找个好时间。** RendeLoom 是一套可以自行部署的协同日程工具。既能发链接约朋友聚会，也能为固定小组统一安排系列活动、共享团队管理，并把自己的可用时间开放给客户或同伴预约。
+[试填一份邀约，无需注册](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=zh) · [使用指南](https://rendeloom.aurora-starl-7757.chatgpt.site/guide) · [源码与下载](https://rendeloom.aurora-starl-7757.chatgpt.site/opensource)
 
-RendeLoom is a self-hostable scheduling workspace. Create group polls, coordinate multiple sessions with equitable attendance, invite collaborators into team spaces, and share personal availability for appointments. The interface supports English and Simplified Chinese.
+![RendeLoom — 多人邀约与个人预约](docs/cover.svg)
 
-在页面语言菜单中选择简体中文或 English。参与者填写的姓名、活动标题与其他内容保留原文。
+## 在自己的电脑上运行
+
+装好 [Node.js 24](https://nodejs.org/en/download) 后，下载并解压[源码 ZIP](https://rendeloom.aurora-starl-7757.chatgpt.site/opensource)。在含有 `package.json` 的目录运行：
+
+```sh
+npm start
+```
+
+打开 [http://127.0.0.1:3000](http://127.0.0.1:3000)。首次启动会建立本地 SQLite 数据库，无需额外服务或单独安装依赖。按 **Ctrl+C** 停止，重新启动后仍可使用原有账号和日程。[下载校验、换端口与本地维护](docs/LOCAL_DEVELOPMENT.md) · [用 Docker 或 Workers 部署](docs/DEPLOYMENT.md)
 
 ## 产品界面
 
@@ -56,21 +64,11 @@ RendeLoom is a self-hostable scheduling workspace. Create group polls, coordinat
 
 个人月历把自己创建并已确定的单次邀约、系列场次、确认预约和私人忙时段排在一起，可选择显示时区并按月或按日下载日历。账户设置可更新称呼、管理登录会话、更换恢复码并导出自己的账户资料。有相关操作权限的登录用户可以在站内通知中查看活动与预约变化。
 
-团队邀请每人一条、有效期七天，必须登录并主动确认加入。团队角色不等于实名验证；邀请和活动应分享给适当的人。加入团队不自动成为个人日程；可在日历中创建私人只读订阅链接，将服务内已定安排提供给外部日历应用定期读取。默认只展示忙闲；若选择详细模式，也不会传出私人忙时段标题或来宾联系方式。外部日历通过文件对照、下载或主动读取该订阅，不会向网站写入日程。发起人可在预约记录查看，来宾用私人管理链接查看与操作；需要改期时，选择新的可用时间，成功前原预约保持不变。发起人可清除已结束或取消的预约中的来宾个人资料。
+团队邀请一人一条，有效期七天。把链接直接发给受邀者，对方登录确认后即可加入。加入团队不自动成为个人日程；可在日历中创建私人只读订阅链接，将服务内已定安排提供给外部日历应用定期读取。默认只展示忙闲；若选择详细模式，也不会传出私人忙时段标题或来宾联系方式。外部日历通过文件对照、下载或主动读取该订阅，不会向网站写入日程。发起人可在预约记录查看，来宾用私人管理链接查看与操作；需要改期时，选择新的可用时间，成功前原预约保持不变。发起人可清除已结束或取消的预约中的来宾个人资料。
 
-## 四步开始运行
+## 常用入口
 
-1. 从发行版附件或网站的「开源与下载」获取源代码 ZIP 与 `SHA256SUMS-1.6.1.txt`。在同一目录核对校验值，再将 ZIP 解压到自己的目录。Linux 使用 `sha256sum -c SHA256SUMS-1.6.1.txt`；macOS 使用 `shasum -a 256 -c SHA256SUMS-1.6.1.txt`；Windows PowerShell 使用 `Get-FileHash .\rendeloom-1.6.1.zip -Algorithm SHA256`，对照清单中的 SHA-256。
-2. 安装 **Node.js 24** 和 npm，在解压的项目目录打开终端，运行 `node --version` 确认版本。
-3. 在项目根目录运行下面的命令，启动网站。
-
-   ```sh
-   npm start
-   ```
-
-4. 打开 **http://127.0.0.1:3000**。先体验示例，再注册发起人账户创建自己的邀约。将恢复码保存在私人密码管理器；账户以邮箱登录，但不会发送确认邮件或密码恢复邮件。
-
-首次启动会创建 SQLite 数据库并运行迁移。应用运行不需要另行安装 JavaScript 依赖或配置外部服务密钥；所用 Motion Mini 已随源码提供，无需连接 CDN。
+试填示例无需账号。要发起自己的活动，请注册并把恢复码保存在私人密码管理器中；忘记密码时使用恢复码找回账号。
 
 | 地址 | 用途 |
 | --- | --- |

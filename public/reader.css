@@ -86,8 +86,18 @@ footer {
   color: #525964;
 }
 .download-row {
-  margin: 2rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.15rem;
+  margin: 1.5rem 0 0.65rem;
 }
+.download-row > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.download-row .download { margin-right: 0; }
 .download {
   display: inline-block;
   font-weight: 680;

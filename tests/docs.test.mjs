@@ -29,7 +29,7 @@ test('reader guide: every link and fragment resolves through the application rou
 });
 
 test('repository reading paths: local links from the readme and guides refer to shipped files',async()=>{
-  for(const name of ['README.md','README.en.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','SECURITY.md','docs/DEPLOYMENT.md','docs/SECURITY.md','docs/BOOKING.md','docs/CHANGELOG.md','docs/USER_GUIDE.en.md','docs/DESIGN.md','docs/MOTION.md']){
+  for(const name of ['README.md','README.en.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','SECURITY.md','docs/DEPLOYMENT.md','docs/LOCAL_DEVELOPMENT.md','docs/LOCAL_DEVELOPMENT.en.md','docs/SECURITY.md','docs/BOOKING.md','docs/CHANGELOG.md','docs/USER_GUIDE.en.md','docs/DESIGN.md','docs/MOTION.md']){
     const base=new URL(name,root),text=await readFile(base,'utf8');
     for(const [,target] of text.matchAll(/\]\(([^\s)]+)\)/g)){
       if(/^(?:[a-z]+:|\/|#)/i.test(target))continue;
