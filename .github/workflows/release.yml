@@ -28,7 +28,7 @@ jobs:
         run: |
           npm run release:source
           cd public/downloads
-          sha256sum -c SHA256SUMS.txt
+          sha256sum -c "SHA256SUMS-$(node -p "require('../../package.json').version").txt"
       - name: Build with the verified source archive
         run: npm run build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -36,5 +36,5 @@ jobs:
           name: rendeloom-source
           path: |
             public/downloads/rendeloom-*.zip
-            public/downloads/SHA256SUMS.txt
+            public/downloads/SHA256SUMS-*.txt
           if-no-files-found: error

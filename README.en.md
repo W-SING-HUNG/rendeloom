@@ -52,7 +52,7 @@ A guest may compare candidate times with an exported `.ics` file. The file is pr
 
 ## Quick start
 
-1. Download the release source ZIP and its `SHA256SUMS.txt` from the release assets or the product download page. Keep both files together and verify them before extracting: Linux — `sha256sum -c SHA256SUMS.txt`; macOS — `shasum -a 256 -c SHA256SUMS.txt`; Windows PowerShell — `Get-FileHash .\rendeloom-1.6.0.zip -Algorithm SHA256`, then compare the result with the manifest.
+1. Download the release source ZIP and its `SHA256SUMS-1.6.1.txt` from the release assets or the product download page. Keep both files together and verify them before extracting: Linux — `sha256sum -c SHA256SUMS-1.6.1.txt`; macOS — `shasum -a 256 -c SHA256SUMS-1.6.1.txt`; Windows PowerShell — `Get-FileHash .\rendeloom-1.6.1.zip -Algorithm SHA256`, then compare the result with the manifest.
 2. Install **Node.js 24** and npm. No separate package installation or external service account is needed. The optional Motion Mini browser asset is already included and served locally.
 3. From the extracted project directory, run:
 

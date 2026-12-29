@@ -19,7 +19,7 @@ jobs:
       - name: Generate and check the source archive
         run: |
           npm run release:source
-          (cd public/downloads && sha256sum -c SHA256SUMS.txt)
+          (cd public/downloads && sha256sum -c "SHA256SUMS-$(node -p "require('../../package.json').version").txt")
       - run: npm run build
   container:
     runs-on: ubuntu-latest

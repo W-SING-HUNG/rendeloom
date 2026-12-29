@@ -651,8 +651,7 @@ body {
 .empty {
   background: var(--surface-soft);
 }
-.panel h1,
-.auth-content h1 {
+.panel h1 {
   font-size: clamp(31px, 4vw, 45px);
 }
 .panel > p,
@@ -707,96 +706,6 @@ body {
 }
 .aside-mark {
   background: #fff;
-}
-.auth-layout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  max-width: 970px;
-  gap: clamp(30px, 5vw, 85px);
-  padding-block: 55px 65px;
-  align-items: stretch;
-}
-.auth-story {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  color: #fff;
-  background:
-    radial-gradient(ellipse at 88% 8%, #3154cb 0, transparent 58%),
-    linear-gradient(145deg, #183dbe 0%, #142d88 100%);
-  border-radius: 22px;
-  padding: clamp(26px, 4vw, 52px);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 420px;
-}
-.auth-story .kicker,
-.auth-story p {
-  color: #f4f7ff;
-}
-.auth-story .auth-statement {
-  line-height: 1.22;
-  letter-spacing: -0.045em;
-  font-weight: 730;
-  color: #fff;
-  margin-top: 0;
-  font-size: clamp(36px, 4vw, 64px);
-  margin-bottom: auto;
-}
-.auth-story p {
-  font-size: 14px;
-  margin-top: 36px;
-}
-.weave {
-  height: 110px;
-  position: relative;
-  margin-top: 24px;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0 20px,
-    #ffffff30 20px 21px
-  );
-}
-.weave i {
-  position: absolute;
-  top: 0;
-  left: 10%;
-  width: 18px;
-  height: 110px;
-  background: #ffffffdf;
-  transform: skewX(-28deg);
-  border-radius: 10px;
-}
-.weave i:nth-child(2) {
-  left: 25%;
-  height: 95px;
-  top: 14px;
-}
-.weave i:nth-child(3) {
-  left: 40%;
-  background: #ffda8c;
-}
-.weave i:nth-child(4) {
-  left: 55%;
-  height: 80px;
-  top: 28px;
-}
-.weave i:nth-child(5) {
-  left: 70%;
-  height: 86px;
-}
-.auth-content {
-  align-self: center;
-  max-width: 450px;
-  width: 100%;
-  margin-inline: auto;
-}
-.auth-content > p {
-  margin-bottom: 22px;
-}
-.auth-content h1 {
-  margin-bottom: 8px;
 }
 form label,
 .tz-select {
@@ -861,20 +770,6 @@ textarea {
 .pw-toggle:hover,
 .icon-btn:hover {
   background: #edf0ea;
-}
-.forgot {
-  display: block;
-  width: max-content;
-  margin: -5px 0 18px auto;
-  font-size: 13px;
-}
-.auth-content form > small {
-  display: block;
-  margin-bottom: 15px;
-}
-.subform {
-  margin: 18px 0 0;
-  font-size: 14px;
 }
 .profile {
   justify-content: flex-start;
@@ -1512,14 +1407,6 @@ dialog input {
     align-items: flex-start;
     flex-wrap: wrap;
   }
-  .auth-layout {
-    grid-template-columns: 1fr;
-    gap: 18px;
-    padding: 30px 0 45px;
-  }
-  .auth-story {
-    display: none;
-  }
   .compose {
     grid-template-columns: 1fr;
   }
@@ -1668,9 +1555,6 @@ dialog input {
   }
   .paper h2 {
     font-size: 21px;
-  }
-  .auth-content {
-    padding: 0 5px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

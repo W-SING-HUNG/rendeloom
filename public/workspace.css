@@ -1401,9 +1401,6 @@ dialog[open]::backdrop {
   padding: 5px 0;
 }
 
-.auth-story .auth-statement span {
-  white-space: nowrap;
-}
 .header-inbox {
   display: inline-flex;
   position: relative;
@@ -1805,10 +1802,6 @@ html[lang="en"] .sample-switch button {
   margin: 15px 0 0;
   border-top: 1px solid var(--border);
   padding: 14px 0 0;
-}
-html[lang="en"] .auth-story .auth-statement {
-  font-size: clamp(31px, 3.7vw, 57px);
-  letter-spacing: -0.045em;
 }
 @media (max-width: 450px) {
   .account-jumps a {

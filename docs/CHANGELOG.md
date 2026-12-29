@@ -1,5 +1,11 @@
 # 版本说明 / Release notes
 
+## 1.6.1
+
+- A focused sign-in, registration and recovery layout with responsive field widths, a single primary action and a shared availability illustration.
+- Account email and password inputs have persistent labels, stable identifiers and browser autofill hints. Password recovery sits next to the password label.
+- 登录、注册与找回账户共用响应式表单。密码旁可直接找回账户，邮箱与密码支持浏览器自动填充。
+
 ## 1.6.0
 
 - **预约选择**：手机按日期、实际可约小时与具体时刻、确认资料组织任务。日期和时区信息集中显示，通常不重复写在每个时刻。密集的小时按需分页，保留所有可选的真实开始时间、跨日与重复小时语义。改期也使用同一选择模式，原预约在新时段确认成功前保持不变。

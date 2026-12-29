@@ -91,6 +91,15 @@ npm run release:source
 npm run build
 ```
 
+The download page links to the versioned integrity manifest (for example, `/downloads/SHA256SUMS-1.6.1.txt`). Each manifest verifies just its matching ZIP. For an upgrade of a site that served 1.6.0, supply the original verified distribution when preparing the new Worker:
+
+```sh
+RENDELOOM_LEGACY_160=/path/to/rendeloom-1.6.0.zip npm run release:source
+npm run build
+```
+
+The archive is checked against its published digest. Both ZIPs remain available under their own filenames. The original `/downloads/SHA256SUMS.txt` remains byte-for-byte the 1.6.0 manifest, so it still works with a single copy of the older ZIP. Later builds in the same directory automatically retain the archived distribution. Keep that file with deployment assets for fresh builds. The source ZIP itself contains neither release archives nor databases.
+
 Using Cloudflare Wrangler from an account you control, create a dedicated database with `wrangler d1 create rendeloom-prod`. In the repository root, create a deployment-local `wrangler.toml`. Replace the database ID with the UUID returned for that database, and choose your own Worker name.
 
 ```toml

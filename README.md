@@ -60,7 +60,7 @@ RendeLoom is a self-hostable scheduling workspace. Create group polls, coordinat
 
 ## 四步开始运行
 
-1. 从发行版附件或网站的「开源与下载」获取源代码 ZIP 与 `SHA256SUMS.txt`。在同一目录核对校验值，再将 ZIP 解压到自己的目录。Linux 使用 `sha256sum -c SHA256SUMS.txt`；macOS 使用 `shasum -a 256 -c SHA256SUMS.txt`；Windows PowerShell 使用 `Get-FileHash .\rendeloom-1.6.0.zip -Algorithm SHA256`，对照清单中的 SHA-256。
+1. 从发行版附件或网站的「开源与下载」获取源代码 ZIP 与 `SHA256SUMS-1.6.1.txt`。在同一目录核对校验值，再将 ZIP 解压到自己的目录。Linux 使用 `sha256sum -c SHA256SUMS-1.6.1.txt`；macOS 使用 `shasum -a 256 -c SHA256SUMS-1.6.1.txt`；Windows PowerShell 使用 `Get-FileHash .\rendeloom-1.6.1.zip -Algorithm SHA256`，对照清单中的 SHA-256。
 2. 安装 **Node.js 24** 和 npm，在解压的项目目录打开终端，运行 `node --version` 确认版本。
 3. 在项目根目录运行下面的命令，启动网站。
 

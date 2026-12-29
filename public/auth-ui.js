@@ -33,26 +33,12 @@ function checkLength(value) {
     );
 }
 const redirect = () => encodeURIComponent(safeNext());
-const email = () =>
-  "<label>" +
-  t("邮箱", "Email") +
-  '<input name="email" type="email" required autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="name@example.com"></label>';
-const recovery = () =>
-  "<label>" +
-  t("恢复码", "Recovery code") +
-  '<input name="recoveryCode" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="' +
-  esc(t("8 组字符，每组 5 位", "8 groups of 5 characters")) +
-  '"></label>';
 const currentPassword = () =>
   pwField(
     "password",
     t("确认当前密码", "Confirm your current password"),
     "current-password",
   );
-const passwordLabel = () => t(
-  "密码（15–128 个字符）",
-  "Password (15–128 characters)",
-);
 const newPasswordLabel = () => t(
   "新密码（15–128 个字符）",
   "New password (15–128 characters)",
@@ -90,126 +76,76 @@ function receipt(code, destination = safeNext()) {
   $("#copycode").onclick = () => copy(code);
   $("#saved").onclick = () => go(destination);
 }
+function meetingPrint() {
+  // A single 45-minute overlap across three example schedules, on a common axis.
+  const ticks = Array.from({ length: 13 }, (_, i) => {
+    const x = 60 + i * 23;
+    return `<path d="M${x} 55v175" opacity="${i % 4 ? '.14' : '.35'}"/>`;
+  }).join("");
+  const rows = [[60, 161], [152, 138], [129, 92]];
+  const bars = rows.map(([x,w], i) => {
+    const y = 77 + i * 51;
+    return `<path d="M60 ${y+12}h276" fill="none" stroke="#bacaff" stroke-opacity=".35"/>
+      <rect x="${x}" y="${y}" width="${w}" height="24" rx="12" fill="#b6caff"/>
+      <text x="23" y="${y+16}" fill="#d8e3ff" font-size="12">0${i+1}</text>`;
+  }).join("");
+  return `<aside class="auth-print" aria-label="${esc(t("共同空档示例","Common availability example"))}">
+    <header><span class="print-index"><i></i>${t("时间交集","Time in common")}</span>
+    <h2>${t("日程不同，<br>也能约在一起。","Different schedules.<br>One shared moment.")}</h2></header>
+    <svg viewBox="0 0 360 253" aria-hidden="true" focusable="false">
+      <g font-family="ui-monospace, monospace" font-size="11" fill="#d8e3ff">
+      <text x="60" y="36" text-anchor="middle">09:00</text>
+      <text x="152" y="36" text-anchor="middle">10:00</text>
+      <text x="244" y="36" text-anchor="middle">11:00</text>
+      <text x="336" y="36" text-anchor="end">12:00</text>
+      <g stroke="#d9e6ff" stroke-width="0.8">${ticks}</g>${bars}
+      <rect x="152" y="60" width="69" height="150" rx="3" fill="#ffdc87" opacity=".16"/>
+      <path d="M152 58v164m69-164v164" stroke="#ffe19a" stroke-dasharray="2 3"/>
+      <path d="M152 216v5h69v-5" fill="none" stroke="#ffdc87"/>
+      <g fill="#ffdc87">${rows.map((_,i)=>`<rect x="152" y="${77+i*51}" width="69" height="24" rx="3"/>`).join("")}</g>
+      </g></svg>
+    <div class="print-foot"><span>${t("三人共同空档","Free for all three")}</span><strong>10:00<span>–</span>10:45</strong></div>
+  </aside>`;
+}
+function authInput(id, name, label, attributes) {
+  return `<div class="auth-field"><label for="${id}">${esc(label)}</label><input id="${id}" name="${name}" required ${attributes}></div>`;
+}
 export function authPage(mode) {
-  const reg = mode === "register",
-    rec = mode === "recover";
-  const title = reg
-    ? t("创建你的账户", "Create your account")
-    : rec
-      ? t("找回账户", "Recover your account")
-      : t("欢迎回来", "Welcome back");
-  const foot = reg
-    ? '<p class="subform">' +
-      t("已有账户？", "Already have an account?") +
-      ' <a href="/login?next=' +
-      redirect() +
-      '">' +
-      t("登录", "Sign in") +
-      "</a></p>"
-    : '<p class="subform">' +
-      (rec
-        ? t("想起密码了？", "Remember your password?") +
-          ' <a href="/login?next=' +
-          redirect() +
-          '">' +
-          t("返回登录", "Back to sign in") +
-          "</a>"
-        : t("还没有账户？", "Don't have an account?") +
-          ' <a href="/register?next=' +
-          redirect() +
-          '">' +
-          t("创建账户", "Create one") +
-          "</a>") +
-      "</p>";
-  put(
-    '<section class="wrap auth-layout"><aside class="auth-story">' +
-      kicker("RENDELOOM") +
-      '<p class="auth-statement">' +
-      t(
-        "再忙，<br><span>也能相聚。</span>",
-        "Busy days.<br><span>Stay close.</span>",
-      ) +
-      '</p><div class="weave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p>' +
-      t(
-        "一个链接，从各说各的时间，到一起赴约。",
-        "One link brings different schedules together.",
-      ) +
-      '</p></aside><div class="auth-content"><h1>' +
-      title +
-      "</h1><p>" +
-      (reg
-        ? t(
-            "发起和管理邀约，邀请的人无需注册。",
-            "Create and manage plans. Your guests don't need an account.",
-          )
-        : rec
-          ? t(
-              "输入邮箱和恢复码，即可设置新密码。",
-              "Enter your email and recovery code to set a new password.",
-            )
-          : t(
-              "管理你的邀约，看看大家什么时候有空。",
-              "Manage your plans and find the time that works for everyone.",
-            )) +
-      '</p><form id="authform">' +
-      (reg
-        ? "<label>" +
-          t("你的称呼", "Your name") +
-          '<input name="name" autocomplete="nickname" required maxlength="60" placeholder="' +
-          esc(t("大家怎么称呼你？", "What should we call you?")) +
-          '"></label>'
-        : "") +
-      email() +
-      (rec ? recovery() : "") +
-      pwField(
-        "password",
-        reg ? passwordLabel() : rec ? newPasswordLabel() : t("密码", "Password"),
-        reg || rec ? "new-password" : "current-password",
-        reg || rec ? 15 : 0,
-      ) +
-      (reg || rec ? passwordHelp() : "") +
-      (reg
-        ? "<small>" +
-          t(
-            "邮箱用于登录。账户找回使用恢复码，不发送重置邮件。",
-            "Email identifies your account. Recovery uses a private code, not a reset email.",
-          ) +
-          "<br>" +
-          t("创建账户即表示同意", "By creating an account, you agree to the") +
-          ' <a href="' +
-          localizedLink("/terms") +
-          '">' +
-          t("使用条款", "Terms") +
-          "</a> " +
-          t("和", "and") +
-          ' <a href="' +
-          localizedLink("/privacy") +
-          '">' +
-          t("隐私政策", "Privacy Policy") +
-          "</a>" +
-          t("。", ".") +
-          "</small>"
-        : "") +
-      (!reg && !rec
-        ? '<a class="forgot" href="/recover?next=' +
-          redirect() +
-          '">' +
-          t("忘记密码？", "Forgot password?") +
-          "</a>"
-        : "") +
-      errbox +
-      '<button class="btn primary full" type="submit">' +
-      (reg
-        ? t("创建账户", "Create account")
-        : rec
-          ? t("更新密码", "Update password")
-          : t("登录", "Sign in")) +
-      ic("arrow") +
-      "</button></form>" +
-      foot +
-      "</div></section>",
-    title,
-  );
+  const reg = mode === "register", rec = mode === "recover", login = !reg && !rec;
+  const title = reg ? t("创建你的账户", "Create your account") :
+    rec ? t("找回账户", "Recover your account") : t("欢迎回来", "Welcome back");
+  const desc = reg ? t("创建邀约，与大家分享一个链接。", "Create a plan and invite everyone with one link.") :
+    rec ? t("用注册邮箱和恢复码设置新密码。","Use your email and recovery code to set a new password.") :
+    t("登录 RendeLoom，继续安排你的邀约。", "Sign in to RendeLoom to pick up your plans.");
+  const next = "?next=" + redirect();
+  const pathLink = (path,label,cls="") => `<a class="${cls}" href="${path}${next}">${esc(label)}</a>`;
+  const email = authInput("auth-email", "email", t("邮箱", "Email"),
+    'type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="name@example.com"');
+  const password = `<div class="auth-field"><div class="auth-field-heading">
+      <label for="auth-password">${rec ? t("新密码","New password") : t("密码","Password")}</label>
+      ${login ? pathLink("/recover",t("忘记密码？","Forgot password?"),"auth-forgot") : ""}
+    </div><div class="pw"><input id="auth-password" type="password" required name="password"
+      autocomplete="${login ? "current-password" : "new-password"}" maxlength="256"
+      ${login ? "" : 'minlength="15" aria-describedby="auth-password-help"'}><button type="button"
+      class="pw-toggle" aria-label="${esc(t("显示密码","Show password"))}" aria-controls="auth-password">${ic("eye")}</button></div>
+      ${login ? "" : `<small id="auth-password-help">${t("使用 15–128 个字符，可输入长短语。","Use 15–128 characters. A long passphrase works well.")}</small>`}
+    </div>`;
+  const alternate = reg ? t("已有账户？","Already have an account?") : rec ? "" : t("还没有账户？","New to RendeLoom?");
+  const altLink = login ? pathLink("/register",t("创建账户","Create an account")) :
+    pathLink("/login",rec ? t("返回登录","Back to sign in") : t("登录","Sign in"));
+  const submit = reg ? t("创建账户","Create account") : rec ? t("更新密码","Update password") : t("登录","Sign in");
+  const terms = `<p class="auth-terms">${t("创建账户即表示同意", "By creating an account, you agree to the")} <a href="${localizedLink("/terms")}">${t("使用条款","Terms")}</a> ${t("和","and")} <a href="${localizedLink("/privacy")}">${t("隐私政策","Privacy Policy")}</a>${t("。",".")}</p>`;
+  put(`<section class="identity-layout" aria-labelledby="auth-title"><div class="identity-form">
+    <header><h1 id="auth-title">${title}</h1><p>${desc}</p></header>
+    <form id="authform">
+    ${reg ? authInput("auth-name","name",t("你的称呼","Your name"),'type="text" autocomplete="nickname" maxlength="60"') : ""}
+    ${email}
+    ${rec ? authInput("auth-code","recoveryCode",t("恢复码","Recovery code"),'type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100" placeholder="' + esc(t("8 组字符，每组 5 位","8 groups of 5 characters")) + '"') : ""}
+    ${password}
+    ${errbox}<button class="btn primary full auth-submit" type="submit">${submit}${ic("arrow",18)}</button>
+    ${reg ? terms : ""}</form>
+    <p class="auth-alternate">${alternate} ${altLink}</p>
+    </div>${meetingPrint()}</section>`, title);
   bindPw();
   bindForm($("#authform"), async (fd) => {
     const o = Object.fromEntries(fd);

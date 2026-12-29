@@ -123,9 +123,31 @@ e.writeUInt32LE(offset, 16);
 const zip = Buffer.concat([...local, ...central, e]),
   sha = createHash("sha256").update(zip).digest("hex"),
   out = join(root, "public/downloads");
+const currentManifest = sha + "  " + prefix + ".zip\n";
+// The first public release linked its unversioned integrity manifest directly.
+// Keep that published contract when carrying its verified archive into a site.
+const legacyName = "rendeloom-1.6.0.zip";
+const legacySha = "e1d6c96f91993820240db6590cbbbbe54b9154e307b63d2a92217659aed88fb7";
+const suppliedLegacy = process.env.RENDELOOM_LEGACY_160;
+let legacy;
+try {
+  legacy = await readFile(suppliedLegacy ? resolve(suppliedLegacy) : join(out, legacyName));
+} catch (error) {
+  if (suppliedLegacy || error.code !== "ENOENT") throw error;
+}
+if (legacy && createHash("sha256").update(legacy).digest("hex") !== legacySha)
+  throw Error("The supplied 1.6.0 archive does not match the published release.");
 await mkdir(out, { recursive: true });
 await writeFile(join(out, prefix + ".zip"), zip);
-await writeFile(join(out, "SHA256SUMS.txt"), sha + "  " + prefix + ".zip\n");
+await writeFile(join(out, "SHA256SUMS-" + meta.version + ".txt"), currentManifest);
+if (legacy) {
+  await writeFile(join(out, legacyName), legacy);
+  const previousManifest = legacySha + "  " + legacyName + "\n";
+  await writeFile(join(out, "SHA256SUMS-1.6.0.txt"), previousManifest);
+  await writeFile(join(out, "SHA256SUMS.txt"), previousManifest);
+} else {
+  await writeFile(join(out, "SHA256SUMS.txt"), currentManifest);
+}
 console.log(
   "Wrote " +
     prefix +
