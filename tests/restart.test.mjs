@@ -41,7 +41,7 @@ test('a clean restart retains sessions, ballots, account recovery and the existi
  const poll=await call('/api/polls','POST',{title:'一起吃饭',timezone:'Asia/Shanghai',duration:60,
    slots:[fixtureYear+'-08-04T09:00:00.000Z',fixtureYear+'-08-05T09:00:00.000Z']},host);assert.equal(poll.status,201);
  const path='/api/polls/'+poll.body.poll.id;const entry=await call(path);assert.ok(entry.cookie);
- const slots=entry.body.poll.slots;const vote=await call(path+'/ballot','PUT',{name:'小珂',choices:{[slots[0].id]:'yes',[slots[1].id]:'maybe'}},entry.cookie);assert.equal(vote.status,200);
+ const slots=entry.body.poll.slots;const vote=await call(path+'/ballot','PUT',{name:'小珂',responseId:null,choices:{[slots[0].id]:'yes',[slots[1].id]:'maybe'}},entry.cookie);assert.equal(vote.status,200);
  // Fill four of the six recovery attempts available per half-hour on a separate mailbox.
  for(let i=0;i<4;i++)assert.equal((await call('/api/auth/recover','POST',{email:'other@example.org',recoveryCode:'invalid',password:password2})).status,401);
  await stop();await start();

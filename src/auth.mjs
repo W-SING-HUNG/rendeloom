@@ -162,14 +162,23 @@ export async function getUser(req, env) {
     );
   if (!user) return null;
   if (user.last_seen_at == null || user.last_seen_at <= t - 900) {
-    await sql(
+    const activity = sql(
       env.DB,
       "UPDATE auth_sessions SET last_seen_at=? WHERE token_hash=? AND expires_at>? AND (last_seen_at IS NULL OR last_seen_at<=?)",
       t,
       token,
       t,
       t - 900,
-    ).run();
+    );
+    // Recent device activity is display metadata, not an authentication
+    // proof. A lock must not reject a session already verified by the query
+    // above. Do not weaken credential checks or transactional business writes.
+    try {
+      if (typeof activity.tryRun === "function") await activity.tryRun();
+      else await activity.run();
+    } catch {
+      console.warn("Session activity update unavailable");
+    }
   }
   return exposed(user);
 }

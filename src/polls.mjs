@@ -1,10 +1,11 @@
 import { json, fail, readJSON, randomId, cookie } from "./http.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
+import { handleResponseTransfer } from "./response-transfer.mjs";
 import { pollConflictFree, blockedEventSlots } from "./event-occupancy.mjs";
 import {
   activeVote, assertCandidateRevision, candidateConflict, candidateView,
   parseActiveChoices, slotTotals, voteSummary, futureVoteSQL, assertFutureVote,
-  activeBallotScopeSQL, activeBallotChoicesSQL,
+  activeBallotsReadSQL,
 } from "./candidates.mjs";
 import {
   replyMetadata,
@@ -29,6 +30,19 @@ const CAPACITY = 500,
   POLL_LIMIT = 250,
   encoder = new TextEncoder();
 const oneDay = 86400;
+export function responseChanged() {
+  fail(409, "此浏览器的回应状态已改变，请查看最新回应后再操作。", "response_changed");
+}
+export function assertExpectedResponse(data, row) {
+  // A stale pre-transfer form without identity could otherwise overwrite a
+  // newly transferred response or silently create a duplicate on the old device.
+  if (!Object.hasOwn(data, "responseId"))
+    fail(409, "请刷新邀约页面，再提交或撤回回应。", "response_client_outdated");
+  const expected = data.responseId;
+  if (expected !== null && (typeof expected !== "string" || !/^[a-f0-9]{32}$/.test(expected)))
+    fail(400, "回应标识不正确。", "invalid_response_id");
+  if ((row?.id ?? null) !== expected) responseChanged();
+}
 const guestCookie = (id) => "rl_v_" + id;
 const chars = (s) => Array.from(s).length;
 export const field = (
@@ -300,11 +314,13 @@ export async function polls(req, env, ctx) {
     );
   }
   const route =
-    /^\/api\/polls\/([\w-]{16,64})(?:\/(ballot|people\/([\w-]{8,64})|finalize|reopen|workspace|calendar\.ics))?$/.exec(
+    /^\/api\/polls\/([\w-]{16,64})(?:\/(ballot|people\/([\w-]{8,64})|finalize|reopen|workspace|calendar\.ics|response-transfer|response-claim))?$/.exec(
       path,
     );
   if (!route) missing();
   const [, id, action, pid] = route;
+  if (action === "response-transfer" || action === "response-claim")
+    return handleResponseTransfer(req, env, {kind:"poll", id, operation:action === "response-transfer" ? "issue" : "redeem"});
   const p = await query("SELECT * FROM polls WHERE id=?", id).first();
   if (!p) missing();
   const slots = options(p),
@@ -317,7 +333,7 @@ export async function polls(req, env, ctx) {
     const [pr, br] = await db.batch([
       query("SELECT * FROM polls WHERE id=?", id),
       query(
-        `${activeBallotScopeSQL("polls")} SELECT b.id,b.name,${activeBallotChoicesSQL("polls","b")} AS choices,b.required,b.editor_key=? AS mine FROM ballots b WHERE b.poll_id=? ORDER BY b.rowid`,
+        activeBallotsReadSQL("polls"),
         id,
         ek,
         id,
@@ -391,36 +407,41 @@ export async function polls(req, env, ctx) {
         id,
         ek,
       ).first();
-      if (exists)
-        await rateLimit(
-          env,
-          [{ scope: "poll:edit", identity: [id, ek], window: 600, max: 30 }],
-          "操作过于频繁，请稍后再试。",
-        );
+      const requested = await readJSON(req, {allowEmpty:true});
+      assertExpectedResponse(requested, exists);
+      if (!exists) return json({ ok: true }, 200, v.headers);
+      await rateLimit(
+        env,
+        [{ scope: "poll:edit", identity: [id, ek], window: 600, max: 30 }],
+        "操作过于频繁，请稍后再试。",
+      );
       const r = await query(
-        `DELETE FROM ballots WHERE poll_id=? AND editor_key=? AND EXISTS(SELECT 1 FROM polls WHERE id=? AND ${replyOpenSQL("polls")})`,
+        `DELETE FROM ballots WHERE poll_id=? AND editor_key=? AND id=? AND EXISTS(SELECT 1 FROM polls WHERE id=? AND ${replyOpenSQL("polls")})`,
         id,
         ek,
+        exists.id,
         id,
       ).run();
       if (!ch(r)) {
         const l = await query("SELECT * FROM polls WHERE id=?", id).first();
         if (!l) missing();
         requireReplies(l);
+        assertExpectedResponse(requested, await query("SELECT id FROM ballots WHERE poll_id=? AND editor_key=?", id, ek).first());
       }
       return json({ ok: true }, 200, v.headers);
     }
     const a = await body(req);
-    assertCandidateRevision(a,p);
-    const name = field(a.name, { label: "称呼", max: 60, required: true }),
-      choices = parseActiveChoices(a.choices, slots, p, a.candidateRevision),
-      candidateRevision = Number(p.candidate_revision ?? 1),
-      futureIds=JSON.stringify(Object.keys(choices));
     const prior = await query(
       "SELECT id FROM ballots WHERE poll_id=? AND editor_key=?",
       id,
       ek,
     ).first();
+    assertExpectedResponse(a, prior);
+    assertCandidateRevision(a,p);
+    const name = field(a.name, { label: "称呼", max: 60, required: true }),
+      choices = parseActiveChoices(a.choices, slots, p, a.candidateRevision),
+      candidateRevision = Number(p.candidate_revision ?? 1),
+      futureIds=JSON.stringify(Object.keys(choices));
     if (prior) {
       await rateLimit(
         env,
@@ -429,11 +450,12 @@ export async function polls(req, env, ctx) {
       );
       // Do not turn a concurrently deleted vote into a new vote on the editing path.
       const r = await query(
-        `UPDATE ballots SET name=?,choices=json_patch(choices,?) WHERE poll_id=? AND editor_key=? AND EXISTS(SELECT 1 FROM polls WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("polls")} AND ${replyOpenSQL("polls")})`,
+        `UPDATE ballots SET name=?,choices=json_patch(choices,?) WHERE poll_id=? AND editor_key=? AND id=? AND EXISTS(SELECT 1 FROM polls WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("polls")} AND ${replyOpenSQL("polls")})`,
         name,
         JSON.stringify(choices),
         id,
         ek,
+        prior.id,
         id,
         candidateRevision,
         futureIds,
@@ -441,6 +463,7 @@ export async function polls(req, env, ctx) {
       if (!ch(r)) {
         const live = await query("SELECT * FROM polls WHERE id=?", id).first();
         if (!live) missing();
+        assertExpectedResponse(a, await query("SELECT id FROM ballots WHERE poll_id=? AND editor_key=?", id, ek).first());
         if(Number(live.candidate_revision??1)!==candidateRevision)candidateConflict();
         await assertFutureVote(db,"polls",id,futureIds);
         requireReplies(live);
@@ -471,7 +494,7 @@ export async function polls(req, env, ctx) {
       `INSERT INTO ballots(id,poll_id,editor_key,name,choices)
        SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM polls WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("polls")} AND ${replyOpenSQL("polls")})
        AND (EXISTS(SELECT 1 FROM ballots WHERE poll_id=? AND editor_key=?) OR (SELECT count(*) FROM ballots WHERE poll_id=?)<?)
-       ON CONFLICT(poll_id,editor_key) DO UPDATE SET name=excluded.name,choices=json_patch(ballots.choices,excluded.choices)`,
+       ON CONFLICT(poll_id,editor_key) DO NOTHING`,
       randomId(16),
       id,
       ek,
@@ -488,6 +511,7 @@ export async function polls(req, env, ctx) {
     if (!ch(r)) {
       const l = await query("SELECT * FROM polls WHERE id=?", id).first();
       if (!l) missing();
+      assertExpectedResponse(a, await query("SELECT id FROM ballots WHERE poll_id=? AND editor_key=?", id, ek).first());
       if(Number(l.candidate_revision??1)!==candidateRevision)candidateConflict();
       await assertFutureVote(db,"polls",id,futureIds);
       requireReplies(l);

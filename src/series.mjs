@@ -1,7 +1,8 @@
 import { json, fail, readJSON, randomId, cookie } from "./http.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
-import { field } from "./polls.mjs";
-import { candidateConflict, candidateView, voteSummary, activeVote, assertCandidateRevision, parseActiveChoices, slotTotals, futureVoteSQL, assertFutureVote, activeBallotScopeSQL, activeBallotChoicesSQL } from "./candidates.mjs";
+import { field, assertExpectedResponse } from "./polls.mjs";
+import { handleResponseTransfer } from "./response-transfer.mjs";
+import { candidateConflict, candidateView, voteSummary, activeVote, assertCandidateRevision, parseActiveChoices, slotTotals, futureVoteSQL, assertFutureVote, activeBallotsReadSQL } from "./candidates.mjs";
 import {
   eventAccess,
   eventPermission,
@@ -253,11 +254,13 @@ export async function series(req, env, ctx) {
     return json({ id }, 201);
   }
   const m =
-    /^\/api\/series\/([\w-]{16,64})(?:\/(ballot|people\/([\w-]{16,64})|finalize|reopen|workspace|details|calendar\.ics))?$/.exec(
+    /^\/api\/series\/([\w-]{16,64})(?:\/(ballot|people\/([\w-]{16,64})|finalize|reopen|workspace|details|calendar\.ics|response-transfer|response-claim))?$/.exec(
       path,
     );
   if (!m) missing();
   const [, id, action, pid] = m;
+  if (action === "response-transfer" || action === "response-claim")
+    return handleResponseTransfer(req, env, {kind:"series", id, operation:action === "response-transfer" ? "issue" : "redeem"});
   const s = await q("SELECT * FROM series WHERE id=?", id).first();
   if (!s) missing();
   const slots = JSON.parse(s.slots),
@@ -269,7 +272,7 @@ export async function series(req, env, ctx) {
     const [a, b] = await db.batch([
       q("SELECT * FROM series WHERE id=?", id),
       q(
-        `${activeBallotScopeSQL("series")} SELECT b.id,b.name,${activeBallotChoicesSQL("series","b")} AS choices,b.required,b.editor_key=? AS mine FROM series_ballots b WHERE b.series_id=? ORDER BY b.rowid`,
+        activeBallotsReadSQL("series"),
         id,
         key,
         id,
@@ -387,6 +390,8 @@ export async function series(req, env, ctx) {
       id,
       key,
     ).first();
+    const a = await readJSON(req, {allowEmpty:method === "DELETE"});
+    assertExpectedResponse(a, old);
     if (old)
       await rateLimit(env, [
         { scope: "series:edit", identity: [id, key], window: 600, max: 30 },
@@ -394,9 +399,10 @@ export async function series(req, env, ctx) {
     if (method === "DELETE") {
       if (old) {
         const r = await q(
-          `DELETE FROM series_ballots WHERE series_id=? AND editor_key=? AND EXISTS(SELECT 1 FROM series WHERE id=? AND ${replyOpenSQL("series")})`,
+          `DELETE FROM series_ballots WHERE series_id=? AND editor_key=? AND id=? AND EXISTS(SELECT 1 FROM series WHERE id=? AND ${replyOpenSQL("series")})`,
           id,
           key,
+          old.id,
           id,
         ).run();
         // A successful commit stays successful even when a later operation closes replies.
@@ -405,9 +411,9 @@ export async function series(req, env, ctx) {
       const live = await q("SELECT * FROM series WHERE id=?", id).first();
       if (!live) missing();
       requireReplies(live);
+      assertExpectedResponse(a, await q("SELECT id FROM series_ballots WHERE series_id=? AND editor_key=?", id, key).first());
       return json({ ok: true }, 200, v.headers);
     }
-    const a = await readJSON(req);
     assertCandidateRevision(a, s);
     const name = field(a.name, { label: "称呼", max: 60, required: true }),
       newChoices = parseActiveChoices(a.choices, slots, s, a.candidateRevision),
@@ -430,11 +436,12 @@ export async function series(req, env, ctx) {
       ]);
     const r = old
       ? await q(
-          `UPDATE series_ballots SET name=?,choices=json_patch(choices,?) WHERE series_id=? AND editor_key=? AND EXISTS(SELECT 1 FROM series WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("series")} AND ${replyOpenSQL("series")})`,
+          `UPDATE series_ballots SET name=?,choices=json_patch(choices,?) WHERE series_id=? AND editor_key=? AND id=? AND EXISTS(SELECT 1 FROM series WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("series")} AND ${replyOpenSQL("series")})`,
           name,
           choices,
           id,
           key,
+          old.id,
           id,
           s.candidate_revision,
           futureIds,
@@ -442,7 +449,7 @@ export async function series(req, env, ctx) {
       : await q(
           `INSERT INTO series_ballots(id,series_id,editor_key,name,choices)
      SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM series WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("series")} AND ${replyOpenSQL("series")}) AND ((SELECT COUNT(*) FROM series_ballots WHERE series_id=?)<80 OR EXISTS(SELECT 1 FROM series_ballots WHERE series_id=? AND editor_key=?))
-     ON CONFLICT(series_id,editor_key) DO UPDATE SET name=excluded.name,choices=json_patch(series_ballots.choices,excluded.choices)`,
+     ON CONFLICT(series_id,editor_key) DO NOTHING`,
           randomId(16),
           id,
           key,
@@ -458,6 +465,7 @@ export async function series(req, env, ctx) {
     if (!changed(r)) {
       const live = await q("SELECT * FROM series WHERE id=?", id).first();
       if (!live) missing();
+      assertExpectedResponse(a, await q("SELECT id FROM series_ballots WHERE series_id=? AND editor_key=?", id, key).first());
       if (live.candidate_revision !== s.candidate_revision) candidateConflict();
       await assertFutureVote(db,"series",id,futureIds);
       requireReplies(live);

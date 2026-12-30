@@ -1,3 +1,4 @@
+import {modernBallotBody} from './modern-response.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {rankSlots,calendarDocument,polls} from '../src/polls.mjs';
@@ -13,7 +14,8 @@ const base={title:'秋季徒步路线会',description:'带上水壶，山下见�
 const origin='https://example.org';
 function visitor(env,user=null){
  const jar=new Map();
- return async(path,method='GET',data)=>{
+ return async function send(path,method='GET',data){
+  data=await modernBallotBody(path,method,data,async event=>(await send(event)).data);
   const header=[...jar].filter(([,v])=>path===v.path||path.startsWith(v.path+'/')).map(([k,v])=>k+'='+v.value).join('; ');
   const req=new Request(origin+path,{method,headers:{'Content-Type':'application/json',cookie:header,origin},...(data?{body:JSON.stringify(data)}:{})});
   let r;try{r=await polls(req,env,{user});}catch(e){if(!(e instanceof HttpError))throw e;r=new Response(JSON.stringify({error:e.message}),{status:e.status,headers:{'content-type':'application/json'}});}

@@ -49,6 +49,22 @@ export function openDatabase(path = ":memory:") {
       },
       all: async () => exec(),
       run: async () => exec(),
+      // Nonessential metadata may skip a contended write instead of blocking
+      // a valid authenticated read. No other statement uses this opt-in path.
+      tryRun: async () => {
+        const timeout = sqlite.prepare("PRAGMA busy_timeout").get().timeout;
+        sqlite.exec("PRAGMA busy_timeout=0");
+        try {
+          return exec();
+        } catch (error) {
+          const code = Number(error.errcode) & 0xff;
+          if (error.code === "ERR_SQLITE_ERROR" && (code === 5 || code === 6))
+            return null;
+          throw error;
+        } finally {
+          sqlite.exec("PRAGMA busy_timeout=" + timeout);
+        }
+      },
       raw: async () =>
         stmt()
           .all(...args)

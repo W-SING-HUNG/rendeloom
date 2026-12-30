@@ -14,7 +14,7 @@ export function json(data, status = 200, headers = {}) {
   h.set("Cache-Control", "no-store");
   return new Response(JSON.stringify(data), { status, headers: h });
 }
-export async function readJSON(req, { maxBytes = 32768 } = {}) {
+export async function readJSON(req, { maxBytes = 32768, allowEmpty = false } = {}) {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers.get("content-type") || ""))
     fail(415, "请使用 JSON 格式提交。", "invalid_type");
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 128 * 1024) throw new Error("Invalid JSON request limit");
@@ -24,7 +24,10 @@ export async function readJSON(req, { maxBytes = 32768 } = {}) {
   let bytes = 0,
     data = "";
   const reader = req.body?.getReader();
-  if (!reader) fail(400, "请求内容不能为空。", "invalid_json");
+  if (!reader) {
+    if (allowEmpty) return {};
+    fail(400, "请求内容不能为空。", "invalid_json");
+  }
   const decoder = new TextDecoder("utf-8", { fatal: true });
   try {
     for (;;) {
@@ -41,6 +44,7 @@ export async function readJSON(req, { maxBytes = 32768 } = {}) {
   } finally {
     reader.releaseLock();
   }
+  if (allowEmpty && bytes === 0) return {};
   let o;
   try {
     o = JSON.parse(data);

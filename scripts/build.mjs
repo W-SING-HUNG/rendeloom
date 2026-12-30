@@ -1,8 +1,10 @@
-import { readFile, mkdir, writeFile, copyFile, cp } from "node:fs/promises";
+import { readFile, mkdir, writeFile, realpath } from "node:fs/promises";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assetTable, assetReader } from "./worker-assets.mjs";
 import { mime, walkPublic } from "../server/assets.mjs";
+import { sourceFiles } from "../server/distribution.mjs";
+import { assertNotDatabaseAsset, assertNotDatabaseBytes, assertOutputDirectory, privateDataPath } from "../server/private-path.mjs";
 
 // Build the static, named-import ES module graph into one standards-only Worker.
 // The self-host and Worker execute the same application modules.
@@ -11,13 +13,17 @@ const root = fileURLToPath(new URL("../", import.meta.url)),
     process.env.RENDELOOM_BUILD_DIR || resolve(root, "dist"),
   ),
   out = resolve(destination, "server");
+if(process.env.DATABASE_PATH)await privateDataPath(process.env.DATABASE_PATH,{journals:true,singleLink:true,published:[destination]});
 const seen = new Map(),
   emissions = [];
 const pack = async (file) => {
   if (seen.has(file)) return seen.get(file);
   const tag = "M" + seen.size;
   seen.set(file, tag);
-  const source = await readFile(file, "utf8");
+  await assertNotDatabaseAsset(file);
+  const bytes=await readFile(file);
+  assertNotDatabaseBytes(bytes,file);
+  const source=bytes.toString("utf8");
   const matcher = /^\s*import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"];?/gm;
   let last = 0,
     s = "",
@@ -69,7 +75,9 @@ const { files: assets, segments, add } = assetTable();
 for (const file of await walkPublic(resolve(root, "public"))) {
   const path =
     "/" + relative(resolve(root, "public"), file).split(sep).join("/");
-  add(path, mime[extname(file)], await readFile(file));
+  const bytes=await readFile(file);
+  assertNotDatabaseBytes(bytes,file);
+  add(path, mime[extname(file)], bytes);
 }
 if (!assets["/index.html"]) throw new Error("Home page not found");
 const script =
@@ -80,29 +88,39 @@ const script =
   ";\nconst loadAsset=(" + assetReader.toString() + ")(files,segments);\nexport default " +
   entry +
   ".createWorker(loadAsset);\n";
-await mkdir(out, { recursive: true });
-await writeFile(resolve(out, "index.js"), script);
-await cp(resolve(root, "drizzle"), resolve(out, "drizzle"), {
-  recursive: true,
-});
-// Drizzle migrations are supplied to Sites alongside the Worker (both hosting conventions).
-await cp(resolve(root, "drizzle"), resolve(destination, "drizzle"), {
-  recursive: true,
-});
+// Preflight all intended writes, then check each destination again just
+// before use. Only manifest-listed migrations belong in the Worker output.
+const outputFiles=[{path:resolve(out,"index.js"),bytes:Buffer.from(script)}];
+for(const name of sourceFiles.filter(path=>path.startsWith("drizzle/"))){
+  const migration=resolve(root,name);
+  await assertNotDatabaseAsset(migration);
+  const bytes=await readFile(migration);
+  assertNotDatabaseBytes(bytes,migration);
+  outputFiles.push({path:resolve(out,name),bytes},{path:resolve(destination,name),bytes});
+}
 // Preserve optional hosting-provider metadata. Standalone builds need none.
 const providerDirectory = process.env.HOSTING_METADATA_DIRECTORY;
 if (providerDirectory) {
   if (!/^\.[a-z][a-z0-9_-]*$/.test(providerDirectory))
     throw Error("Invalid hosting metadata directory.");
-  const manifest = resolve(root, providerDirectory, "hosting.json");
-  const hosted = JSON.parse(await readFile(manifest, "utf8"));
+  const manifest=await realpath(resolve(root,providerDirectory,"hosting.json"));
+  await assertNotDatabaseAsset(manifest);
+  const bytes=await readFile(manifest);
+  assertNotDatabaseBytes(bytes,manifest);
+  const hosted=JSON.parse(bytes.toString("utf8"));
   if (!hosted.project_id || hosted.d1 !== "DB" || hosted.static)
     throw Error("Hosting requires a Worker with DB binding.");
-  await mkdir(resolve(destination, providerDirectory), { recursive: true });
-  await copyFile(
-    manifest,
-    resolve(destination, providerDirectory, "hosting.json"),
-  );
+  outputFiles.push({path:resolve(destination,providerDirectory,"hosting.json"),bytes});
+}
+const checkOutput=async path=>{
+  await assertOutputDirectory(dirname(path),destination);
+  await assertNotDatabaseAsset(path,{allowMissing:true,forWrite:true});
+};
+for(const {path} of outputFiles)await checkOutput(path);
+for(const {path,bytes} of outputFiles){
+  await mkdir(dirname(path),{recursive:true});
+  await checkOutput(path);
+  await writeFile(path,bytes);
 }
 const now = await import(pathToFileURL(resolve(out, "index.js")).href);
 if (typeof now.default?.fetch !== "function")

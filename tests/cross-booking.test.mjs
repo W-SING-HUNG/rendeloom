@@ -1,3 +1,4 @@
+import {modernBallotBody} from './modern-response.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -9,7 +10,8 @@ function setup(t){
  const db=openDatabase(':memory:'),app=createWorker(async()=>null);t.after(()=>db.close());let ip=20;
  function client(){
   const addr='198.51.100.'+ip++,jar=new Map();
-  return async(path,method='GET',data,expect=[200,201])=>{
+  return async function send(path,method='GET',data,expect=[200,201]){
+  data=await modernBallotBody(path,method,data,async event=>(await send(event)).data);
     const r=await app.fetch(new Request(base+path,{method,headers:{origin:base,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')},...(data===undefined?{}:{body:JSON.stringify(data)})}),{DB:db,CLIENT_IP:addr},{});
     for(const c of r.headers.getSetCookie()){const p=c.split(';')[0],i=p.indexOf('=');jar.set(p.slice(0,i),p.slice(i+1));}
     const body=await r.text();assert.ok(expect.includes(r.status),method+' '+path+' returned '+r.status+' '+body.slice(0,250));

@@ -69,7 +69,9 @@ test("candidate revision upgrade retains stored event IDs, ballots, calendar and
       } else assert.deepEqual(read(migrated,table),before[table]);
       assert.deepEqual(read(saved,table),before[table]);
     }
-    assert.equal(verifyDatabaseSchema(migrated).latest,"0011_candidate_revisions.sql");
+    assert.equal(verifyDatabaseSchema(migrated).latest,migrationFiles().at(-1));
+    assert.equal(migrated.prepare("SELECT count(*) AS n FROM poll_response_transfers").get().n,0);
+    assert.equal(migrated.prepare("SELECT count(*) AS n FROM series_response_transfers").get().n,0);
     assert.throws(()=>recordedMigrations(migrated,prior),/newer, incomplete or unrecognized/);
     assert.equal(verifyDatabaseSchema(saved).latest,prior.at(-1));
     assert.equal(migrated.prepare("PRAGMA integrity_check").get().integrity_check,"ok");

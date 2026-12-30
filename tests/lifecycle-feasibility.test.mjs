@@ -82,7 +82,7 @@ test("expired series cannot collect replies or reopen when remaining slots overl
   const view = await call(path);
   assert.equal(view.data.series.replyClosedReason, "expired");
   const voted = await call(path + "/ballot", "PUT", {
-    name: "Visitor",
+    name: "Visitor", responseId:view.data.mine?.id??null,
     choices: Object.fromEntries(slots.map((s) => [s.id, "yes"])),
   });
   assert.equal(voted.status, 409);

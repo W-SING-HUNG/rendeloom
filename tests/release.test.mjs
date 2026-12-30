@@ -1,3 +1,4 @@
+import {modernBallotBody} from './modern-response.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -40,7 +41,8 @@ test('real HTTP: account lifecycle, private ballots, ranking, finalization and i
 
   function client() {
     const cookies = new Map();
-    return async (path, method='GET', body, statuses) => {
+    return async function send(path, method='GET', body, statuses) {
+  body=await modernBallotBody(path,method,body,async event=>(await send(event)).json);
       const headers = { origin: base };
       if (cookies.size) headers.cookie = [...cookies].map(([k,v])=>k+'='+v).join('; ');
       if (method !== 'GET') headers['content-type'] = 'application/json';

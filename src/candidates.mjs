@@ -113,6 +113,19 @@ export function activeBallotChoicesSQL(table,alias){
     ) END`;
 }
 
+// This is deliberately an outer SELECT: it is a pure read in the same
+// snapshot as event metadata, not a CTE-prefixed statement whose final operation
+// could be a write. The self-hosted adapter can use a WAL read transaction.
+export function activeBallotsReadSQL(table){
+  if(!["polls","series"].includes(table))throw Error("Unsupported ballot table");
+  const ballots=table==="polls"?"ballots":"series_ballots",fk=table==="polls"?"poll_id":"series_id";
+  return `SELECT id,name,choices,required,mine FROM (
+    ${activeBallotScopeSQL(table)}
+    SELECT b.id,b.name,${activeBallotChoicesSQL(table,"b")} AS choices,b.required,b.editor_key=? AS mine,b.rowid AS ballot_order
+    FROM ${ballots} b WHERE b.${fk}=?
+  ) ORDER BY ballot_order`;
+}
+
 // Evaluate the prospective schedule using the same database clock as the actual
 // write, so a confirmation delayed across a candidate's start cannot withdraw it.
 function futureNextSQL(table){

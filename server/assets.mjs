@@ -1,4 +1,5 @@
 import { publicFiles } from "./distribution.mjs";
+import { assertNotDatabaseAsset, assertNotDatabaseBytes } from "./private-path.mjs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { extname, resolve, join, relative, sep } from "node:path";
 export const mime = {
@@ -17,7 +18,7 @@ export const mime = {
   ".jpg": "image/jpeg",
   ".zip": "application/zip",
 };
-export async function walkPublic(root) {
+export async function walkPublic(root, verified = () => {}) {
   const files = [];
   async function walk(dir) {
     for (const f of (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
@@ -26,16 +27,20 @@ export async function walkPublic(root) {
       if (f.name.startsWith(".")) continue;
       const path = join(dir, f.name);
       if (f.isDirectory()) await walk(path);
-      else if (f.isFile() && mime[extname(f.name)] && publicFiles.has("public/" + relative(root,path).split(sep).join("/"))) files.push(path);
+      else if (f.isFile() && mime[extname(f.name)] && publicFiles.has("public/" + relative(root,path).split(sep).join("/"))) {
+        verified(path,await assertNotDatabaseAsset(path));
+        files.push(path);
+      }
     }
   }
   await walk(resolve(root));
   return files;
 }
+const fileRevision=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(v=>v.toString(36)).join("-");
 export async function diskAssets(root) {
-  const base = resolve(root),
+  const base = resolve(root),checked=new Map(),
     allowed = new Map(
-      (await walkPublic(base)).map((p) => [
+      (await walkPublic(base,(file,info)=>checked.set(file,fileRevision(info)))).map((p) => [
         "/" + relative(base, p).split(sep).join("/"),
         p,
       ]),
@@ -46,15 +51,27 @@ export async function diskAssets(root) {
     const type = mime[extname(path)], headers = {
       "Content-Type": type, "Cache-Control": "no-cache"
     };
-    if (!/\.(?:css|js|svg|png|webp|woff2|json|zip)$/.test(path))
-      return new Response(await readFile(file), {headers});
-    const info = await stat(file,{bigint:true});
-    headers.ETag = 'W/"' + [info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(v=>v.toString(36)).join("-") + '"';
+    let info=await stat(file,{bigint:true}),revision=fileRevision(info);
+    if(checked.get(file)!==revision){
+      // Recheck changed assets before serving; normal conditional reads reuse
+      // the existing metadata fingerprint without opening the file again.
+      info=await assertNotDatabaseAsset(file);
+      revision=fileRevision(info);
+      checked.set(file,revision);
+    }
+    if (!/\.(?:css|js|svg|png|webp|woff2|json|zip)$/.test(path)) {
+      const payload=await readFile(file);
+      assertNotDatabaseBytes(payload,file);
+      return new Response(payload, {headers});
+    }
+    headers.ETag = 'W/"' + revision + '"';
     if (type === "application/zip") headers["Content-Length"] = String(info.size);
     // A HEAD or a cache hit never needs to read the file body.
     const body = new ReadableStream({
       async pull(controller) {
-        controller.enqueue(await readFile(file));
+        const payload=await readFile(file);
+        assertNotDatabaseBytes(payload,file);
+        controller.enqueue(payload);
         controller.close();
       }
     }, {highWaterMark:0});

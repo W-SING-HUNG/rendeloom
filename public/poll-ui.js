@@ -37,6 +37,8 @@ import {
 } from "./lifecycle-ui.js";
 import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
 import { voteMatrixRows } from "./vote-matrix.js";
+import { restoredMessage } from "./compose-draft.js";
+import { transferAction, bindResponseTransfer } from "./response-transfer-entry.js";
 import { bindCandidateEditor, candidateAction, candidateCounts, candidateRisk, pendingSlots, responseHeading, responseGroups, candidateProfile, bindCandidateProfile, respondableSlots, pastResponses, activeDraft, isFutureCandidate } from "./candidate-ui.js";
 const symbols = { yes: "check", maybe: "maybe", no: "no" };
 let demoBallot = null;
@@ -79,9 +81,13 @@ export function detailsPayload(form, original) {
   return { ...next, previous: detailValues(original) };
 }
 export async function pollPage(id, valid = () => true) {
+  const navigation=state.navigationDraft;
   const demo = id === null,
     base = demo ? "" : "/api/polls/" + encodeURIComponent(id);
   let current = await api(demo ? "/demo-data.json" : base);
+  // Read the invitation and account in parallel. Establish the account
+  // before enabling a response that may later be remembered in this document.
+  if(!demo)await state.authReady;
   if (!valid()) return;
   const original = demo ? current : null;
   const guestShareState = { compactOpen: false };
@@ -90,9 +96,30 @@ export async function pollPage(id, valid = () => true) {
     tab =
       current.isOwner || current.poll.status === "final" ? "results" : "vote",
     draft = null,
-    detailsDraft = null, answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false;
+    detailsDraft = null, answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false,
+    recoveredDraft=false, responseChangedNotice="";
+  const responseId=()=>current.mine?.id||null;
+  const savedName=()=>current.mine?.name || state.user?.name || "";
+  const savedDraft=()=>activeDraft(current.poll,current.mine?.choices);
+  const remembered=!demo ? navigation?.take("vote-poll") : null;
+  if(remembered && repliesOpen(current.poll) && remembered.responseId===responseId()){
+    draft={name:remembered.name,choices:activeDraft(current.poll,current.mine?.choices,remembered.choices)};
+    zone=remembered.zone||zone;
+    tab=remembered.tab==="results"?"results":remembered.tab==="host"&&current.isOwner?"host":"vote";
+    answeredExpanded=!!remembered.answeredExpanded;profileExpanded=!!remembered.profileExpanded;pastExpanded=!!remembered.pastExpanded;
+    recoveredDraft=true;
+  }
+  const markResponseChanged=(previousId)=>{
+    draft=null;candidateDraftStale=false;recoveredDraft=false;navigation?.forget();
+    responseChangedNotice=previousId && !responseId()
+      ? rlText("这份回应已不在此设备。请在持有它的设备修改；如需另行参与，可重新填写。","This response is no longer on this device. Edit it on the device that holds it, or start a new response.")
+      : rlText("此设备上的回应已变更。请核对当前回应再操作。","The response on this device has changed. Review the current response before editing.");
+  };
   const reload = async () => {
+    const previousId=responseId();
     current = demo ? tallyDemo(original) : await api(base);
+    const identityChanged=previousId!==responseId();
+    if(identityChanged && draft)markResponseChanged(previousId);
     if (draft) draft = { ...draft, choices:activeDraft(current.poll,current.mine?.choices,draft.choices) };
     if (valid()) {
       const active = document.activeElement,
@@ -100,6 +127,7 @@ export async function pollPage(id, valid = () => true) {
       draw();
       if (within) $('[data-tab="' + tab + '"]')?.focus({ preventScroll: true });
     }
+    return identityChanged;
   };
   function capture() {
     let f = $("#vote");
@@ -113,6 +141,21 @@ export async function pollPage(id, valid = () => true) {
           .map((s) => [s.id, fd.get("s:" + s.id)]),
       ),
     };
+  }
+  if(!demo)state.captureDraft={owner:state.user?.id||null,read:()=>{
+    if(!valid() || !repliesOpen(current.poll))return null;
+    capture();
+    if(!draft)return null;
+    const choices=activeDraft(current.poll,draft.choices);
+    if(draft.name===savedName() && JSON.stringify(choices)===JSON.stringify(savedDraft()))return null;
+    return {kind:"vote-poll",value:{responseId:responseId(),name:draft.name,choices,zone,tab,
+      answeredExpanded:$("#candidate-answered")?.open??answeredExpanded,profileExpanded:$("#candidate-profile")?.open??profileExpanded,pastExpanded:$("#candidate-past")?.open??pastExpanded}};
+  }};
+  async function restoreResponseStatus(previousId) {
+    draft=null;tab="vote";candidateDraftStale=false;recoveredDraft=false;navigation?.forget();
+    await reload();
+    if(!valid())return;
+    markResponseChanged(previousId);draw();focusVisible($("#response-changed-notice"));
   }
   function draw() {
     if (!valid()) return;
@@ -240,7 +283,8 @@ export async function pollPage(id, valid = () => true) {
       zoneUi +
       "</div>";
     function vote() {
-      if (!demo && !repliesOpen(p)) return readOnlyResponses(p, mine, zone);
+      if (!demo && !repliesOpen(p)) return readOnlyResponses(p, mine, zone) +
+        (mine ? '<div class="actions response-transfer-actions">'+transferAction(mine)+"</div>" : "");
       return (
         '<section class="panel ballot"><div class="panel-heading"><div><h2>' +
         (mine ? rlText("修改我的回应", "Edit my response") : rlText("你的时间合适吗？", "Which times work for you?")) +
@@ -265,6 +309,7 @@ export async function pollPage(id, valid = () => true) {
         (mine
           ? rlText('<button type="button" class="text-button" id="withdraw">撤回回应</button>', "<button type=\"button\" class=\"text-button\" id=\"withdraw\">Withdraw response</button>")
           : "") +
+        (!demo ? transferAction(mine) : "") +
         '</div><p class="hint">' +
         (demo
           ? rlText("示例选择只在当前页面生效。", "Demo responses stay on this page.")
@@ -292,6 +337,7 @@ export async function pollPage(id, valid = () => true) {
         (mine ? (pendingSlots(p,mine).length && repliesOpen(p) ? responseHeading(p,mine) +
           '<button type="button" class="btn quiet small" id="review-new-times">' + esc(rlText("补充回应","Review new times")) + "</button>" :
           (!pendingSlots(p,mine).length ? recordedResponse({demo}) : "")) : "") +
+        (!demo && mine ? '<div class="actions response-transfer-actions">'+transferAction(mine)+"</div>" : "") +
         '<div class="rank-list">' +
         rows
           .map(
@@ -432,12 +478,22 @@ export async function pollPage(id, valid = () => true) {
           : "") +
         banner +
         (!demo ? replyNotice(p, zone) : "") +
+        (recoveredDraft ? restoredMessage() : "") +
+        (responseChangedNotice ? '<p id="response-changed-notice" class="draft-restored" role="status">' + esc(responseChangedNotice) + "</p>" : "") +
         tabs +
         (tab === "vote" ? vote() : tab === "host" ? management() : results()) +
         (!demo && !host && (final || (mine && tab === "results")) ? '<aside class="actions" aria-label="' + rlText("开始另一份邀约", "Start another poll") + '"><span class="hint">' + rlText("还想安排下一次见面？", "Planning your next get-together?") + "</span>" + linkButton("/new", rlText("发起自己的邀约", "Create your own group poll"), "plus", "quiet") + "</aside>" : "") +
         "</section>",
       p.title,
     );
+    if(!demo)bindResponseTransfer({base,route:"/p/"+encodeURIComponent(id),mine,event:p,valid,
+      getMine:()=>current.mine,refresh:reload,onSourceChanged:()=>restoreResponseStatus(mine?.id||null),
+      hasUnsavedDraft:()=>!!state.captureDraft?.read(),
+      onClaimed:()=>{
+        draft=null;recoveredDraft=false;candidateDraftStale=false;responseChangedNotice="";navigation?.forget();
+        navigation?.forgetUnsubmittedResponse("vote-poll");tab="vote";
+        draw();focusVisible($(".candidate-response-notice")||$(".ballot h2")||$(".lifecycle-readonly h2")||$("[data-tab=vote]"));
+      }});
     if (host && !demo && (tab === "results" || tab === "host"))
       bindCandidateEditor({ event:p, zone, base, kind:"poll", refresh:reload, valid, invitation:invitation.url,
         getLatest:()=>current.isOwner ? current.poll : null });
@@ -552,15 +608,16 @@ export async function pollPage(id, valid = () => true) {
         if (demo) demoBallot = { id: "self", name, choices };
         else {
           try {
-            await api(base + "/ballot", "PUT", { name, choices, candidateRevision:p.candidateRevision });
+            await api(base + "/ballot", "PUT", { name, choices, candidateRevision:p.candidateRevision,responseId:mine?.id||null });
           } catch (error) {
+            if(error.code==="response_changed"){await restoreResponseStatus(mine?.id||null);return;}
             if (error.code !== "candidates_changed") throw error;
             draft = { name, choices };
             candidateDraftStale = true;
             tab = "vote";
-            await reload();
+            const identityChanged=await reload();
             if (valid()) {
-              const notice = $(".candidate-response-notice") || $(".ballot h2") || $("[data-tab=vote]");
+              const notice = identityChanged ? $("#response-changed-notice") : $(".candidate-response-notice") || $(".ballot h2") || $("[data-tab=vote]");
               if (notice) focusVisible(notice);
               if (!repliesOpen(current.poll))
                 toast(rlText("候选时间已更新，当前回应已关闭。","Candidate times changed; responses are currently closed."));
@@ -568,7 +625,7 @@ export async function pollPage(id, valid = () => true) {
             return;
           }
         }
-        draft = null; candidateDraftStale = false;
+        draft = null; candidateDraftStale = false;recoveredDraft=false;responseChangedNotice="";navigation?.forget();
         tab = "results";
         await reload();
         if (valid() && current.mine) {
@@ -589,12 +646,13 @@ export async function pollPage(id, valid = () => true) {
             return;
           try {
             if (demo) demoBallot = null;
-            else await api(base + "/ballot", "DELETE");
-            draft = null; candidateDraftStale = false;
+            else await api(base + "/ballot", "DELETE", {responseId:mine?.id||null});
+            draft = null; candidateDraftStale = false;recoveredDraft=false;responseChangedNotice="";navigation?.forget();
             await reload();
             toast(rlText("回应已撤回", "Response withdrawn"));
           } catch (e) {
-            toast(e.message);
+            if(e.code==="response_changed") {try{await restoreResponseStatus(mine?.id||null);}catch(error){toast(error.message);}}
+            else toast(e.message);
           }
         };
     }

@@ -24,7 +24,7 @@ To organize actual events, create an account. Keep the recovery code displayed a
 3. In the results view (**Results / 时段汇总**), compare the number of responses. If a particular member must attend, the organizer can mark that respondent as required under management (**Manage / 管理**). The ranking first reduces conflicts and uncertainty for required members, then considers the group as a whole. A person who has not responded is not automatically counted as unavailable.
 4. Confirm a time. The same invitation link shows the confirmed appointment and lets attendees download an `.ics` file. If the plan changes, the organizer can reopen the event and share the updated result.
 
-A response belongs to the browser that submitted it. Reopen the link in that browser to edit or withdraw while replies are open. Other people see aggregate preferences, not your complete named ballot.
+Reopen the invitation in the browser that submitted it to edit or withdraw while replies are open. To continue on another device, use the response transfer action on the original device and open its private link in the receiving browser within 15 minutes. Confirm the transfer there. The existing response moves to the new browser; it retains its choices and the old browser can no longer edit it. Keep the link private and separate from the group invitation. Cancel to keep your unfinished response on the receiving device, or confirm to use the previously saved response instead. A transfer cannot replace another saved response. Other people see aggregate preferences, not your complete named ballot.
 
 ## 3. Adjust an invitation or organize the next activity
 

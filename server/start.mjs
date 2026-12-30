@@ -4,16 +4,26 @@ import { Readable } from "node:stream";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./database.mjs";
+import { privateDataPath } from "./private-path.mjs";
 import { diskAssets } from "./assets.mjs";
 import { createWorker } from "../src/worker.mjs";
 
 // Private database files, including SQLite journal sidecars, are owner-only on Unix.
 if (process.platform !== "win32") process.umask(0o077);
 const root = fileURLToPath(new URL("../", import.meta.url));
-const db = openDatabase(
-  process.env.DATABASE_PATH || resolve(root, "data/rendeloom.sqlite"),
-);
-const app = createWorker(await diskAssets(resolve(root, "public")));
+let databasePath, assets;
+try {
+  databasePath = await privateDataPath(
+    process.env.DATABASE_PATH || resolve(root, "data/rendeloom.sqlite"),
+    { journals: true, singleLink: true },
+  );
+  assets = await diskAssets(resolve(root, "public"));
+} catch (error) {
+  console.error(error.code ? "Could not prepare the installation (" + error.code + ")." : error.message);
+  process.exit(1);
+}
+const db = openDatabase(databasePath);
+const app = createWorker(assets);
 const host = process.env.HOST || "127.0.0.1",
   port = Number(process.env.PORT || 3000);
 const origin = process.env.PUBLIC_ORIGIN

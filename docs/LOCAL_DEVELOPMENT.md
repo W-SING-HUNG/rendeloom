@@ -11,13 +11,13 @@
 | 维护分支、接收更新 | 克隆 [GitHub 仓库](https://github.com/W-SING-HUNG/rendeloom)，切换到需要的发布标签再开始修改。 |
 | 为其他人提供服务 | 按[部署指南](DEPLOYMENT.md)配置域名、HTTPS、持久存储和备份。 |
 
-发布页提供的校验值对应同一版本的具名源码 ZIP。GitHub 自动生成的源码归档采用另一种打包方式。把 ZIP 和清单放在同一目录，选择相应命令（以 1.8.0 为例）：
+发布页提供的校验值对应同一版本的具名源码 ZIP。GitHub 自动生成的源码归档采用另一种打包方式。把 ZIP 和清单放在同一目录，选择相应命令（以 1.9.0 为例）：
 
 | 系统 | 核对方法 |
 | --- | --- |
-| Windows PowerShell | `Get-FileHash .\rendeloom-1.8.0.zip -Algorithm SHA256`，将输出的 Hash 与清单第一列逐字比对，字母大小写不影响结果。 |
-| macOS | `shasum -a 256 -c SHA256SUMS-1.8.0.txt` |
-| Linux | `sha256sum -c SHA256SUMS-1.8.0.txt` |
+| Windows PowerShell | `Get-FileHash .\rendeloom-1.9.0.zip -Algorithm SHA256`，将输出的 Hash 与清单第一列逐字比对，字母大小写不影响结果。 |
+| macOS | `shasum -a 256 -c SHA256SUMS-1.9.0.txt` |
+| Linux | `sha256sum -c SHA256SUMS-1.9.0.txt` |
 
 ## 开始、停止与再次启动
 

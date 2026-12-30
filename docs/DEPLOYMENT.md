@@ -15,11 +15,13 @@ Open **http://127.0.0.1:3000**. The first launch applies the numbered SQL migrat
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_PATH` | The SQLite file. Set an absolute path on a persistent private volume for any non-development instance. |
+| `DATABASE_PATH` | The SQLite file on a persistent private volume. Use an absolute path for any non-development instance. Startup, backup and maintenance reject paths inside the installation’s `public/` or `dist/` directories (including filesystem aliases). Keep database journals and WAL files on the same private volume. |
 | `HOST` | Bind address; defaults to loopback. Bind to all interfaces only inside a protected container or private network. |
 | `PORT` | Listening port; defaults to 3000. |
 | `PUBLIC_ORIGIN` | Exact public origin, e.g. `https://schedule.example.org`. This determines same-origin checks and secure session cookies. Set it explicitly behind TLS termination. |
 | `TRUSTED_PROXY_IP` | Optional exact TCP peer address of a trusted reverse proxy, IPv4 or IPv6. Leave empty for a direct connection. Accepts one address, never a CIDR or list. |
+
+If an older installation placed SQLite data in a published directory, stop that service and move the database together with its existing `-wal`, `-shm` or `-journal` files to a private volume before rebuilding or starting a release. The distribution commands refuse to replace a database with an archive. Use ordinary database files without hard-link aliases.
 
 ## Docker and HTTPS
 
@@ -79,7 +81,7 @@ DATABASE_PATH=/srv/rendeloom/main.sqlite npm run maintenance -- --dry-run
 DATABASE_PATH=/srv/rendeloom/main.sqlite npm run maintenance -- --apply
 ```
 
-The first command lists eligible records without modifying the database. The second explicitly removes expired or invalid sign-in sessions, expired rate-limit buckets, expired or consumed workspace invitations, and inbox records older than 90 days. It checks the recorded migration schema and processes at most 10,000 records per table per invocation, reporting eligible, removed and remaining counts in JSON. A successful command exits 0; an invalid path, unknown or mismatched schema, or unsupported arguments exit 1. Run again if eligible records remain. It does not delete accounts, activities, responses, appointments or private busy schedules. Keep a backup and run a dry check before applying maintenance. D1 operators use their provider’s database maintenance workflow instead.
+The first command lists eligible records without modifying the database. The second explicitly removes expired or invalid sign-in sessions, expired rate-limit buckets, expired or consumed workspace invitations, expired response-transfer tickets, and inbox records older than 90 days. It checks the recorded migration schema and processes at most 10,000 records per table per invocation, reporting eligible, removed and remaining counts in JSON. A successful command exits 0; an invalid path, unknown or mismatched schema, or unsupported arguments exit 1. Run again if eligible records remain. It does not delete accounts, activities, responses, appointments or private busy schedules. Keep a backup and run a dry check before applying maintenance. D1 operators use their provider’s database maintenance workflow instead.
 
 ## Workers and D1
 
@@ -91,14 +93,15 @@ npm run release:source
 npm run build
 ```
 
-The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.8.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1 and 1.7.2, keep all five original distributions available:
+The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.9.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2 and 1.8.0, keep all six original distributions available:
 
 ```sh
 RENDELOOM_LEGACY_160=/path/to/rendeloom-1.6.0.zip \
 RENDELOOM_LEGACY_161=/path/to/rendeloom-1.6.1.zip \
 RENDELOOM_LEGACY_170=/path/to/rendeloom-1.7.0.zip \
 RENDELOOM_LEGACY_171=/path/to/rendeloom-1.7.1.zip \
-RENDELOOM_LEGACY_172=/path/to/rendeloom-1.7.2.zip npm run release:source
+RENDELOOM_LEGACY_172=/path/to/rendeloom-1.7.2.zip \
+RENDELOOM_LEGACY_180=/path/to/rendeloom-1.8.0.zip npm run release:source
 npm run build
 ```
 
@@ -106,14 +109,23 @@ Before publishing over an existing installation with historical downloads, run `
 
 Each supplied file must match its published digest. Subsequent builds in the same directory reuse the verified copies in `public/downloads/`. When 1.6.0 is retained, its original `/downloads/SHA256SUMS.txt` stays unchanged. The Worker shares identical compressed data between releases and streams each requested archive in its original byte order. Source distributions never include databases or other release archives.
 
-### Updating from 1.7.2
+### Updating from 1.8.0 or 1.7.2
 
-Version 1.8.0 adds candidate revision and withdrawal history columns to existing polls and series. The new columns start at revision 1 with an empty history. Existing invitations, responses, accounts, bookings, sessions and calendar identities remain intact. The numbered migration runs under a single write transaction on SQLite.
+Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
 
-1. Verify a private backup using the previous release. In staging, start the new release on a separate copy and check health, existing invitations, permissions, responses, calendar downloads and candidate editing.
+1. Verify a private backup using the previous release. In staging, start the new release on a separate copy and check health, existing invitations, permissions, responses and calendar downloads. Exercise candidate editing and response transfer.
 2. Put the live installation into maintenance mode (stop or block requests). Take and verify a new snapshot at the maintenance boundary, keeping the original release and data snapshot available.
-3. Apply migration 0011 and start the new release. On Workers use the host's authorized [migration](https://developers.cloudflare.com/d1/reference/migrations/) and [point-in-time recovery](https://developers.cloudflare.com/d1/reference/time-travel/) procedures. Verify health and the upgrade before reopening traffic. Do not change the existing database binding.
-4. If the upgrade fails before reopening to writes, restore the verified maintenance snapshot with its matching application. An older self-hosted release rejects an unfamiliar migration ledger. Once users make new changes in 1.8.0, retain the current schema and deploy a compatible corrective release: old Workers cannot correctly interpret unanswered new candidates or their withdrawn history. A point-in-time restore after reopening would discard subsequent writes; use it only as a deliberate recovery procedure with a fresh snapshot and an explicit reconciliation plan.
+3. From 1.8.0, apply migration 0012. From 1.7.2, apply migrations 0011 and 0012 in order. On Workers use the host's authorized [migration](https://developers.cloudflare.com/d1/reference/migrations/) and [point-in-time recovery](https://developers.cloudflare.com/d1/reference/time-travel/) procedures. Verify health and the upgrade before reopening traffic. Do not change the existing database binding. Existing invitation links remain valid; previously opened response forms must refresh before submitting or withdrawing, so a cached form cannot overwrite a transferred response.
+4. If the upgrade fails before reopening to writes, restore the verified maintenance snapshot with its matching application. An older self-hosted release rejects an unfamiliar migration ledger. Once users make new changes, retain the current schema and deploy a compatible corrective release. A point-in-time restore after reopening would discard subsequent writes and may revive formerly invalid short-lived access credentials; use it only as a deliberate recovery procedure with a fresh snapshot and a reconciliation plan. With a release containing migration 0012, remove all response transfer tickets from a restored copy before reopening:
+
+```sql
+BEGIN;
+DELETE FROM poll_response_transfers;
+DELETE FROM series_response_transfers;
+COMMIT;
+```
+
+This removes temporary links without changing any saved ballot or its current editing credential. Reconcile any device transfers completed after the restored snapshot before accepting traffic. For D1, use the hosting provider's supported transactional maintenance facility.
 
 ## Capacity and deployment sizing
 
@@ -125,7 +137,7 @@ Application-level limits bound individual scheduling operations; they are not gu
 - Back up data before migrations and periodically practice restoration on an isolated instance.
 - Monitor feed requests without recording their bearer URLs. Calendar apps refresh independently; test create, read, rotate and revoke against synthetic local events after upgrading.
 - Keep recovery codes private; a user who loses both their password and recovery code cannot use self-service recovery.
-- Do not publish database snapshots, guest links, private calendar subscription URLs, recovery codes, session cookies or production environment files in issues, artifacts or example configuration.
+- Do not publish database snapshots, guest links, private calendar subscription URLs, response-transfer links, recovery codes, session cookies or production environment files in issues, artifacts or example configuration.
 
 ### Upgrade to 1.1
 

@@ -1,3 +1,4 @@
+import {modernBallotBody} from './modern-response.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../server/database.mjs';
@@ -8,7 +9,8 @@ function fixture(t){
  t.after(()=>db.close());let idx=1;
  function client(){
   const jar=new Map(),ip='192.0.2.'+idx++;
-  return async(path,method='GET',body,statuses=[200,201],extra={},database=db)=>{
+  return async function send(path,method='GET',body,statuses=[200,201],extra={},database=db){
+  body=await modernBallotBody(path,method,body,async event=>(await send(event,'GET',undefined,[200],{},db)).value);
    const base='https://test.example.test',headers={origin:base,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; '),...extra};
    const r=await worker.fetch(new Request(base+path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB:database,CLIENT_IP:ip},{});
    for(const c of r.headers.getSetCookie()){const p=c.split(';')[0],i=p.indexOf('=');jar.set(p.slice(0,i),p.slice(i+1));}
@@ -120,7 +122,7 @@ test('series: invalid or overlapping creation rejected; concurrent answer and st
  const path='/api/series/'+id;
  await guest(path);
  const snapshot=(await host(path)).value,ids=snapshot.series.slots.map(s=>s.id);
- const request={name:'Racing guest',choices:Object.fromEntries(ids.map(id=>[id,'yes']))};
+ const request={name:'Racing guest',responseId:null,choices:Object.fromEntries(ids.map(id=>[id,'yes']))};
  const results=await Promise.all([
    guest(path+'/ballot','PUT',request,[200,409]),
    host(path+'/finalize','POST',{slotIds:[ids[0],ids[2]],revision:snapshot.series.revision},[200,409])
@@ -167,7 +169,7 @@ test('series candidate revisions preserve prior votes and disclose unanswered ch
  assert.equal(guest.mine.choices[first.id],undefined);
  assert.equal(guest.series.withdrawnSlots,undefined);
  assert.equal((await outsider(p)).value.people,undefined);
- const stale=await a(p+'/ballot','PUT',{name:'Required person',choices,candidateRevision:1},[409]);
+ const stale=await a(p+'/ballot','PUT',{name:'Required person',choices,candidateRevision:1,responseId:required.id},[409]);
  assert.equal(stale.value.code,'candidates_changed');
  const revised={...guest.mine.choices,[id]:'maybe'};
  await a(p+'/ballot','PUT',{name:'Required person',choices:revised,candidateRevision:2});
@@ -225,8 +227,8 @@ test('series guests need only answer future choices and cannot rewrite an elapse
  assert.ok(!snapshot.respondableSlotIds.includes(newId));
  const attempted=Object.fromEntries(snapshot.slots.map(s=>[s.id,'no']));
  assert.equal((await existing(p+'/ballot','PUT',{name:'Attendee',choices:attempted,candidateRevision:2},[409])).value.code,'candidates_changed');
- // A legacy browser that submits every original field can still save future answers,
- // but cannot fill or overwrite the earlier time.
+ // A client omitting the candidate revision but sending its response identity
+ // can save future answers, but cannot fill or overwrite the earlier time.
  await existing(p+'/ballot','PUT',{name:'Attendee',choices:attempted});
  const own=(await existing(p)).value.mine;
  assert.equal(own.choices[first],'yes');assert.equal(own.choices[newId],undefined);
@@ -247,13 +249,13 @@ test('series guests need only answer future choices and cannot rewrite an elapse
  const crossed=snapshot.respondableSlotIds[0];
  // The deadline check in JS ran before the first time elapsed.
  // The write predicate must reject rather than changing any part of the ballot.
- const raced=await existing(p+'/ballot','PUT',{name:'Do not save',choices:future,candidateRevision:2},[409],{},interpose(/UPDATE series_ballots SET name=/,crossed));
+ const raced=await existing(p+'/ballot','PUT',{name:'Do not save',choices:future,candidateRevision:2,responseId:own.id},[409],{},interpose(/UPDATE series_ballots SET name=/,crossed));
  assert.equal(raced.value.code,'candidates_changed');
  assert.deepEqual((await existing(p)).value.mine,own);
  const current=(await host(p)).value.series;
  assert.equal(current.repliesOpen,true);const nextCrossed=current.respondableSlotIds[0];
  await racer(p);
- const uncommitted=await racer(p+'/ballot','PUT',{name:'Racer',choices:Object.fromEntries(current.respondableSlotIds.map(id=>[id,'yes'])),candidateRevision:2},[409],{},interpose(/INSERT INTO series_ballots/,nextCrossed));
+ const uncommitted=await racer(p+'/ballot','PUT',{name:'Racer',choices:Object.fromEntries(current.respondableSlotIds.map(id=>[id,'yes'])),candidateRevision:2,responseId:null},[409],{},interpose(/INSERT INTO series_ballots/,nextCrossed));
  assert.equal(uncommitted.value.code,'candidates_changed');
  assert.equal((await racer(p)).value.mine,null);
  assert.equal((await host(p)).value.series.responseCount,2);

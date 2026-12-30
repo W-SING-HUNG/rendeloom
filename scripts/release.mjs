@@ -1,4 +1,5 @@
 import { sourceFiles, history as historical } from "../server/distribution.mjs";
+import { assertNotDatabaseAsset, assertNotDatabaseBytes, assertOutputDirectory, privateDataPath } from "../server/private-path.mjs";
 import { readFile, writeFile, realpath, lstat, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { deflateRawSync } from "node:zlib";
@@ -9,6 +10,14 @@ const meta = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 if (meta.name !== "rendeloom" || !/^\d+\.\d+\.\d+$/.test(meta.version))
   throw Error("Invalid source identity.");
 const prefix = meta.name + "-" + meta.version;
+const out=join(root,"public/downloads");
+if(process.env.DATABASE_PATH) await privateDataPath(process.env.DATABASE_PATH,{journals:true,singleLink:true});
+try{
+  const directory=await lstat(out);
+  if(!directory.isDirectory()||directory.isSymbolicLink())throw Error("Use a regular public download directory.");
+}catch(error){if(error.code!=="ENOENT")throw error;}
+for(const name of [prefix+".zip","SHA256SUMS-"+meta.version+".txt","SHA256SUMS.txt",...historical.flatMap(([version])=>[meta.name+"-"+version+".zip","SHA256SUMS-"+version+".txt"])])
+  await assertNotDatabaseAsset(join(out,name),{allowMissing:true,forWrite:true});
 const files = [...sourceFiles];
 const physicalRoot = await realpath(root);
 for (const name of files) {
@@ -16,6 +25,7 @@ for (const name of files) {
     throw Error("Invalid path in distribution manifest: " + name);
   const path = join(physicalRoot, name);
   if (await realpath(path) !== path || !(await lstat(path)).isFile()) throw Error("Expected a regular source file: " + name);
+  await assertNotDatabaseAsset(path);
 }
 if (new Set(files).size !== files.length) throw Error("Duplicate file in distribution manifest.");
 if (
@@ -39,10 +49,10 @@ const local = [],
 let offset = 0,
   total = 0;
 for (const name of files.sort()) {
-  const filename = Buffer.from(prefix + "/" + name),
-    raw = await readFile(join(root, name)),
-    body = deflateRawSync(raw, { level: 9 }),
-    sum = crc(raw);
+  const filename = Buffer.from(prefix + "/" + name),path=join(root,name),
+    raw = await readFile(path);
+  assertNotDatabaseBytes(raw,path);
+  const body = deflateRawSync(raw, { level: 9 }),sum = crc(raw);
   // Standard ZIP32, deterministic 1980-01-01 00:00 UTC, UTF-8 filenames.
   const h = Buffer.alloc(30);
   h.writeUInt32LE(0x04034b50);
@@ -78,8 +88,7 @@ e.writeUInt16LE(files.length, 10);
 e.writeUInt32LE(total, 12);
 e.writeUInt32LE(offset, 16);
 const zip = Buffer.concat([...local, ...central, e]),
-  sha = createHash("sha256").update(zip).digest("hex"),
-  out = join(root, "public/downloads");
+  sha = createHash("sha256").update(zip).digest("hex");
 const currentManifest = sha + "  " + prefix + ".zip\n";
 // The first public release linked its unversioned integrity manifest directly.
 // Keep that published contract when carrying its verified archive into a site.
@@ -88,7 +97,10 @@ for (const [version, key, digest] of historical) {
   const name = meta.name + "-" + version + ".zip", supplied = process.env[key];
   let bytes;
   try {
-    bytes = await readFile(supplied ? resolve(supplied) : join(out, name));
+    const archivePath=supplied?await realpath(resolve(supplied)):join(out,name);
+    await assertNotDatabaseAsset(archivePath,{allowMissing:!supplied});
+    bytes = await readFile(archivePath);
+    assertNotDatabaseBytes(bytes,archivePath);
   } catch (error) {
     if (supplied || error.code !== "ENOENT") throw error;
     continue;
@@ -98,13 +110,19 @@ for (const [version, key, digest] of historical) {
   archives.push({version, name, bytes, manifest: digest + "  " + name + "\n"});
 }
 await mkdir(out, { recursive: true });
-await writeFile(join(out, prefix + ".zip"), zip);
-await writeFile(join(out, "SHA256SUMS-" + meta.version + ".txt"), currentManifest);
+const publish=async(name,bytes)=>{
+  await assertOutputDirectory(out,out);
+  const path=join(out,name);
+  await assertNotDatabaseAsset(path,{allowMissing:true,forWrite:true});
+  await writeFile(path,bytes);
+};
+await publish(prefix + ".zip", zip);
+await publish("SHA256SUMS-" + meta.version + ".txt", currentManifest);
 for (const {version, name, bytes, manifest} of archives) {
-  await writeFile(join(out, name), bytes);
-  await writeFile(join(out, "SHA256SUMS-" + version + ".txt"), manifest);
+  await publish(name, bytes);
+  await publish("SHA256SUMS-" + version + ".txt", manifest);
 }
-await writeFile(join(out, "SHA256SUMS.txt"), archives.find(item => item.version === "1.6.0")?.manifest || currentManifest);
+await publish("SHA256SUMS.txt", archives.find(item => item.version === "1.6.0")?.manifest || currentManifest);
 console.log(
   "Wrote " +
     prefix +

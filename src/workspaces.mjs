@@ -241,10 +241,10 @@ export async function workspaces(req, env, ctx) {
     const [members, outstanding] = await db.batch([
       q(
         db,
-        `WITH roster AS (
+        `SELECT u.id,u.name,r.role FROM (
        SELECT owner_id AS user_id,'owner' AS role FROM workspaces WHERE id=?
        UNION ALL SELECT user_id,role FROM workspace_members WHERE workspace_id=?
-      ) SELECT u.id,u.name,r.role FROM roster r JOIN users u ON u.id=r.user_id
+      ) r JOIN users u ON u.id=r.user_id
       WHERE EXISTS(SELECT 1 FROM workspaces w WHERE w.id=? AND (w.owner_id=? OR EXISTS(SELECT 1 FROM workspace_members actor WHERE actor.workspace_id=w.id AND actor.user_id=?)))
       ORDER BY CASE WHEN r.role='owner' THEN 0 ELSE 1 END,u.name,u.id`,
         id,

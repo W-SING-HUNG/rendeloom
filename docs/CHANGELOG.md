@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.9.0
+
+- 单次和系列邀约支持私人回应转移。已保存的回应可通过 15 分钟有效的一次性链接转移到另一设备；不新增回应，原选择与必要成员标记保留。接收设备确认后，原浏览器不再持有编辑权限。取消接收可保留本机未提交的回应；不会覆盖另一份已保存的回应。旧版页面需要刷新后才能提交或撤回回应。
+- 新建邀约及参与者回应在站内返回和切换界面语言时保留当前填写进度，成功保存、重新新建或切换账号后进入独立流程。
+- 多人邀约、系列计划和团队名单在数据库有其他写入时仍能读取最近已提交的结果。会话活动时间更新不影响有效会话的正常访问，已过期或已撤销的会话仍失效。
+- 自托管的启动、备份、构建和源码发布统一检查私有数据库路径与发布文件；识别误放的数据库或日志文件并保留原数据。
+
+### English
+
+- Transfer a saved group-poll or series response to another device using a private one-time link valid for 15 minutes. The response, choices and required-attendee flag stay intact. Confirming the transfer moves editing access to the receiving browser without replacing another saved response. Canceling the transfer keeps the receiving device’s unfinished response. Previously opened response forms ask participants to refresh before submitting or withdrawing.
+- Drafts in creation and response forms survive in-app navigation and language changes. Successful saves, new forms and account changes begin separate flows.
+- Group, series and team reads use committed snapshots during other database writes. Recent session activity metadata no longer interrupts valid access when the database is contended; expired and revoked sessions remain invalid.
+- Self-hosted startup, backups, builds and source distributions validate private database paths and published files, preserving existing data if a database or journal is mistakenly placed among public artifacts.
+
 ## 1.8.0
 
 - 邀约发出后，组织者可以补充未来的候选时间，也可以撤回尚未开始的候选。邀请链接、未撤回候选的回应和必要成员设置保持不变；撤回的候选保留历史。已确定的活动需要先重新开放。

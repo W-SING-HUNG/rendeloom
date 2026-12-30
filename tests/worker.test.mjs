@@ -1,3 +1,4 @@
+import {modernBallotBody} from "./modern-response.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -24,7 +25,8 @@ test("portable build: Worker serves assets and runs a complete D1-backed schedul
     env = { DB: store },
     browser = () => {
       const jar = new Map();
-      return async (path, method = "GET", body) => {
+      return async function send(path, method = "GET", body) {
+  body=await modernBallotBody(path,method,body,async event=>await (await send(event)).json());
         const headers = {
           "content-type": "application/json",
           origin: base,
@@ -117,7 +119,7 @@ test("portable build: Worker serves assets and runs a complete D1-backed schedul
         origin: "https://other.example.test",
         "content-type": "application/json",
       },
-      body: "{}",
+      body: JSON.stringify({responseId:null}),
     }),
     env,
     {},

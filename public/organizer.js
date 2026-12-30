@@ -1,4 +1,5 @@
 import { candidateFields } from "./candidate-fields.js";
+import { captureCompose, composeChanged, restoreCompose, restoredMessage } from "./compose-draft.js";
 import { t as rlText } from "./i18n.js";
 import { compactDisclosureOpen, bindCompactDisclosure } from "./mobile-flow.js";
 import {
@@ -133,9 +134,16 @@ export async function dashboard(valid = () => true) {
   draw();
 }
 export async function compose(valid = () => true) {
+  const navigation=state.navigationDraft;
   const { workspaces = [] } = await api("/api/workspaces");
   if (!valid()) return;
   const wid = new URL(location.href).searchParams.get("workspace");
+  const base=localDate(Date.now(),TZ), optionalState={compactOpen:false};
+  const restored=navigation?.take("compose-poll");
+  let baseline=null, completed=false;
+  function render(draft=null,recovered=false){
+    if(!valid())return;
+    optionalState.compactOpen=!!draft?.extraOpen;
   const spaceChoices =
     rlText(
       '<option value="">个人空间</option>',
@@ -154,8 +162,6 @@ export async function compose(valid = () => true) {
           "</option>",
       )
       .join("");
-  const base = localDate(Date.now(), TZ);
-  const optionalState = { compactOpen: false };
   put(
     rlText(
       '<section class="wrap page"><div class="crumb"><a href="/dashboard">我的邀约</a> / 发起邀约</div><div class="page-heading"><div>',
@@ -215,8 +221,17 @@ export async function compose(valid = () => true) {
     rows = $("#date-rows");
   bindCompactDisclosure($(".compose-extra", f), optionalState);
   const getSlots = candidateFields(f, rows, {
-    addButton: $("#addslot"), min: 2, max: 32, initial: [1, 2], increment: 1, base,
+    addButton: $("#addslot"), min: 2, max: 32, initial: [1, 2], increment: 1, base, draftRows:draft?.rows,
   });
+  restoreCompose(f,draft);
+  if(!baseline && !draft)baseline=captureCompose(f,rows);
+  if(recovered)f.insertAdjacentHTML("beforebegin",restoredMessage());
+  state.captureDraft={owner:state.user?.id||null,read:()=>{
+    if(completed || !f.isConnected)return null;
+    const value=captureCompose(f,rows);
+    return !baseline || composeChanged(value,baseline) ? {kind:"compose-poll",value} : null;
+  }};
+  state.translateVote=()=>render(captureCompose(f,rows),recovered);
   bindForm(f, async (fd) => {
     const timezone=fd.get("timezone"),slots=getSlots();
     if (!String(fd.get("title")).trim())
@@ -232,6 +247,7 @@ export async function compose(valid = () => true) {
       duration: Number(fd.get("duration")),
       slots,
     });
+    completed=true; navigation?.forget();
     if (!valid() || state.user?.id !== organizer) {
       if (organizer && state.user?.id === organizer)
         toast(rlText(
@@ -248,4 +264,6 @@ export async function compose(valid = () => true) {
       ),
     );
   });
+  }
+  render(restored,!!restored);
 }

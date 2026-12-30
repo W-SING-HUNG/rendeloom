@@ -1,4 +1,6 @@
 import { candidateFields } from "./candidate-fields.js";
+import { captureCompose, composeChanged, restoreCompose, restoredMessage } from "./compose-draft.js";
+import { transferAction, bindResponseTransfer } from "./response-transfer-entry.js";
 import { t as rlText, publicLink } from "./i18n.js";
 import { reveal } from "./motion.js";
 import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, focusVisible, revealRecordedResponse } from "./mobile-flow.js";
@@ -186,11 +188,17 @@ export async function renderSeriesHome(valid) {
   draw();
 }
 export async function renderSeriesNew(valid) {
+  const navigation=state.navigationDraft;
   const spaces = await workspacesForWrite();
   if (!valid()) return;
   const preferred = new URL(location.href).searchParams.get("workspace"),
     today = localDate(Date.now(), TZ);
   const optionalState = { compactOpen: false };
+  const restored=navigation?.take("compose-series");
+  let baseline=null,completed=false;
+  function render(draft=null,recovered=false) {
+    if(!valid())return;
+    optionalState.compactOpen=!!draft?.extraOpen;
   put(
     rlText('<section class="wrap page series-page"><div class="crumb"><a href="/series">系列排程</a> / 新建系列</div><div class="page-heading"><div>', "<section class=\"wrap page series-page\"><div class=\"crumb\"><a href=\"/series\">Series plans</a> / New series</div><div class=\"page-heading\"><div>") +
       kicker(rlText("系列计划", "Series plan")) +
@@ -237,8 +245,17 @@ export async function renderSeriesNew(valid) {
     form = $("#series-create");
   bindCompactDisclosure($(".compose-extra", form), optionalState);
   const getSlots = candidateFields(form, rows, {
-    addButton: $("#series-add"), min: 3, max: 18, initial: [1, 3, 5, 8], increment: 2, base: today,
+    addButton: $("#series-add"), min: 3, max: 18, initial: [1, 3, 5, 8], increment: 2, base: today,draftRows:draft?.rows,
   });
+  restoreCompose(form,draft);
+  if(!baseline && !draft)baseline=captureCompose(form,rows);
+  if(recovered)form.insertAdjacentHTML("beforebegin",restoredMessage());
+  state.captureDraft={owner:state.user?.id||null,read:()=>{
+    if(completed || !form.isConnected)return null;
+    const value=captureCompose(form,rows);
+    return !baseline || composeChanged(value,baseline) ? {kind:"compose-series",value} : null;
+  }};
+  state.translateVote=()=>render(captureCompose(form,rows),recovered);
   bindForm(form, async (f) => {
     const organizer = state.user?.id;
     const { id } = await api("/api/series", "POST", {
@@ -252,6 +269,7 @@ export async function renderSeriesNew(valid) {
       replyDeadline: deadlineFromForm(f, f.get("timezone")),
       slots: getSlots(),
     });
+    completed=true; navigation?.forget();
     if (!valid() || state.user?.id !== organizer) {
       if (organizer && state.user?.id === organizer)
         toast(rlText(
@@ -263,15 +281,20 @@ export async function renderSeriesNew(valid) {
     go("/s/" + slug(id));
     toast(rlText("系列已创建", "Series created"));
   });
+  }
+  render(restored,!!restored);
 }
 export async function renderSeriesDetail(id, valid) {
+  const navigation=state.navigationDraft;
   const url = "/api/series/" + slug(id);
   let data = await api(url),
     mode = data.isOwner ? "manage" : "vote",
     zone = TZ,
     selected = new Set(),
     values = {},
-    draftName = "", answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false;
+    draftName = "", answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false,
+    recoveredDraft=false,responseChangedNotice="";
+  await state.authReady;
   if (!valid()) return;
   const guestShareState = { compactOpen: false };
   const restore = () => {
@@ -284,6 +307,42 @@ export async function renderSeriesDetail(id, valid) {
     draftName = data.mine?.name || "";
   };
   restore();
+  const responseId=()=>data.mine?.id||null;
+  const remembered=navigation?.take("vote-series");
+  if(remembered && repliesOpen(data.series) && remembered.responseId===responseId()){
+    draftName=remembered.name;values=activeDraft(data.series,data.mine?.choices,remembered.choices);
+    mode=remembered.mode==="manage"&&data.isOwner?"manage":"vote";
+    zone=remembered.zone||zone;answeredExpanded=!!remembered.answeredExpanded;profileExpanded=!!remembered.profileExpanded;pastExpanded=!!remembered.pastExpanded;
+    recoveredDraft=true;
+  }
+  const markResponseChanged=(previousId)=>{
+    candidateDraftStale=false;recoveredDraft=false;navigation?.forget();
+    responseChangedNotice=previousId&&!responseId()
+      ? rlText("这份回应已不在此设备。请在持有它的设备修改；如需另行参与，可重新填写。","This response is no longer on this device. Edit it on the device that holds it, or start a new response.")
+      : rlText("此设备上的回应已变更。请核对当前回应再操作。","The response on this device has changed. Review the current response before editing.");
+  };
+  state.captureDraft={owner:state.user?.id||null,read:()=>{
+    if(!valid() || !repliesOpen(data.series))return null;
+    const accepted=activeDraft(data.series,values),stored=activeDraft(data.series,data.mine?.choices);
+    if(draftName===(data.mine?.name||"") && JSON.stringify(accepted)===JSON.stringify(stored))return null;
+    return {kind:"vote-series",value:{responseId:responseId(),name:draftName,choices:accepted,zone,mode,
+      answeredExpanded:$("#candidate-answered")?.open??answeredExpanded,profileExpanded:$("#candidate-profile")?.open??profileExpanded,pastExpanded:$("#candidate-past")?.open??pastExpanded}};
+  }};
+  async function restoreResponseStatus(previousId){
+    mode="vote";recoveredDraft=false;candidateDraftStale=false;navigation?.forget();
+    await refresh();
+    if(!valid())return;
+    markResponseChanged(previousId);draw();focusVisible($("#response-changed-notice"));
+  }
+  async function refreshForTransfer(){
+    const prior=responseId(),name=draftName,choices=values;
+    data=await api(url);
+    if(!valid())return;
+    if(prior===responseId()){draftName=name;values=activeDraft(data.series,data.mine?.choices,choices);}
+    else{restore();recoveredDraft=false;candidateDraftStale=false;navigation?.forget();}
+    if(!data.isOwner)mode="vote";
+    draw();
+  }
   async function refresh() {
     data = await api(url);
     if (valid()) {
@@ -409,10 +468,10 @@ export async function renderSeriesDetail(id, valid) {
     const s = data.series;
     if (s.status === "final")
       return (
-        (data.mine ? readOnlyResponses(s, data.mine, zone) : "") + resultHTML()
+        (data.mine ? readOnlyResponses(s, data.mine, zone) + '<div class="actions response-transfer-actions">'+transferAction(data.mine)+"</div>" : "") + resultHTML()
       );
     if (!repliesOpen(s))
-      return readOnlyResponses(s, data.mine, zone) + resultHTML();
+      return readOnlyResponses(s, data.mine, zone) + (data.mine ? '<div class="actions response-transfer-actions">'+transferAction(data.mine)+"</div>" : "") + resultHTML();
     return (
       '<section class="panel"><div class="panel-heading">' +
       ic("group", 24) +
@@ -435,7 +494,7 @@ export async function renderSeriesDetail(id, valid) {
       (data.mine ? (pendingSlots(s,data.mine).length ? rlText("提交更新","Submit updated response") : rlText("更新回应", "Update response")) : rlText("提交回应", "Submit response")) +
       ic("check") +
       "</button>" +
-      (data.mine ? button(rlText("撤回回应", "Withdraw response"), "withdraw") : "") +
+      (data.mine ? button(rlText("撤回回应", "Withdraw response"), "withdraw") + transferAction(data.mine) : "") +
       (data.mine && !data.isOwner && pendingSlots(s,data.mine).length ? '<button type="button" class="btn quiet small series-result-jump" id="series-view-results">' + rlText("查看组合结果", "View results") + " " + ic("right",16) + "</button>" : "") +
       "</div></form></section>" +
       resultHTML()
@@ -591,6 +650,8 @@ export async function renderSeriesDetail(id, valid) {
           : "") +
         "</div>" +
         replyNotice(s, zone) +
+        (recoveredDraft ? restoredMessage() : "") +
+        (responseChangedNotice ? '<p id="response-changed-notice" class="draft-restored" role="status">' + esc(responseChangedNotice) + "</p>" : "") +
         rlText('<label class="series-zone">显示时区<select id="series-zone">', "<label class=\"series-zone\">Display time zone<select id=\"series-zone\">") +
         zones(zone) +
         '</select></label><div class="series-layout">' +
@@ -599,6 +660,15 @@ export async function renderSeriesDetail(id, valid) {
       s.title,
     );
     state.translateVote = guest ? draw : null;
+    const sourceMine=data.mine;
+    bindResponseTransfer({base:url,route:"/s/"+slug(id),mine:sourceMine,event:s,valid,
+      getMine:()=>data.mine,refresh:refreshForTransfer,onSourceChanged:()=>restoreResponseStatus(sourceMine?.id||null),
+      hasUnsavedDraft:()=>!!state.captureDraft?.read(),
+      onClaimed:()=>{
+        recoveredDraft=false;candidateDraftStale=false;responseChangedNotice="";navigation?.forget();
+        navigation?.forgetUnsubmittedResponse("vote-series");mode="vote";restore();
+        draw();focusVisible($(".candidate-response-notice")||$("#series-response-heading")||$(".lifecycle-readonly h2")||$("#main"));
+      }});
     if (data.isOwner && mode === "manage")
       bindCandidateEditor({event:s,zone,base:url,kind:"series",refresh,valid,
         invitation:publicLink("/s/"+slug(id)),getLatest:()=>data.isOwner ? data.series : null});
@@ -680,13 +750,22 @@ export async function renderSeriesDetail(id, valid) {
           .catch(() => {});
       bindForm(vote, async (f) => {
         const name = f.get("name"), choices = Object.fromEntries(respondableSlots(s).map((x) => [x.id, f.get("choice-" + x.id)]));
-        try { await action("/ballot", "PUT", { name, choices, candidateRevision:s.candidateRevision }); }
+        const previousId=responseId();
+        try {
+          await action("/ballot", "PUT", { name, choices, candidateRevision:s.candidateRevision,responseId:previousId });
+          recoveredDraft=false;responseChangedNotice="";navigation?.forget();if(valid())draw();
+        }
         catch (error) {
+          if(error.code==="response_changed"){await restoreResponseStatus(previousId);return;}
           if (error.code !== "candidates_changed") throw error;
           data = await api(url);
           if (!valid()) return;
           mode = "vote";
-          restore(); candidateDraftStale = true;
+          restore();
+          if(previousId!==responseId()){
+            markResponseChanged(previousId);draw();focusVisible($("#response-changed-notice"));return;
+          }
+          candidateDraftStale = true;
           draftName = name;
           values = activeDraft(data.series,values,choices);
           draw();
@@ -711,10 +790,12 @@ export async function renderSeriesDetail(id, valid) {
           )
             return;
           try {
-            await action("/ballot", "DELETE");
+            await action("/ballot", "DELETE",{responseId:data.mine?.id||null});
+            recoveredDraft=false;responseChangedNotice="";navigation?.forget();if(valid())draw();
             toast(rlText("已撤回", "Response withdrawn"));
           } catch (e) {
-            toast(e.message);
+            if(e.code==="response_changed"){try{await restoreResponseStatus(data.mine?.id||null);}catch(error){toast(error.message);}}
+            else toast(e.message);
           }
         };
     }

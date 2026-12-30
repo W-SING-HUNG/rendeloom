@@ -84,7 +84,7 @@ test("backup destinations must remain outside the web and distribution directori
   t.after(() => rm(tmp, { recursive: true, force: true }));
   // Copy only the files used by the command to an isolated installation.
   const install = join(tmp, "install"), script = join(install, "scripts", "backup.mjs");
-  for (const file of ["scripts/backup.mjs", "server/schema.mjs", "drizzle"])
+  for (const file of ["scripts/backup.mjs", "server/schema.mjs", "server/private-path.mjs", "drizzle"])
     await cp(new URL("../" + file, import.meta.url), join(install, file), { recursive: true });
   const live = join(install, "data", "rendeloom.sqlite");
   openDatabase(live).close();

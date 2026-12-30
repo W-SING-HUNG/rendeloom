@@ -27,10 +27,10 @@ def setup(browser,origin,series,at):
     endpoint=base+"/"+sid;address=origin+("/s/" if series else "/p/")+sid+"?lang=en"
     read=lambda ctx:ctx.request.get(origin+endpoint).json()
     old=read(a)[kind]; oldids=[s["id"] for s in old["slots"]]
-    request(a,endpoint+"/ballot",{"name":"Avery","choices":dict.fromkeys(oldids,"yes"),"candidateRevision":old["candidateRevision"]},"put")
+    request(a,endpoint+"/ballot",{"name":"Avery","choices":dict.fromkeys(oldids,"yes"),"candidateRevision":old["candidateRevision"],"responseId":None},"put")
     request(host,endpoint+"/candidates",{"revision":old["candidateRevision"],"add":[iso(at)],"remove":[]},"put")
     current=read(b)[kind];near=next(s["id"] for s in current["slots"] if s["id"] not in oldids)
-    request(b,endpoint+"/ballot",{"name":"Morgan","choices":dict.fromkeys(oldids+[near],"yes"),"candidateRevision":current["candidateRevision"]},"put")
+    request(b,endpoint+"/ballot",{"name":"Morgan","choices":dict.fromkeys(oldids+[near],"yes"),"candidateRevision":current["candidateRevision"],"responseId":None},"put")
     ap=a.new_page();bp=b.new_page()
     for page in (ap,bp): page.set_default_timeout(10000);page.goto(address,wait_until="networkidle")
     def choose(page,id,value):

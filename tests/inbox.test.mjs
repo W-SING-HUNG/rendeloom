@@ -1,3 +1,4 @@
+import {modernBallotBody} from './modern-response.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../server/database.mjs';
@@ -8,7 +9,8 @@ function harness(t){
  let i=1;
  function client(){
    const ip='192.0.2.'+(i++),jar=new Map();
-   return async(path,method='GET',body,expected=200)=>{
+   return async function send(path,method='GET',body,expected=200){
+  body=await modernBallotBody(path,method,body,event=>send(event));
      const r=await app.fetch(new Request(base+path,{method,headers:{origin:base,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')},...(method==='GET'?{}:{body:JSON.stringify(body??{})})}),{DB,CLIENT_IP:ip});
      for(const s of r.headers.getSetCookie()){const[k,v]=s.split(';')[0].split('=');jar.set(k,v);}
      const d=await r.json();assert.equal(r.status,expected,path+' '+JSON.stringify(d));return d;

@@ -1,3 +1,4 @@
+import {modernBallotBody} from "./modern-response.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -15,7 +16,8 @@ function harness(t){
   let i=0;
   const client=()=>{
     const cookies=new Map(),ip="192.0.2."+(++i);
-    return async(path,method="GET",body,status=200,database=db)=>{
+    return async function send(path,method="GET",body,status=200,database=db){
+  body=await modernBallotBody(path,method,body,async event=>(await send(event,"GET",undefined,200,db)).data);
       const r=await app.fetch(new Request(origin+path,{method,headers:{origin,"content-type":"application/json",cookie:[...cookies].map(([k,v])=>k+"="+v).join("; ")},...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB:database,CLIENT_IP:ip});
       for(const header of r.headers.getSetCookie()){
         const pair=header.split(";")[0],at=pair.indexOf("=");cookies.set(pair.slice(0,at),pair.slice(at+1));
@@ -57,7 +59,8 @@ test("adding and withdrawing live candidates preserves existing and historical r
   await host(path+"/candidates","PUT",{revision:1,add:[],remove:[]});
   await guest(path);
   const original=payload(event,"no");original.choices[event.slots[0].id]="maybe";
-  await guest(path+"/ballot","PUT",original);
+  await guest(path+"/ballot","PUT",{...original,responseId:null});
+  original.responseId=(await guest(path)).data.mine.id;
   const person=(await host(path)).data.people[0];await host(path+"/people/"+person.id,"PUT",{required:true});
   const withdraw=event.slots[2].id,newStart=start(3);
   const updated=(await host(path+"/candidates","PUT",{revision:1,add:[newStart],remove:[withdraw]})).data;
@@ -80,7 +83,7 @@ test("adding and withdrawing live candidates preserves existing and historical r
   await guest(path+"/candidates","PUT",{revision:2,add:[],remove:[]},401);
   await other(path+"/candidates","PUT",{revision:2,add:[],remove:[]},403);
   const stale=await guest(path+"/ballot","PUT",original,409);assert.equal(stale.data.code,"candidates_changed");
-  const legacy=await guest(path+"/ballot","PUT",{name:original.name,choices:original.choices},409);assert.equal(legacy.data.code,"candidates_changed");
+  const legacy=await guest(path+"/ballot","PUT",{name:original.name,choices:original.choices,responseId:original.responseId},409);assert.equal(legacy.data.code,"candidates_changed");
   const incomplete=payload(p);delete incomplete.choices[newSlot.id];
   await guest(path+"/ballot","PUT",incomplete,400);
   await guest(path+"/ballot","PUT",payload(p));
@@ -97,13 +100,14 @@ test("adding and withdrawing live candidates preserves existing and historical r
 test("old page votes and finalization cannot commit after a concurrent candidate revision",async t=>{
   const {db,client,sign,create}=harness(t),host=client(),guest=client(),newGuest=client();
   await sign(host,"host");const {event,path}=await create(host,[start(0),start(1),start(2)]);
-  await guest(path);await guest(path+"/ballot","PUT",payload(event,"maybe"));await newGuest(path);
+  await guest(path);await guest(path+"/ballot","PUT",payload(event,"maybe",{responseId:null}));await newGuest(path);
+  const oldIdentity=(await guest(path)).data.mine.id;
   const beforeEdit=interpose(db,/UPDATE ballots SET name=/,"run",()=>host(path+"/candidates","PUT",{revision:1,add:[start(3)],remove:[]}));
-  assert.equal((await guest(path+"/ballot","PUT",payload(event,"yes"),409,beforeEdit)).data.code,"candidates_changed");
+  assert.equal((await guest(path+"/ballot","PUT",payload(event,"yes",{responseId:oldIdentity}),409,beforeEdit)).data.code,"candidates_changed");
   assert.equal((await guest(path)).data.mine.choices[event.slots[0].id],"maybe");
   const v2=(await host(path)).data.poll;
   const beforeInsert=interpose(db,/INSERT INTO ballots\(id,poll_id,editor_key,name,choices\)/,"run",()=>host(path+"/candidates","PUT",{revision:2,add:[start(4)],remove:[]}));
-  assert.equal((await newGuest(path+"/ballot","PUT",payload(v2,"yes"),409,beforeInsert)).data.code,"candidates_changed");
+  assert.equal((await newGuest(path+"/ballot","PUT",payload(v2,"yes",{responseId:null}),409,beforeInsert)).data.code,"candidates_changed");
   assert.equal((await newGuest(path)).data.mine,null);
   const beforeFinalize=interpose(db,/UPDATE polls SET status='final'/,"run",()=>host(path+"/candidates","PUT",{revision:3,add:[],remove:[event.slots[0].id]}));
   const rejected=await host(path+"/finalize","POST",{slotId:event.slots[0].id,candidateRevision:3},409,beforeFinalize);
@@ -215,7 +219,8 @@ test("elapsed candidate times are read-only; only future alternatives need a res
 test("a start time passing between ballot validation and commit rejects both old and new responses",async t=>{
   const {db,client,sign,create}=harness(t),host=client(),guest=client(),fresh=client();
   await sign(host,"host");const {event,path}=await create(host,[start(0),start(1),start(2)]);
-  await guest(path);await guest(path+"/ballot","PUT",payload(event,"yes"));
+  await guest(path);await guest(path+"/ballot","PUT",payload(event,"yes",{responseId:null}));
+  const oldIdentity=(await guest(path)).data.mine.id;
   const shift=async(id,to)=>{
     const row=await db.prepare("SELECT slots FROM polls WHERE id=?").bind(event.id).first();
     const slots=JSON.parse(row.slots).map(s=>s.id===id?{...s,start:iso(to)}:s);
@@ -227,13 +232,13 @@ test("a start time passing between ballot validation and commit rejects both old
   const first=Date.now()+1800;
   await shift(event.slots[0].id,first);
   const delayedUpdate=interpose(db,/UPDATE ballots SET name=/,"run",()=>waitUntil(first));
-  assert.equal((await guest(path+"/ballot","PUT",payload(event,"no"),409,delayedUpdate)).data.code,"candidates_changed");
+  assert.equal((await guest(path+"/ballot","PUT",payload(event,"no",{responseId:oldIdentity}),409,delayedUpdate)).data.code,"candidates_changed");
   const after=(await guest(path)).data;assert.equal(after.mine.choices[event.slots[0].id],"yes");assert.equal(after.poll.candidateRevision,1);
   await fresh(path);
   const second=Date.now()+1800;
   await shift(event.slots[1].id,second);
   const options=(await fresh(path)).data.poll;
-  const planned={candidateRevision:1,name:"New guest",choices:Object.fromEntries(options.respondableSlotIds.map(id=>[id,"yes"]))};
+  const planned={candidateRevision:1,responseId:null,name:"New guest",choices:Object.fromEntries(options.respondableSlotIds.map(id=>[id,"yes"]))};
   const delayedInsert=interpose(db,/INSERT INTO ballots\(id,poll_id,editor_key,name,choices\)/,"run",()=>waitUntil(second));
   assert.equal((await fresh(path+"/ballot","PUT",planned,409,delayedInsert)).data.code,"candidates_changed");
   const newest=(await fresh(path)).data;assert.equal(newest.mine,null);assert.equal(newest.poll.responseCount,1);assert.equal(newest.poll.candidateRevision,1);

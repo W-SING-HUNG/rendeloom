@@ -128,6 +128,13 @@ const messages=new Map(`
 请选择本活动的候选时间|Choose one of this event's candidate times.
 这个网络提交的新回复较多，请稍后再试。|Too many new responses from this network. Please try again later.
 这份回复已被移除，请重新打开邀约后提交。|This response was removed. Open the invitation again before submitting.
+回应标识不正确。|The response identifier is invalid.
+请刷新邀约页面，再提交或撤回回应。|Refresh the invitation page before submitting or withdrawing a response.
+请先打开邀约页面，再转移这份回应。|Open the invitation in this browser before transferring a response.
+这份回应无法转移，请从原设备重新创建转移链接。|This response cannot be transferred. Get a new transfer link from the original device.
+此浏览器已有一份回应，请使用另一浏览器，避免覆盖原有回应。|This browser already has a response. Use another browser to avoid replacing it.
+这份回应已在当前浏览器中，无需转移。|This response is already in this browser; no transfer is needed.
+此浏览器的回应状态已改变，请查看最新回应后再操作。|This browser’s response has changed. Review the latest response before continuing.
 尝试次数过多，请稍后再试。|Too many attempts. Please try again later.
 候选时段应为不重复的未来时间。|Choose distinct future candidate times.
 剩余候选时间不足或权限已改变，请刷新后操作。|Not enough candidate times remain, or your permissions have changed. Refresh and try again.

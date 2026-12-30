@@ -17,7 +17,7 @@ test('the supported maximum 500 replies and 32 options renders complete rankings
  const creation=await invoke('/api/polls',{method:'POST',token:sign.cookie,data:{title:'Capacity check',timezone:'UTC',duration:60,slots:starts}});
  assert.equal(creation.status,201);const p=creation.data.poll,path='/api/polls/'+p.id, first=await invoke(path),visitor=first.cookie;
  const choices=Object.fromEntries(p.slots.map((x,i)=>[x.id,['yes','maybe','no'][i%3]]));
- await invoke(path+'/ballot',{method:'PUT',token:visitor,data:{name:'Original visitor',choices}});
+ await invoke(path+'/ballot',{method:'PUT',token:visitor,data:{name:'Original visitor',choices,responseId:null}});
  // Populate only the disposable test database with synthetic independent ballots.
  const rows=Array.from({length:499},(_,i)=>DB.prepare('INSERT INTO ballots(id,poll_id,editor_key,name,choices,required) VALUES (?,?,?,?,?,?)')
    .bind('fixture-'+i,p.id,createHash('sha256').update('fixture-key-'+i).digest('hex'),'Test '+i,JSON.stringify(choices),i<7?1:0));
@@ -27,7 +27,8 @@ test('the supported maximum 500 replies and 32 options renders complete rankings
  assert.ok(host.data.ranking.every(row=>row.yes+row.maybe+row.no===500));
  start=performance.now();const guest=await invoke(path);const guestMS=performance.now()-start;
  assert.equal(guest.status,200);assert.equal(guest.data.people,undefined);assert.equal(guest.data.ranking.length,32);
- assert.equal((await invoke(path+'/ballot',{method:'PUT',data:{name:'Extra',choices}})).status,409);
- assert.equal((await invoke(path+'/ballot',{method:'PUT',token:visitor,data:{name:'Updated existing',choices}})).status,200);
+ assert.equal((await invoke(path+'/ballot',{method:'PUT',data:{name:'Extra',choices,responseId:null}})).status,409);
+ const current=(await invoke(path,{token:visitor})).data.mine;
+ assert.equal((await invoke(path+'/ballot',{method:'PUT',token:visitor,data:{name:'Updated existing',choices,responseId:current.id}})).status,200);
  t.diagnostic('Local single-operation read timings for 500 × 32 fixture: organizer '+hostMS.toFixed(1)+'ms; guest '+guestMS.toFixed(1)+'ms, including JSON serialization/parsing. These are not concurrent service or remote host measurements.');
 });

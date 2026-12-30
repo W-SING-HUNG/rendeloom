@@ -27,7 +27,7 @@ test("an online SQLite snapshot restores an independent, usable invitation", asy
   const created = await call(live, "/api/polls",{method:"POST",cookie:host,data:{title:"Reading together",timezone:"Asia/Shanghai",duration:45,slots:[fixtureYear+"-07-14T11:15:00Z",fixtureYear+"-07-15T11:15:00Z"]}});
   assert.equal(created.status, 201);
   const {poll} = await created.json(), path = "/api/polls/"+poll.id;
-  const voted = await call(live, path+"/ballot", {method:"PUT",data:{name:"River",choices:Object.fromEntries(poll.slots.map(s=>[s.id,"yes"]))}});
+  const voted = await call(live, path+"/ballot", {method:"PUT",data:{name:"River",responseId:null,choices:Object.fromEntries(poll.slots.map(s=>[s.id,"yes"]))}});
   assert.ok(voted.ok);
   const reader = new DatabaseSync(livePath, { readOnly:true });
   try { await backup(reader,copyPath); } finally { reader.close(); }

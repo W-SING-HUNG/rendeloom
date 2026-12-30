@@ -89,26 +89,45 @@ with TemporaryDirectory(prefix="rendeloom-tablet-") as temp:
                             layout(route+" landscape",1180)
                             assert (title.input_value(),date.input_value(),time_field.input_value())==values
                             tap(page.locator("#language-switch"))
-                            dialog=page.get_by_role("dialog");dialog.wait_for()
-                            assert dialog.evaluate("(e)=>e.contains(document.activeElement)")
+                            assert page.locator("html").get_attribute("lang")==("zh-CN" if lang=="en" else "en")
+                            assert not page.get_by_role("dialog").count()
                             page.set_viewport_size({"width":834,"height":1194})
-                            bounds=dialog.bounding_box()
-                            assert bounds and bounds["x"]>=-1 and bounds["y"]>=-1 and bounds["x"]+bounds["width"]<=835 and bounds["y"]+bounds["height"]<=1195
-                            sizes("orientation dialog actions","dialog button")
-                            tap(dialog.get_by_role("button",name="Cancel" if lang=="en" else "取消",exact=True))
-                            assert not dialog.is_visible()
+                            assert (title.input_value(),date.input_value(),time_field.input_value())==values
+                            layout(route+" translated portrait")
+                            compose_geometry(route+" translated")
+                            tap(page.locator("#language-switch"))
+                            assert page.locator("html").get_attribute("lang")==("en" if lang=="en" else "zh-CN")
                             assert (title.input_value(),date.input_value(),time_field.input_value())==values
                             layout(route+" portrait")
                             tap(page.locator("main form.compose button[type=submit]"))
                             page.wait_for_url("**/p/**" if route=="/new" else "**/s/**",timeout=12000)
+                    if w==834 or (not tablet and w==844):
+                        # Other unsaved account forms still have a genuine modal, including when rotating or using a short viewport.
+                        visit("/account")
+                        profile=page.locator("#profile-edit input[name=name]")
+                        profile.fill("Account draft stays")
+                        if w==834:page.set_viewport_size({"width":1180,"height":820})
+                        tap(page.locator("#language-switch"))
+                        dialog=page.get_by_role("dialog");dialog.wait_for()
+                        assert dialog.evaluate("(e)=>e.contains(document.activeElement)")
+                        if w==834:page.set_viewport_size({"width":834,"height":1194})
+                        bounds=dialog.bounding_box()
+                        assert bounds and bounds["x"]>=-1 and bounds["y"]>=-1 and bounds["x"]+bounds["width"]<=w+1 and bounds["y"]+bounds["height"]<=h+1
+                        sizes("orientation dialog actions","dialog button")
+                        tap(dialog.get_by_role("button",name="Cancel" if lang=="en" else "取消",exact=True))
+                        assert not dialog.is_visible() and profile.input_value()=="Account draft stays"
+                        layout("account confirmation orientation")
                     if not tablet:
                         if w==844:
                             # Landscape phone: modal must remain usable in short viewport.
                             visit("/new")
                             page.locator("main input[name=title]").fill("Short viewport draft")
                             tap(page.locator("#language-switch"))
-                            dialog=page.get_by_role("dialog");dialog.wait_for()
-                            tap(dialog.get_by_role("button",name="Cancel" if lang=="en" else "取消",exact=True))
+                            assert page.locator("html").get_attribute("lang")==("zh-CN" if lang=="en" else "en")
+                            assert not page.get_by_role("dialog").count()
+                            assert page.locator("main input[name=title]").input_value()=="Short viewport draft"
+                            tap(page.locator("#language-switch"))
+                            assert page.locator("html").get_attribute("lang")==("en" if lang=="en" else "zh-CN")
                             assert page.locator("main input[name=title]").input_value()=="Short viewport draft"
                             visit("/dashboard")
                             menu=page.locator("#workspace-menu")

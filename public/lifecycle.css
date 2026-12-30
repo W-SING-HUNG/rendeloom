@@ -173,3 +173,14 @@
 .candidate-past > summary > small { margin-inline-start: 8px; color: var(--muted); font-weight: 400; }
 .candidate-past .plain-list li { align-items: flex-start; }
 .candidate-past .plain-list li b { flex: none; }
+.draft-restored { margin: 0 0 14px; padding: 10px 14px; border-radius: 9px; background: #edf4ff; color: #254b8c; font-size: .9rem; }
+.response-transfer-link { white-space: normal; }
+.response-transfer-dialog { width:min(490px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto; }
+.response-transfer-dialog .actions { display:flex;flex-wrap:wrap;gap:8px; }
+.response-transfer-dialog .notice.transfer-note { display:block; }
+.response-transfer-dialog .transfer-note p { color:inherit;margin:5px 0 0; }
+.response-transfer-dialog #transfer-generated[hidden],
+.response-transfer-dialog [hidden] { display:none; }
+.response-transfer-dialog #transfer-generated .actions { justify-content:flex-start; }
+.response-transfer-dialog #transfer-manual { width:100%; }
+@media(max-width:480px) { .response-transfer-dialog { padding:20px; } }

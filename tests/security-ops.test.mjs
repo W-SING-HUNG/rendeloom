@@ -57,16 +57,27 @@ test('maintenance dry-run is nonmutating; explicit apply purges only bounded exp
  raw.prepare('INSERT INTO inbox_items(user_id,kind,subject_id,scope_id,action,bucket,created_at) VALUES(\'owner\',\'workspace\',\'w\',\'w\',\'member_joined\',?,?)').run(1,now);
  raw.prepare('UPDATE inbox_items SET created_at=?').run(now-91*86400);
  raw.prepare('INSERT INTO polls(id,owner_id,title,timezone,duration,slots,created_at) VALUES (?,?,?,?,?,?,?)').run('p','owner','Private event','UTC',30,JSON.stringify([{id:'1',start:'2030-01-01T00:00:00Z'},{id:'2',start:'2030-01-02T00:00:00Z'}]),'2026-12-28T00:00:00Z');
+ const seriesSlots=JSON.stringify([{id:'1',start:'2030-01-01T00:00:00Z'},{id:'2',start:'2030-01-02T00:00:00Z'},{id:'3',start:'2030-01-03T00:00:00Z'}]);
+ raw.prepare('INSERT INTO series(id,owner_id,title,timezone,duration,session_count,slots,created_at) VALUES (?,?,?,?,?,?,?,?)').run('s','owner','Private series','UTC',30,2,seriesSlots,'2026-12-28T00:00:00Z');
+ for(const [ballots,tickets,eventKey,eventId] of [['ballots','poll_response_transfers','poll_id','p'],['series_ballots','series_response_transfers','series_id','s']]){
+   for(const [id,key,hash,expiry] of [['expired','a'.repeat(64),'c'.repeat(64),now-1],['active','b'.repeat(64),'d'.repeat(64),now+1000]]){
+     raw.prepare(`INSERT INTO ${ballots}(id,${eventKey},editor_key,name,choices) VALUES (?,?,?,?,?)`).run(id,eventId,key,'Fixture responder','{"1":"yes"}');
+     raw.prepare(`INSERT INTO ${tickets}(ballot_id,token_hash,source_key,expires_at) VALUES (?,?,?,?)`).run(id,hash,key,expiry);
+   }
+ }
+ raw.prepare('UPDATE inbox_items SET created_at=?').run(now-91*86400);
  raw.exec('COMMIT');
  const run=mode=>cli('scripts/maintenance.mjs',[mode],{DATABASE_PATH:path});
  const dry=run('--dry-run');assert.equal(dry.status,0,dry.stderr);const preview=JSON.parse(dry.stdout);
  assert.ok(preview.records.every(x=>x.removed===0));assert.equal(raw.prepare('SELECT count(*) AS n FROM auth_limits').get().n,10002);
  assert.ok(!dry.stdout.includes('private@example.test'));
+ for(const table of ['poll_response_transfers','series_response_transfers']){assert.equal(preview.records.find(x=>x.table===table).eligible,1);assert.equal(raw.prepare('SELECT count(*) AS n FROM '+table).get().n,2);}
  const apply=run('--apply');assert.equal(apply.status,0,apply.stderr);const out=JSON.parse(apply.stdout);
  const limits=out.records.find(x=>x.table==='auth_limits');assert.equal(limits.removed,10000);assert.equal(limits.remaining,1);
  assert.equal(raw.prepare('SELECT count(*) AS n FROM auth_sessions').get().n,1);
  assert.equal(raw.prepare('SELECT count(*) AS n FROM workspace_invites').get().n,1);
  assert.equal(raw.prepare('SELECT count(*) AS n FROM inbox_items').get().n,0);
+ for(const [table,ballots] of [['poll_response_transfers','ballots'],['series_response_transfers','series_ballots']]){assert.equal(out.records.find(x=>x.table===table).removed,1);assert.equal(raw.prepare('SELECT ballot_id FROM '+table).get().ballot_id,'active');assert.equal(raw.prepare('SELECT count(*) AS n FROM '+ballots).get().n,2);}
  assert.equal(raw.prepare('SELECT count(*) AS n FROM users').get().n,1);assert.equal(raw.prepare('SELECT count(*) AS n FROM polls').get().n,1);
  assert.equal(run('--apply').status,0);assert.equal(raw.prepare('SELECT count(*) AS n FROM auth_limits').get().n,1);
  raw.close();
@@ -77,6 +88,11 @@ test('JSON body cap stays strict by default and only explicitly bounded larger r
  const body=JSON.stringify({rules:'a'.repeat(66239)});
  await assert.rejects(readJSON(make(body)),e=>e.status===413);
  assert.equal((await readJSON(make(body),{maxBytes:128*1024})).rules.length,66239);
+ // Only legacy ballot DELETE permits an empty entity; all other writes require JSON.
+ await assert.rejects(readJSON(make('')),e=>e.status===400);
+ assert.deepEqual(await readJSON(make(''),{allowEmpty:true}),{});
+ await assert.rejects(readJSON(make(' '),{allowEmpty:true}),e=>e.status===400);
+ await assert.rejects(readJSON(make('null'),{allowEmpty:true}),e=>e.status===400);
  await assert.rejects(readJSON(make(JSON.stringify({rules:'a'.repeat(132000)})),{maxBytes:128*1024}),e=>e.status===413);
  await assert.rejects(readJSON(make(new Uint8Array([123,34,120,34,58,34,0xff,34,125]))),e=>e.status===400);
  await assert.rejects(readJSON(make('{}'),{maxBytes:256*1024}),/Invalid JSON request limit/);

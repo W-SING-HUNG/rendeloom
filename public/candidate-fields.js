@@ -4,7 +4,7 @@ import { focusVisible } from "./mobile-flow.js";
 import { dateShift } from "./lifecycle-ui.js";
 
 // Both creation flows use the same editing and correction behavior.
-export function candidateFields(form, rows, { addButton, min, max, initial, increment, base }) {
+export function candidateFields(form, rows, { addButton, min, max, initial, increment, base, draftRows }) {
   const timezone = form.elements.timezone;
   let checked = [], issueNode, issueField;
 
@@ -68,7 +68,9 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
     numberRows();
     return row;
   }
-  for (const offset of initial) add(dateShift(base, offset));
+  if (Array.isArray(draftRows) && draftRows.length >= min && draftRows.length <= max)
+    for (const row of draftRows) add(row.date,row.time);
+  else for (const offset of initial) add(dateShift(base, offset));
   addButton.onclick = () => {
     const last = rows.lastElementChild;
     const date = $('[name="date"]', last).value || base;

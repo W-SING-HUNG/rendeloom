@@ -4,7 +4,7 @@
 
 **Find a time together.** Share one invitation and let each guest mark availability in their own time zone. RendeLoom compares the options, shows which required guests can attend, and gives everyone a calendar file when you confirm. Group plans and personal bookings share one schedule so confirmed time is no longer offered for appointments.
 
-[Try a poll without signing up](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en) · [User guide](https://rendeloom.aurora-starl-7757.chatgpt.site/en/guide) · [Latest source downloads](https://github.com/W-SING-HUNG/rendeloom/releases/latest)
+[Try a poll without signing up](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en) · [User guide](https://rendeloom.aurora-starl-7757.chatgpt.site/en/guide) · [Browse the source](https://github.com/W-SING-HUNG/rendeloom) · [Release packages](https://github.com/W-SING-HUNG/rendeloom/releases/latest)
 
 ![RendeLoom — Group plans and personal bookings](docs/cover.svg)
 
@@ -41,6 +41,8 @@ These are screenshots of the running application, populated entirely with fictio
 
 [Compact mobile response](docs/screenshots/vote-mobile.png) · [Mobile availability editor](docs/screenshots/availability-mobile.png) · [Mobile group poll workspace](docs/screenshots/dashboard-mobile.png)
 
+[Create a private response transfer link on a phone](docs/screenshots/response-transfer-mobile-en.webp) · [Confirm receipt on a computer](docs/screenshots/response-transfer-desktop-en.webp)
+
 A single responsive site works across phones, portrait and landscape tablets, and desktops. Compact workspace navigation leaves room for forms on smaller tablets; wider displays keep the sidebar. Touch layouts and orientation changes preserve an in-progress scheduling draft. On compact screens, appointments progress from date to available hour and exact time, then to details. Only actually available starts are offered; returning to the picker preserves entered information. Longer polls use a compact three-choice list. Weekly hours and date exceptions have separate editors and one save action. The calendar provides a selected-day shortcut, with less frequently used settings disclosed on demand.
 
 [834 × 1194 portrait tablet calendar](docs/screenshots/tablet-portrait.png) · [1180 × 820 landscape tablet workspace](docs/screenshots/tablet-landscape.png)
@@ -52,6 +54,7 @@ A single responsive site works across phones, portrait and landscape tablets, an
 | Find time together | Share candidate times and collect yes, maybe or no. Rank options around required attendees and confirm the result. |
 | Plan recurring gatherings | Select 2–5 sessions in one invitation. Prefer fewer conflicts for required members and a more equitable distribution of confirmed attendance. Reuse event settings for new dates without reusing participants or private credentials. |
 | Adapt an open invitation | Add or withdraw future candidate times without replacing the invitation or existing responses. New times remain unanswered until each guest chooses. |
+| Continue on another device | Move your saved response and its editing access with a private, one-time link valid for 15 minutes, without creating an extra response. |
 | Manage recurring work | Set a response deadline, pause or reopen replies, and archive or restore a completed or ongoing plan without changing its invitation or calendar. |
 | Collaborate | Create team spaces with separate owner, editor and viewer roles. Invite colleagues using one-use links and organize both group events and series. |
 | Offer appointments | Set weekly availability, date exceptions, meeting lengths, booking limits and buffers. Private busy blocks and your confirmed commitments also reserve time. |

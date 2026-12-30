@@ -1,3 +1,4 @@
+import {modernBallotBody} from './modern-response.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -14,7 +15,8 @@ function harness(t){
  t.after(()=>db.close());let n=1;
  function client(){
   const ip='203.0.113.'+n++,jar=new Map();
-  return async(path,method='GET',body,expected=[200,201],database=db)=>{
+  return async function send(path,method='GET',body,expected=[200,201],database=db){
+  body=await modernBallotBody(path,method,body,async event=>(await send(event,'GET',undefined,[200],db)).data);
     const r=await app.fetch(new Request(origin+path,{method,headers:{origin,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')},...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB:database,CLIENT_IP:ip},{});
     for(const h of r.headers.getSetCookie()){const p=h.split(';')[0],i=p.indexOf('=');jar.set(p.slice(0,i),p.slice(i+1));}
     const raw=await r.text(),data=r.headers.get('content-type')?.includes('json')?JSON.parse(raw):raw;
@@ -139,20 +141,21 @@ for(const kind of ['polls','series']){
   const close=()=>db.prepare('UPDATE '+table+' SET reply_deadline=? WHERE id=?').bind(iso(Date.now()-minute),event.id).run();
   const restore=()=>db.prepare('UPDATE '+table+' SET reply_deadline=? WHERE id=?').bind(stamp(ms,480),event.id).run();
   const insert=interpose(db,new RegExp('INSERT INTO '+ballots+'\\b'),close);
-  await guest(path);await guest(path+'/ballot','PUT',choices(event),[409],insert.database);
+  await guest(path);await guest(path+'/ballot','PUT',{...choices(event),responseId:null},[409],insert.database);
   assert.equal(insert.fired(),1);assert.equal(one(kind,(await host(path)).data).responseCount,0);
   assert.equal(one(kind,(await later(path)).data).replyClosedReason,'deadline');
-  await restore();await guest(path+'/ballot','PUT',choices(event));
+  await restore();await guest(path+'/ballot','PUT',{...choices(event),responseId:null});
+  const responseId=(await guest(path)).data.mine.id;
   const edit=interpose(db,new RegExp('UPDATE '+ballots+' SET name='),close);
-  await guest(path+'/ballot','PUT',{...choices(event),name:'不可提交'},[409],edit.database);
+  await guest(path+'/ballot','PUT',{...choices(event),name:'不可提交',responseId},[409],edit.database);
   assert.equal(edit.fired(),1);assert.equal((await guest(path)).data.mine.name,'合成访客');
   await restore();
   const withdraw=interpose(db,new RegExp('DELETE FROM '+ballots+' WHERE'),close);
-  await guest(path+'/ballot','DELETE',undefined,[409],withdraw.database);
+  await guest(path+'/ballot','DELETE',{responseId},[409],withdraw.database);
   assert.equal(withdraw.fired(),1);assert.ok((await guest(path)).data.mine);
   await restore();
   const after=interpose(db,new RegExp('DELETE FROM '+ballots+' WHERE'),close,'after');
-  await guest(path+'/ballot','DELETE',undefined,[200],after.database);
+  await guest(path+'/ballot','DELETE',{responseId},[200],after.database);
   assert.equal(after.fired(),1);assert.equal((await guest(path)).data.mine,null);
 
   // Simulate a persisted historic event without rewinding the host system clock.

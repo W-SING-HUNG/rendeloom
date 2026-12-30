@@ -1,4 +1,4 @@
-import { t, locale, explicitLocale } from "./i18n.js";
+import { t, locale, explicitLocale, setLocale } from "./i18n.js";
 import {
   $,
   $$,
@@ -14,6 +14,21 @@ import {
 } from "./ui.js";
 import { setAppShell } from "./app-shell.js";
 import { cancelMotion } from "./motion.js";
+// A transfer link's capability stays in this document's memory. The fragment
+// is removed before any route or account fetch, and never copied into history state.
+function captureResponseTransfer() {
+  const url=new URL(location.href),path=url.pathname.replace(/\/+$/,"");
+  if(!/^\/(p|s)\/[A-Za-z0-9_-]{16,64}$/.test(path))return false;
+  const fields=new URLSearchParams(url.hash.slice(1));
+  if(!fields.has("response"))return false;
+  state.responseTransfer={path,
+    code:fields.getAll("response").length===1?fields.get("response"):null,
+    ballotId:fields.getAll("ballot").length===1?fields.get("ballot"):null,opening:false};
+  url.hash="";
+  history.replaceState(history.state,"",url.href);
+  return true;
+}
+captureResponseTransfer();
 const moduleView =
   (module, name, ...args) =>
   async (valid) => {
@@ -125,7 +140,42 @@ function localizeDocument() {
 localizeDocument();
 document.addEventListener("rendeloom:language", localizeDocument);
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-const navMemory = new Map();
+const navMemory = new Map(), navDrafts = new Map();
+let draftOwner = null;
+const accountKey = () => state.user?.id || null;
+function alignDraftOwner() {
+  if(draftOwner!==accountKey()) { navDrafts.clear(); draftOwner=accountKey(); }
+}
+function rememberNavigationDraft(entry,saved) {
+  navDrafts.delete(entry);
+  navDrafts.set(entry,saved);
+  while(navDrafts.size>12)navDrafts.delete(navDrafts.keys().next().value);
+}
+function captureNavigationDraft() {
+  alignDraftOwner();
+  const source=state.captureDraft;
+  if(!source || source.owner!==accountKey())return;
+  const draft=source.read();
+  if(!draft) { navDrafts.delete(activeEntry);return; }
+  rememberNavigationDraft(activeEntry,{owner:accountKey(),path:state.path,data:structuredClone(draft)});
+}
+function draftAccess(entry,path,restore) {
+  return {
+    take(kind) {
+      alignDraftOwner();
+      if(!restore)return null;
+      const saved=navDrafts.get(entry);
+      navDrafts.delete(entry);
+      return saved?.owner===accountKey() && saved.path===path && saved.data?.kind===kind ? saved.data.value : null;
+    },
+    forget() { navDrafts.delete(entry); },
+    forgetUnsubmittedResponse(kind) {
+      for(const [key,saved] of navDrafts)
+        if(saved.owner===accountKey() && saved.path===path && saved.data.kind===kind &&
+          saved.data.value.responseId===null)navDrafts.delete(key);
+    },
+  };
+}
 let activeEntry =
     history.state?.rlEntry || crypto.randomUUID?.() || String(Date.now()),
   routing = false;
@@ -187,15 +237,22 @@ document.addEventListener("click", (e) => {
   preserve(a.getAttribute("href"));
   go(pathOf(url) + url.search);
 });
-async function route({ initial = false, restore = null } = {}) {
+async function route({ initial = false, restore = null, historyReturn=false } = {}) {
   routing = true;
   state.formTouched = false;
   state.translateVote = null;
+  state.captureDraft=null;
   const token = ++state.generation,
     valid = () => token === state.generation;
   const path = pathOf(location),
     view = resolveRoute(path);
   state.path = path;
+  if(state.responseTransfer){
+    if(state.responseTransfer.path!==path ||
+      (state.responseTransfer.entry!==undefined && state.responseTransfer.entry!==activeEntry))state.responseTransfer=null;
+    else state.responseTransfer.entry=activeEntry;
+  }
+  state.navigationDraft=draftAccess(activeEntry,path,historyReturn);
   chrome();
   setAppShell(path, !!view?.private && !!state.user);
   main().setAttribute("aria-busy", "true");
@@ -205,6 +262,27 @@ async function route({ initial = false, restore = null } = {}) {
   main().innerHTML = pendingHTML(!!view?.private);
   window.scrollTo(0, 0);
   try {
+    // Another tab may have signed out or signed in since the draft was left.
+    // Check identity before exposing remembered private entries; no extra read
+    // is needed when opening a fresh route or returning to a page without a draft.
+    if(historyReturn && navDrafts.has(activeEntry)) {
+      try {
+        await authReady;
+        if(!valid())return;
+        const {user}=await api("/api/me");
+        if(!valid())return;
+        authError=null;
+        if((user?.id||null)!==accountKey()){
+          state.user=user||null;alignDraftOwner();
+          chrome();setAppShell(path,!!view?.private&&!!state.user);
+        }
+      } catch {
+        if(!valid())return;
+        errorPanel(t("暂时无法确认当前账户。未提交内容已保留，请重新加载后继续。","The current account could not be checked. Your unsent entries are kept. Retry to continue."));
+        $("#again").onclick=()=>route({restore,historyReturn:true});
+        return;
+      }
+    }
     if (view?.private) {
       await authReady;
       if (!valid()) return;
@@ -270,7 +348,11 @@ async function route({ initial = false, restore = null } = {}) {
         "/login?next=" + encodeURIComponent(path + location.search),
       );
       await signIn(valid);
-    } else errorPanel(e.message);
+    } else {
+      errorPanel(e.message);
+      if((historyReturn && navDrafts.has(activeEntry)) || state.responseTransfer)
+        $("#again").onclick=()=>route({restore,historyReturn});
+    }
   } finally {
     if (valid()) {
       if(loadingStatus)loadingStatus.textContent="";
@@ -293,23 +375,45 @@ const authReady = api("/api/me")
     state.authLoading = false;
     chrome();
   });
-window.addEventListener("popstate", (e) => {
+state.authReady=authReady;
+function historyNavigation(e,hashOnly=false) {
+  const transfer=captureResponseTransfer();
+  if(hashOnly && !transfer)return;
+  // Some browsers dispatch both events for a fragment navigation. Once the
+  // transfer URL has been consumed, a second notification for its same
+  // entry must not start another route and interrupt the confirmation.
+  if(!transfer && e.isTrusted && state.responseTransfer?.entry===activeEntry &&
+    history.state?.rlEntry===activeEntry && pathOf(location)===state.path)return;
+  captureNavigationDraft();
+  const previous=activeEntry;
   const explicit = explicitLocale(location.search);
   if (explicit && explicit !== locale()) {
-    location.reload();
-    return;
+    if(!resolveRoute(pathOf(location))) { location.reload(); return; }
+    setLocale(explicit,{inPlace:true});
+    document.dispatchEvent(new Event("rendeloom:language"));
+    $("#foot")?.replaceChildren();
   }
   if (!routing) preserve();
-  const entry =
-    history.state?.rlEntry || crypto.randomUUID?.() || String(Date.now());
-  if (!history.state?.rlEntry)
-    history.replaceState(
-      { ...history.state, rlEntry: entry },
-      "",
-      location.href,
-    );
-  activeEntry = entry;
-  const restore = e.isTrusted ? navMemory.get(entry) : null;
-  route({ restore });
-});
+  // Entering a transfer fragment on the same invitation ordinarily creates a
+  // history entry. Keep the unfinished local response in that entry as well;
+  // it must still pass the normal account and response-identity checks.
+  const sameInvitation=transfer && state.path===state.responseTransfer.path;
+  const existing=history.state?.rlEntry;
+  const entry=existing && !(sameInvitation && existing===previous)
+    ? existing : crypto.randomUUID?.() || String(Date.now())+"-"+Math.random();
+  if(existing!==entry)
+    history.replaceState({...history.state,rlEntry:entry},"",location.href);
+  if(sameInvitation && entry!==previous){
+    const saved=navDrafts.get(previous);
+    if(saved?.owner===accountKey() && saved.path===state.responseTransfer.path &&
+      ["vote-poll","vote-series"].includes(saved.data.kind))
+      rememberNavigationDraft(entry,structuredClone(saved));
+  }
+  activeEntry=entry;
+  const historyReturn=e.isTrusted || sameInvitation;
+  const restore=historyReturn?navMemory.get(entry):null;
+  route({restore,historyReturn});
+}
+window.addEventListener("popstate",e=>historyNavigation(e));
+window.addEventListener("hashchange",e=>historyNavigation(e,true));
 await route({ initial: true });

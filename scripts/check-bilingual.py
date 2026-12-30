@@ -142,24 +142,41 @@ with tempfile.TemporaryDirectory(prefix="rendeloom-bilingual-") as temp:
                     page.keyboard.press("Escape")
                     assert menu.get_attribute("aria-expanded")=="false"
                     assert menu.evaluate("(e)=>e===document.activeElement")
-                # Switching language warns before clearing a changed draft. Cancel keeps it intact.
+                # Scheduling drafts now retain their actual values through an in-place language switch.
                 check("/new")
                 title=page.locator("#main input[name='title']")
                 title.fill("Unsaved draft")
+                dates=page.locator("#main input[name='date']").evaluate_all("els=>els.map(e=>e.value)")
+                page.locator("#language-switch").click()
+                page.wait_for_url("**/new?lang=zh")
+                rendered("translated draft",lang="zh-CN")
+                assert not page.get_by_role("dialog").count()
+                assert title.input_value()=="Unsaved draft"
+                assert page.locator("#main input[name='date']").evaluate_all("els=>els.map(e=>e.value)")==dates
+                page.locator("#language-switch").click()
+                page.wait_for_url("**/new?lang=en")
+                rendered("English draft")
+                assert title.input_value()=="Unsaved draft"
+                assert page.locator("#main input[name='date']").evaluate_all("els=>els.map(e=>e.value)")==dates
+                # A separate account form still asks before discarding unsaved entries, and cancel preserves them.
+                check("/account")
+                profile=page.locator("#profile-edit input[name='name']")
+                original_name=profile.input_value()
+                profile.fill("Unsaved profile name")
                 page.locator("#language-switch").click()
                 dialog=page.get_by_role("dialog",name="Change language?")
                 dialog.wait_for()
                 assert dialog.evaluate("(e)=>e.contains(document.activeElement)")
                 dialog.get_by_role("button",name="Cancel",exact=True).click()
-                assert title.input_value()=="Unsaved draft"
+                assert profile.input_value()=="Unsaved profile name"
                 page.locator("#language-switch").click()
                 page.get_by_role("dialog",name="Change language?").get_by_role("button",name="Change language",exact=True).click()
-                page.wait_for_url("**/new?lang=zh")
-                rendered("translated draft",lang="zh-CN")
-                assert not page.locator("#main input[name='title']").input_value()
+                page.wait_for_url("**/account?lang=zh")
+                rendered("translated account",lang="zh-CN")
+                assert profile.input_value()==original_name
                 page.locator("#language-switch").click()
-                page.wait_for_url("**/new?lang=en")
-                rendered("English draft")
+                page.wait_for_url("**/account?lang=en")
+                rendered("English account")
 
                 # Real read-only subscription: create, no re-display after reload, rotate, revoke.
                 check("/calendar")

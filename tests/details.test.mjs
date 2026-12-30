@@ -1,3 +1,4 @@
+import {modernBallotBody} from "./modern-response.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openDatabase } from "../server/database.mjs";
@@ -11,7 +12,8 @@ test("host corrects event details on the same invitation; ballots and calendar i
     env = { DB };
   function client() {
     const jar = new Map();
-    return async (path, method = "GET", data, expected = 200) => {
+    return async function send(path, method = "GET", data, expected = 200) {
+  data=await modernBallotBody(path,method,data,event=>send(event));
       const r = await app.fetch(
         new Request(origin + path, {
           method,
