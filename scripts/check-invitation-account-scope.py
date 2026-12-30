@@ -169,7 +169,17 @@ def recheck_modal(browser,origin,size,series):
         hold_check=lambda r:checks.append(r)
         page.route("**/api/me",hold_check)
         second.goto(origin+"/login?lang=en",wait_until="networkidle");login_on_second(login)
-        expect(guard).to_be_visible();assert checks
+        expect(guard).to_be_visible()
+        # The guard is displayed synchronously, before Playwright dispatches
+        # the still-pending identity request to the route callback.
+        for _ in range(80):
+            assert guard.is_visible() and not page.locator("#edit-candidates").is_visible()
+            if checks: break
+            page.wait_for_timeout(40)
+        assert checks
+        assert all(waiting.request.method=="GET" and waiting.request.url==origin+"/api/me" for waiting in checks)
+        expect(guard).to_be_visible()
+        expect(page.locator("#edit-candidates")).to_be_hidden()
         held[0][0].fulfill(response=held[0][1]);page.wait_for_timeout(250)
         assert guard.is_visible()
         for waiting in list(checks):
