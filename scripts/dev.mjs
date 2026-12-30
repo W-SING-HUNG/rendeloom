@@ -11,4 +11,5 @@ for (let i = 0; i < args.length; i++) {
     process.env.PORT = args[i].slice(7);
 }
 if (!process.env.DATABASE_PATH) process.env.DATABASE_PATH = ":memory:";
+await import("./prepare-download.mjs");
 await import("../server/start.mjs");

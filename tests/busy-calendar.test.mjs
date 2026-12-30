@@ -109,3 +109,22 @@ test('日历内的名称、网址、参与者信息不会出现在结果或联�
    assert.ok(!JSON.stringify(r).includes(canary));assert.ok(!JSON.stringify(r).includes('localprivate@example.invalid'));assert.equal(external,0);
  }finally{for(const k of keys){if(properties[k])Object.defineProperty(globalThis,k,properties[k]);else delete globalThis[k];}}
 });
+
+test('explicit free intervals are case-insensitive while tentative intervals remain busy',()=>{
+ const c=cal('BEGIN:VFREEBUSY\r\nFREEBUSY;FBTYPE=free:20270503T100000Z/20270503T110000Z\r\nFREEBUSY;FBTYPE=Busy-Tentative:20270503T110000Z/PT1H\r\nEND:VFREEBUSY');
+ assert.deepEqual(values(c,['2027-05-03T10:00Z','2027-05-03T11:00Z','2027-05-03T12:00Z']),['clear','busy','clear']);
+});
+
+test('explicit RDATE periods override recurring duration and respect exceptions and moved occurrences',()=>{
+ const c=cal(evt('UID:periods','DTSTART:20270501T100000Z','DURATION:PT2H','RRULE:FREQ=DAILY;COUNT=5','RDATE;VALUE=period:20270501T100000Z/PT30M,20270502T100000Z/20270502T103000Z,20270503T100000Z/PT3H,20270504T100000Z/PT3H,20270505T100000Z/PT3H','EXDATE:20270504T100000Z'),
+             evt('UID:periods','RECURRENCE-ID:20270505T100000Z','DTSTART:20270505T140000Z','DURATION:PT1H'));
+ assert.deepEqual(values(c,['2027-05-01T10:00Z','2027-05-01T10:30Z','2027-05-02T10:30Z','2027-05-03T12:30Z','2027-05-03T13:00Z','2027-05-04T10:00Z','2027-05-05T10:00Z','2027-05-05T14:00Z']),['busy','clear','clear','busy','clear','clear','clear','busy']);
+});
+
+test('additional period duration can cross a clock change; invalid periods never imply free',()=>{
+ const local=cal(evt('DTSTART;TZID=America/New_York:20270312T120000','DURATION:PT30M','RDATE;TZID=America/New_York;VALUE=PERIOD:20270313T120000/P1D'));
+ assert.deepEqual(values(local,['2027-03-14T15:30Z','2027-03-14T16:00Z']),['busy','clear']);
+ for(const invalid of ['20270503T100000Z/PT0S','20270503T100000Z/20270503T100000Z','20270503/PT1H','20270503T100000Z/20270504','20270503T100000Z/PT1H/extra','20270503T100000Z/PT1H,20270503T100000Z/PT3H']){
+   assert.deepEqual(values(cal(evt('DTSTART:20270501T100000Z','DURATION:PT30M','RDATE;VALUE=PERIOD:'+invalid)),['2027-05-03T14:00Z']),['unknown']);
+ }
+});

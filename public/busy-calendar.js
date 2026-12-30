@@ -687,7 +687,7 @@ export function compareCalendar(
     try {
       if (it.type === "VFREEBUSY") {
         for (const p of it.props.get("FREEBUSY") || []) {
-          if (p.p.FBTYPE === "FREE") continue;
+          if (p.p.FBTYPE?.toUpperCase() === "FREE") continue;
           for (const range of p.v.split(",")) {
             const pair = range.split("/");
             if (pair.length !== 2 || !pair[0] || !pair[1]) bad();
@@ -727,9 +727,37 @@ export function compareCalendar(
       for (const ex of it.props.get("EXDATE") || [])
         for (const x of ex.v.split(","))
           excludes.add(readTime({ v: x, p: ex.p }).ms);
+      // A PERIOD on RDATE specifies the duration of this occurrence, including
+      // when DTSTART or a rule also selects the same starting instant.
+      const periodEnds = new Map(), additional = [];
+      for (const rd of it.props.get("RDATE") || []) {
+        for (const x of rd.v.split(",")) {
+          spend();
+          if (rd.p.VALUE?.toUpperCase() !== "PERIOD") {
+            additional.push(readTime({ v: x, p: rd.p }));
+            continue;
+          }
+          const pair = x.split("/");
+          if (pair.length !== 2 || !pair[0] || !pair[1]) bad();
+          const [from, to] = pair, inst = readTime({ v: from, p: rd.p });
+          if (inst.allDay || s.allDay) bad();
+          let end;
+          if (/^P/i.test(to)) {
+            end = plus(inst, duration(to.toUpperCase()));
+          } else {
+            const until = readTime({ v: to, p: rd.p });
+            if (until.allDay) bad();
+            end = until.ms;
+          }
+          if (!Number.isFinite(end) || end <= inst.ms ||
+              (periodEnds.has(inst.ms) && periodEnds.get(inst.ms) !== end)) bad();
+          periodEnds.set(inst.ms, end);
+          additional.push(inst);
+        }
+      }
       const visit = (inst) => {
         if (excludes.has(inst.ms)) return;
-        const e = plus(inst, d);
+        const e = periodEnds.get(inst.ms) ?? plus(inst, d);
         if (!Number.isFinite(e) || e < inst.ms) bad();
         for (const v of spans) {
           spend();
@@ -737,8 +765,7 @@ export function compareCalendar(
         }
       };
       visit(s);
-      for (const rd of it.props.get("RDATE") || [])
-        for (const x of rd.v.split(",")) visit(readTime({ v: x, p: rd.p }));
+      for (const inst of additional) visit(inst);
       const rr = val(it, "RRULE");
       if (rr) {
         if ((it.props.get("RRULE") || []).length !== 1) bad();

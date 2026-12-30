@@ -32,7 +32,15 @@ export function locale() {
 export function t(zh, en) {
   return current === "en" ? en : zh;
 }
-export function setLocale(value) {
+// Static catalogues are constructed lazily for each active interface language.
+export function localizedValues(build) {
+  const values = new Map();
+  return () => {
+    if (!values.has(current)) values.set(current, build());
+    return values.get(current);
+  };
+}
+export function setLocale(value, { inPlace = false } = {}) {
   const selected = normalize(value);
   if (!selected) return false;
   current = selected;
@@ -42,7 +50,8 @@ export function setLocale(value) {
   if (typeof window !== "undefined") {
     const url = new URL(location.href);
     url.searchParams.set("lang", selected === "en" ? "en" : "zh");
-    location.replace(url.href);
+    if (inPlace) history.replaceState(history.state, "", url.href);
+    else location.replace(url.href);
   }
   return true;
 }

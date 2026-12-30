@@ -1,4 +1,4 @@
-import { t as rlText, publicLink } from "./i18n.js";
+import { t as rlText, publicLink, localizedValues } from "./i18n.js";
 import { reveal, revealSequence } from "./motion.js";
 import { createTimePickerState, mountTimePicker } from "./time-picker.js";
 import { focusVisible } from "./mobile-flow.js";
@@ -134,7 +134,7 @@ const typeDefaults = {
   dailyLimit: 0,
   active: true,
 };
-const numberFields = [
+const numberFields = localizedValues(() => [
   ["duration", rlText("预约时长（分钟）", "Duration (minutes)"), 5, 480],
   [
     "step",
@@ -175,7 +175,7 @@ const numberFields = [
     0,
     100,
   ],
-];
+]);
 export function appointmentPayload(fd, version) {
   const data = {
     title: String(fd.get("title") ?? "").trim(),
@@ -185,7 +185,7 @@ export function appointmentPayload(fd, version) {
   };
   if (!data.title)
     throw Error(rlText("请填写预约名称。", "Enter a booking name."));
-  for (const [key, label, min, max] of numberFields) {
+  for (const [key, label, min, max] of numberFields()) {
     const value = Number(fd.get(key));
     if (!Number.isInteger(value) || value < min || value > max)
       throw Error(
@@ -217,7 +217,7 @@ function editorFields(t) {
   return (
     rlText('<label>预约名称<input name="title" value="','<label>Booking name<input name="title" value="') +
     esc(t.title) + rlText('" required maxlength="120" placeholder="例如：30 分钟交流"></label>','" required maxlength="120" placeholder="e.g. 30-minute conversation"></label>') +
-    num(numberFields[0]) +
+    num(numberFields()[0]) +
     '<label class="switch-label"><input type="checkbox" name="active" ' +
     (t.active ? "checked" : "") + rlText("> 开放此预约链接</label>", "> Enable this booking link</label>") +
     '<details class="booking-option-disclosure rotate-code"><summary>' +
@@ -232,7 +232,7 @@ function editorFields(t) {
     esc(rlText("时间间距 "+t.step+" 分钟 · 提前 "+t.minNotice+" 分钟 · 未来 "+t.horizonDays+" 天",
       t.step+" min interval · "+t.minNotice+" min notice · "+t.horizonDays+" day horizon")) +
     '</p><div class="booking-field-grid">' +
-    numberFields.slice(1).map(num).join("") + '</div></details>'
+    numberFields().slice(1).map(num).join("") + '</div></details>'
   );
 }
 export async function renderAppointmentTypes(valid = () => true) {

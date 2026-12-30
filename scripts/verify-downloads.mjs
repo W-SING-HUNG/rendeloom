@@ -1,3 +1,4 @@
+import { history as historical } from "../server/distribution.mjs";
 // Check the distributable Worker through the same routes used by site visitors.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -22,10 +23,15 @@ for (const route of ["/opensource", "/en/opensource"]) {
     assert.ok(html.includes('href="/downloads/' + name + '"'), route + ": missing " + name);
 }
 const digests = new Map();
+if (process.argv.includes("--with-history"))
+  for (const [tag] of historical)
+    assert.ok(names.includes("rendeloom-" + tag + ".zip"), "Missing historical distribution " + tag);
 for (const name of names) {
   const tag = name.slice("rendeloom-".length, -4), route = "/downloads/" + name;
   const bytes = await readFile(resolve(downloads, name));
   const digest = createHash("sha256").update(bytes).digest("hex");
+  const published = historical.find(([release]) => release === tag);
+  if (published) assert.equal(digest,published[2], "Historical archive changed: " + tag);
   const expected = digest + "  " + name + "\n";
   digests.set(tag, expected);
   const res = await get(route);

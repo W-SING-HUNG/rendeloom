@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // A release keeps its original ZIP headers, member bytes and central directory.
 // Sharing identical compressed members between releases does not change the downloads.
 export function distributionParts(bytes) {
@@ -34,7 +35,8 @@ export function assetTable() {
       if (!index.has(encoded)) { index.set(encoded,segments.length); segments.push(encoded); }
       return index.get(encoded);
     });
-    files[path] = [type, bytes.length, ids];
+    files[path] = [type, bytes.length, ids, /\.(?:css|js|svg|png|webp|woff2|json|zip)$/.test(path)
+      ? '"' + createHash('sha256').update(bytes).digest('base64url') + '"' : null];
   }
   return {files, segments, add};
 }
@@ -42,7 +44,7 @@ export function assetTable() {
 export function assetReader(files, segments) {
   return async path => {
     if (!Object.hasOwn(files, path)) return null;
-    const [type, size, ids] = files[path];
+    const [type, size, ids, tag] = files[path];
     let i = 0;
     const stream = new ReadableStream({
       pull(controller) {
@@ -56,6 +58,7 @@ export function assetReader(files, segments) {
       }
     }, {highWaterMark:0});
     const headers = {'Content-Type':type, 'Cache-Control':'no-cache'};
+    if (tag) headers.ETag = tag;
     if (type === 'application/zip') headers['Content-Length'] = String(size);
     return new Response(stream, {headers});
   };

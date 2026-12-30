@@ -71,7 +71,7 @@ const fmt = (s, z) =>
     minute: "2-digit",
     hourCycle: "h23",
   });
-const choices = { yes: rlText("可以", "Yes"), maybe: rlText("待定", "Maybe"), no: rlText("不方便", "No") };
+const choices = () => ({ yes: rlText("可以", "Yes"), maybe: rlText("待定", "Maybe"), no: rlText("不方便", "No") });
 const button = (title, id, clazz = "btn quiet") =>
   '<button type="button" class="' +
   clazz +
@@ -457,7 +457,7 @@ export async function renderSeriesDetail(id, valid) {
       responseProgress(s.slots, values) +
       '<div class="series-ballot vote-matrix">' +
       voteMatrixRows(s.slots, zone, {
-        labels: choices, symbols: { yes: "check", maybe: "maybe", no: "no" },
+        labels: choices(), symbols: { yes: "check", maybe: "maybe", no: "no" },
         values, nameForSlot: id => "choice-" + slug(id), kind: "series", duration: s.duration,
       }) +
       "</div>" +
@@ -616,6 +616,7 @@ export async function renderSeriesDetail(id, valid) {
         "</div>" + (!data.isOwner && (data.mine || s.status === "final") ? '<aside class="actions" aria-label="' + rlText("开始另一份计划", "Start another plan") + '"><span class="hint">' + rlText("还想安排下一组活动？", "Planning another set of events?") + "</span>" + linkButton("/series/new", rlText("创建自己的系列计划", "Create your own series plan"), "plus", "quiet") + "</aside>" : "") + "</section>",
       s.title,
     );
+    state.translateVote = guest ? draw : null;
     if (data.isOwner && mode === "manage")
       bindLifecycle({
         event: s,

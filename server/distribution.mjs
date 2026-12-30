@@ -1,0 +1,15 @@
+import sourceFiles from "./distribution-files.json" with { type: "json" };
+import pkg from "../package.json" with { type: "json" };
+
+export { sourceFiles };
+export const history = [
+  ["1.6.0", "RENDELOOM_LEGACY_160", "e1d6c96f91993820240db6590cbbbbe54b9154e307b63d2a92217659aed88fb7"],
+  ["1.6.1", "RENDELOOM_LEGACY_161", "03bd186988368321584fcaf7c07aec1c3a27183171744b565fe324acf49ca888"],
+  ["1.7.0", "RENDELOOM_LEGACY_170", "dcdd67772b5575e53ec0ae367966accdbd7b6ba38e65835218104681acc74479"],
+];
+export const publicFiles = new Set(sourceFiles.filter(name => name.startsWith("public/")));
+publicFiles.add("public/downloads/SHA256SUMS.txt");
+for (const version of [...history.map(([version]) => version), pkg.version]) {
+  publicFiles.add("public/downloads/rendeloom-" + version + ".zip");
+  publicFiles.add("public/downloads/SHA256SUMS-" + version + ".txt");
+}

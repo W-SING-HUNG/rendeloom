@@ -1,4 +1,4 @@
-import { t as rlText, publicLink } from "./i18n.js";
+import { t as rlText, publicLink, localizedValues } from "./i18n.js";
 import { activityCounts, activityMode, activityLabel } from "./activity-overview.js";
 import { eventLabel } from "./lifecycle-ui.js";
 import { focusVisible } from "./mobile-flow.js";
@@ -23,12 +23,12 @@ import {
   confirmAction,
 } from "./ui.js";
 
-const labels = {
+const labels = localizedValues(() => ({
   owner: rlText("所有者", "Owner"),
   editor: rlText("编辑者", "Editor"),
   viewer: rlText("查看者", "Viewer"),
-};
-const roleName = (r) => labels[r] || rlText("成员", "Member");
+}));
+const roleName = (r) => labels()[r] || rlText("成员", "Member");
 const tag = (r) =>
   '<span class="team-role" data-role="' +
   esc(r) +

@@ -93,14 +93,15 @@ export function zones(z = TZ, {shortAlias=false} = {}) {
   try {
     more = Intl.supportedValuesOf("timeZone");
   } catch {}
-  return [...new Set([z, TZ, ...Object.keys(aliases), ...more])]
+  // Use a single India entry, preserving the exact IANA ID of saved settings.
+  const india = z === "Asia/Calcutta" ? z : "Asia/Kolkata";
+  return [...new Set([z, TZ, ...Object.keys(aliases), ...more]
+    .map(id => id === "Asia/Calcutta" || id === "Asia/Kolkata" ? india : id))]
     .map((v) => {
       const full=zoneLabel(v), alias=aliases[v];
       let label=full;
       if(shortAlias&&alias){
         label=v==="UTC"?"UTC":t(...alias);
-        // Preserve distinguishable aliases even where the display name is shared.
-        if(v==="Asia/Kolkata"||v==="Asia/Calcutta")label+=" · "+v.split("/").at(-1);
       }
       return '<option value="'+esc(v)+'" '+(v===z?"selected ":"")+
         (shortAlias?'title="'+esc(full)+'" aria-label="'+esc(full)+'"':"")+
@@ -299,6 +300,27 @@ export function chrome() {
           "</a>") +
     "</nav></div>";
   $("#language-switch").onclick = async () => {
+    const next = locale() === "en" ? "zh" : "en";
+    const redraw = state.translateVote;
+    if (redraw) {
+      // A response belongs to its mounted poll; never persist it to switch languages.
+      if ($("#main form[aria-busy=true]")) return;
+      const comparison = $(".busy-calendar input[type=file]")?.files?.length ||
+        $(".busy-calendar [aria-live]")?.textContent;
+      if (comparison && !(await confirmAction(
+        t("切换语言？", "Change language?"),
+        t("将保留你的回应。日历对照需重新选择文件。", "Your response will be kept. Select your calendar file again to compare it."),
+        t("切换语言", "Change language"),
+      ))) return;
+      if (redraw !== state.translateVote) return;
+      setLocale(next, { inPlace: true });
+      document.dispatchEvent(new Event("rendeloom:language"));
+      $("#foot").replaceChildren();
+      chrome();
+      redraw();
+      $("#language-switch")?.focus({ preventScroll: true });
+      return;
+    }
     const receipt = $("#copycode"),
       touched = state.formTouched && $("#main form");
     if (
@@ -318,7 +340,7 @@ export function chrome() {
       ))
     )
       return;
-    setLocale(locale() === "en" ? "zh" : "en");
+    setLocale(next);
   };
   if (languageFocused) $("#language-switch")?.focus({ preventScroll: true });
   else if (headFocus) {

@@ -103,16 +103,20 @@ export function resolveRoute(path) {
     render: moduleView(workspaces, "renderWorkspace", id),
   };
 }
-document.documentElement.lang = locale();
-document.documentElement.dataset.locale = locale();
-const skip = $(".skip");
-if (skip) skip.textContent = t("跳到主要内容", "Skip to main content");
-const desc = $('meta[name="description"]');
-if (desc)
-  desc.content = t(
-    "发起邀约、安排系列、开放个人预约。",
-    "Schedule group meetings, plan a series, and share personal booking links.",
-  );
+function localizeDocument() {
+  document.documentElement.lang = locale();
+  document.documentElement.dataset.locale = locale();
+  const skip = $(".skip");
+  if (skip) skip.textContent = t("跳到主要内容", "Skip to main content");
+  const desc = $('meta[name="description"]');
+  if (desc)
+    desc.content = t(
+      "发起邀约、安排系列、开放个人预约。",
+      "Schedule group meetings, plan a series, and share personal booking links.",
+    );
+}
+localizeDocument();
+document.addEventListener("rendeloom:language", localizeDocument);
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 const navMemory = new Map();
 let activeEntry =
@@ -179,6 +183,7 @@ document.addEventListener("click", (e) => {
 async function route({ initial = false, restore = null } = {}) {
   routing = true;
   state.formTouched = false;
+  state.translateVote = null;
   const token = ++state.generation,
     valid = () => token === state.generation;
   const path = pathOf(location),

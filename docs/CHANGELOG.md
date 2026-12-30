@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.7.1
+
+- 填写多人或系列邀约时，来宾可以切换中英文，继续修改原来的称呼和时段，不会提前提交。新德里在时区列表中只出现一次。
+- 比对本地日历时，标为「空闲」的记录不再阻挡邀约；带独立结束时间或持续时长的重复日期只影响与它相交的候选时段。
+- 再次打开页面时，浏览器可复用未变的脚本、样式和图片。账号与日程数据不参与这项缓存。
+- 自托管的开发模式也能直接下载源码和校验文件。源码包和网站静态文件按发布清单生成。数据库备份命令拒绝把快照写入网站或构建输出目录。
+
+### English
+
+- Guests can switch languages in group and series polls without losing their name, choices or display time zone. Switching does not submit a response. New Delhi appears only once in the time-zone picker.
+- Local calendar comparison recognizes free intervals regardless of the capitalization of their type and respects explicit periods on recurrence dates.
+- Return visits reuse unchanged public scripts, styles and images. Account and scheduling data are excluded.
+- Development mode prepares source downloads on first launch. Source archives and static assets are selected from the distribution manifest. Database backups cannot be written inside the web or build directories.
+
 ## 1.7.0
 
 - **从首页开始**：切换多人邀约、系列计划或个人预约时，主操作和说明随之切换。手机上先看到大家重合的时段，需要时再展开每个人的回应。

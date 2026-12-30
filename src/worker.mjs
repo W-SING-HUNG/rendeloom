@@ -256,7 +256,19 @@ export function createWorker(assets) {
           return new Response(addPublicMetadata(await asset.text(), u), {
             headers: asset.headers,
           });
-        if (asset) return asset;
+        if (asset) {
+          const tag = asset.headers.get("etag");
+          const requested = req.headers.get("if-none-match");
+          // Only byte-stable public assets carry validators. HTML above is
+          // rendered for the host and language; account/API responses are private.
+          if (tag && requested && (requested.trim() === "*" ||
+              requested.split(",").some(value => value.trim().replace(/^W\//,"") === tag.replace(/^W\//,"")))) {
+            return new Response(null, { status: 304, headers: {
+              "ETag": tag, "Cache-Control": asset.headers.get("cache-control") || "no-cache"
+            }});
+          }
+          return asset;
+        }
         const missing = await assets(
           u.searchParams.get("lang") === "en"
             ? "/not-found.en.html"

@@ -1,6 +1,6 @@
 import { DatabaseSync, backup } from "node:sqlite";
-import { chmod, link, lstat, mkdtemp, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { chmod, link, lstat, mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {verifyDatabaseSchema} from "../server/schema.mjs";
 
@@ -32,7 +32,35 @@ function verify(path) {
     db.close();
   }
 }
+function inside(base, path) {
+  const rel = relative(base, path);
+  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep));
+}
+async function privateDestination(destination) {
+  const parent = dirname(destination), actual = await realpath(parent);
+  const deny = () => { throw Error("Choose a private backup directory outside public/ and dist/."); };
+  const protectedDirs = [];
+  for (const name of ["public", "dist"]) {
+    const base = join(root, name);
+    if (inside(base, parent)) deny();
+    try {
+      const physical = await realpath(base);
+      if (inside(physical, actual)) deny();
+      protectedDirs.push(await stat(physical, { bigint: true }));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  // Directory identity also covers aliases on case-insensitive volumes.
+  for (let here = actual; ; here = dirname(here)) {
+    const current = await stat(here, { bigint: true });
+    if (current.ino && protectedDirs.some(p => p.ino === current.ino && p.dev === current.dev)) deny();
+    if (dirname(here) === here) break;
+  }
+  return join(actual, basename(destination));
+}
 async function snapshot(source, destination) {
+  destination = await privateDestination(destination);
   await regular(source);
   if (source === destination)
     throw Error("The source and destination must be different.");

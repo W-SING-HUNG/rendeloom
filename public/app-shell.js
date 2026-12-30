@@ -1,8 +1,8 @@
-import { t, localizedLink } from "./i18n.js";
+import { t, localizedLink, localizedValues } from "./i18n.js";
 import { $, $$, esc, ic, api, state } from "./ui.js";
 import { revealSequence, cancelMotion } from "./motion.js";
 
-const groups = [
+const navigationGroups = localizedValues(() => [
   {
     title: t("日程总览", "Schedule"),
     items: [
@@ -83,7 +83,7 @@ const groups = [
       },
     ],
   },
-];
+]);
 
 let inboxRevision = 0;
 export function unreadBadgeLabel(count) {
@@ -156,6 +156,7 @@ export function setAppShell(path, authenticated) {
     $("#main").before(aside);
   }
   const initials = String(state.user?.name || t("我", "Me")).slice(0, 1);
+  const groups = navigationGroups();
   const currentItem = groups
     .flatMap((g) => g.items)
     .find((item) => item.match.test(path));

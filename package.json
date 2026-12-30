@@ -1,6 +1,6 @@
 {
   "name": "rendeloom",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Open-source scheduling workspace for group plans, fair series, personal appointments and shared teams.",
   "private": true,
   "type": "module",

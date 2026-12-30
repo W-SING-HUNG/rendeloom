@@ -1,4 +1,4 @@
-import { t as rlText, publicLink } from "./i18n.js";
+import { t as rlText, publicLink, localizedValues } from "./i18n.js";
 import {
   $,
   $$,
@@ -25,11 +25,11 @@ export const eventLabel = (e) =>
     : repliesOpen(e)
       ? rlText("征集中", "Collecting responses")
       : rlText("回应已关闭", "Responses closed");
-const choiceLabels = {
+const choiceLabels = localizedValues(() => ({
   yes: rlText("可以", "Yes"),
   maybe: rlText("待定", "Maybe"),
   no: rlText("不方便", "No"),
-};
+}));
 const fmt = (v, zone) =>
   dt(v, zone, {
     year: "numeric",
@@ -174,7 +174,7 @@ export function readOnlyResponses(e, mine, zone) {
               esc(fmt(s.start, zone)) +
               "</span><b>" +
               esc(
-                choiceLabels[mine.choices?.[s.id]] ||
+                choiceLabels()[mine.choices?.[s.id]] ||
                   rlText("未回应", "No response"),
               ) +
               "</b></li>",

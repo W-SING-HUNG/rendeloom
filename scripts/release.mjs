@@ -1,4 +1,5 @@
-import { readFile, writeFile, readdir, lstat, mkdir } from "node:fs/promises";
+import { sourceFiles, history as historical } from "../server/distribution.mjs";
+import { readFile, writeFile, realpath, lstat, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -7,61 +8,16 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const meta = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 if (meta.name !== "rendeloom" || !/^\d+\.\d+\.\d+$/.test(meta.version))
   throw Error("Invalid source identity.");
-const prefix = meta.name + "-" + meta.version,
-  files = [];
-const explicit = [
-  ".gitignore",
-  ".gitattributes",
-  ".dockerignore",
-  ".github/workflows/verify.yml",
-  ".github/workflows/browser.yml",
-  ".github/workflows/release.yml",
-  ".github/dependabot.yml",
-  ".github/ISSUE_TEMPLATE/bug.yml",
-  ".github/ISSUE_TEMPLATE/feature.yml",
-  ".github/ISSUE_TEMPLATE/config.yml",
-  ".github/PULL_REQUEST_TEMPLATE.md",
-  "Dockerfile",
-  "compose.yaml",
-  "LICENSE",
-  "README.md",
-  "README.en.md",
-  "CODE_OF_CONDUCT.md",
-  "SECURITY.md",
-  "CONTRIBUTING.md",
-  "package.json",
-];
-const dirs = ["docs", "drizzle", "public", "scripts", "server", "src", "tests"];
-async function visit(name) {
-  const path = join(root, name),
-    st = await lstat(path);
-  if (st.isSymbolicLink()) throw Error("Symlink not allowed: " + name);
-  if (st.isDirectory()) {
-    for (const e of (await readdir(path)).sort()) {
-      if (
-        e.startsWith(".") ||
-        e === "downloads" ||
-        e === "node_modules" ||
-        e === "__pycache__" ||
-        e === "data" ||
-        e === "dist"
-      )
-        continue;
-      await visit(name + "/" + e);
-    }
-  } else if (st.isFile()) {
-    if (
-      !explicit.includes(name) &&
-      !/\.(?:mjs|js|md|sql|html|css|json|svg|png|webp|txt|sh|yml|yaml|woff2|webmanifest|py)$/.test(
-        name,
-      )
-    )
-      throw Error("Unexpected file type: " + name);
-    files.push(name);
-  }
+const prefix = meta.name + "-" + meta.version;
+const files = [...sourceFiles];
+const physicalRoot = await realpath(root);
+for (const name of files) {
+  if (!/^[A-Za-z0-9._/-]+$/.test(name) || name.startsWith("/") || name.split("/").some(s => !s || s === "." || s === ".."))
+    throw Error("Invalid path in distribution manifest: " + name);
+  const path = join(physicalRoot, name);
+  if (await realpath(path) !== path || !(await lstat(path)).isFile()) throw Error("Expected a regular source file: " + name);
 }
-for (const file of explicit) await visit(file);
-for (const dir of dirs) await visit(dir);
+if (new Set(files).size !== files.length) throw Error("Duplicate file in distribution manifest.");
 if (
   !files.includes("src/auth.mjs") ||
   !files.includes("src/polls.mjs") ||
@@ -127,10 +83,6 @@ const zip = Buffer.concat([...local, ...central, e]),
 const currentManifest = sha + "  " + prefix + ".zip\n";
 // The first public release linked its unversioned integrity manifest directly.
 // Keep that published contract when carrying its verified archive into a site.
-const historical = [
-  ["1.6.0", "RENDELOOM_LEGACY_160", "e1d6c96f91993820240db6590cbbbbe54b9154e307b63d2a92217659aed88fb7"],
-  ["1.6.1", "RENDELOOM_LEGACY_161", "03bd186988368321584fcaf7c07aec1c3a27183171744b565fe324acf49ca888"],
-];
 const archives = [];
 for (const [version, key, digest] of historical) {
   const name = meta.name + "-" + version + ".zip", supplied = process.env[key];

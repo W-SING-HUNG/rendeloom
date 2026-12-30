@@ -1,13 +1,13 @@
-import { t as rlText } from "./i18n.js";
+import { t as rlText, localizedValues } from "./i18n.js";
 import { $, $$, put, esc, kicker, ic, api, dt, toast, state } from "./ui.js";
 
-const kinds = {
+const kinds = localizedValues(() => ({
   poll: [rlText("多人邀约", "Group poll"), "group"],
   series: [rlText("系列计划", "Series plan"), "calendar"],
   booking: [rlText("个人预约", "Personal booking"), "clock"],
   workspace: [rlText("团队空间", "Team space"), "group"],
-};
-const actions = {
+}));
+const actions = localizedValues(() => ({
   response: rlText("回应有更新", "Response updated"),
   finalized: rlText("时间已确定", "Time confirmed"),
   reopened: rlText("重新开放了征集", "Responses reopened"),
@@ -18,7 +18,7 @@ const actions = {
   member_joined: rlText("团队有新成员", "New team member"),
   role_changed: rlText("成员角色有更新", "Member role updated"),
   member_left: rlText("团队成员有变动", "Team membership changed"),
-};
+}));
 const pageSize = 30;
 const timestamp = (v) =>
   dt(v, undefined, {
@@ -30,12 +30,12 @@ const timestamp = (v) =>
     hourCycle: "h23",
   });
 function row(item) {
-  const [kind, icon] = kinds[item.kind] || [
+  const [kind, icon] = kinds()[item.kind] || [
     rlText("日程", "Calendar"),
     "calendar",
   ];
   const action =
-    actions[item.action] || rlText("日程有更新", "Schedule updated");
+    actions()[item.action] || rlText("日程有更新", "Schedule updated");
   const title = item.title || kind,
     href = /^\/(?:p|s|booking|workspaces)\/[A-Za-z0-9_-]{16,128}$/.test(
       item.href || "",

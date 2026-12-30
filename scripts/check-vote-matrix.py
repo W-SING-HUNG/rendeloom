@@ -197,3 +197,9 @@ with TemporaryDirectory(prefix='rendeloom-vote-matrix-') as tmp:
         server.terminate()
         try: server.wait(timeout=6)
         except subprocess.TimeoutExpired: server.kill();server.wait()
+
+
+# Exercise the language switch with unsaved votes on each form factor.
+if __name__ == "__main__":
+    import runpy
+    runpy.run_path(str(Path(__file__).with_name("check-vote-language.py")),run_name="__main__")

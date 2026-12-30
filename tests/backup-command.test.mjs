@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, readFile, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -77,4 +77,42 @@ test("self-host backup command snapshots live WAL data, verifies it and refuses 
   );
   assert.equal(bad.status, 1);
   assert(!bad.stdout.toString().includes('"integrity":"ok"'));
+});
+
+test("backup destinations must remain outside the web and distribution directories", async t => {
+  const tmp = await mkdtemp(join(tmpdir(), "rendeloom-private-backup-"));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  // Copy only the files used by the command to an isolated installation.
+  const install = join(tmp, "install"), script = join(install, "scripts", "backup.mjs");
+  for (const file of ["scripts/backup.mjs", "server/schema.mjs", "drizzle"])
+    await cp(new URL("../" + file, import.meta.url), join(install, file), { recursive: true });
+  const live = join(install, "data", "rendeloom.sqlite");
+  openDatabase(live).close();
+  // Neither the current directory nor a custom DATABASE_PATH changes what is publishable.
+  const create = (cwd, target, custom = true) => {
+    const env = { ...process.env };
+    if (custom) env.DATABASE_PATH = live;
+    else delete env.DATABASE_PATH;
+    return spawnSync(process.execPath, [script, "create", target], { cwd, env, encoding: "utf8" });
+  };
+  await mkdir(join(install, "public", "nested"), {recursive:true});
+  await mkdir(join(install, "public-backups"));
+  const privateFile = join(install, "public-backups", "before-upgrade.sqlite");
+  // Mirrors the Docker runtime where dist/ is normally absent.
+  assert.equal(create(tmp, privateFile, false).status, 0);
+  for (const name of ["public", "dist"]) {
+    const sub = join(install, name, "nested");
+    await mkdir(sub, {recursive:true});
+    const alias = join(tmp, name + "-alias");
+    await symlink(sub, alias, process.platform === "win32" ? "junction" : "dir");
+    for (const [cwd, target, result] of [
+      [install, join(name, "nested", "a.sqlite"), join(sub, "a.sqlite")],
+      [tmp, join(alias, "b.sqlite"), join(sub, "b.sqlite")]
+    ]) {
+      const attempt = create(cwd, target);
+      assert.equal(attempt.status, 1);
+      assert.match(attempt.stderr, /private backup directory/);
+      await assert.rejects(stat(result), {code:"ENOENT"});
+    }
+  }
 });

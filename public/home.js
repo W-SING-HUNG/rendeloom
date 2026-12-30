@@ -1,8 +1,8 @@
 import { $, $$, put, ic, linkButton, kicker } from "./ui.js";
 import { reveal, revealWhenVisible, cancelMotion } from "./motion.js";
-import { t, localizedLink } from "./i18n.js";
+import { t, localizedLink, localizedValues } from "./i18n.js";
 
-const samples = [
+const sampleData = localizedValues(() => [
   {
     title: t("周末一起吃饭", "Dinner this weekend"),
     days: [t("周五", "Fri"), t("周六", "Sat"), t("周日", "Sun")],
@@ -39,7 +39,7 @@ const samples = [
     ],
     tag: t("跨区团队", "Remote teams"),
   },
-];
+]);
 export const samplePersonLabel = (count) =>
   t(" 人", count === 1 ? " person" : " people");
 const cell = (v) =>
@@ -49,7 +49,7 @@ const cell = (v) =>
   ic(["no", "check", "maybe"][v], 15) +
   "</span>";
 function preview(i = 0) {
-  const s = samples[i],
+  const samples = sampleData(), s = samples[i],
     best = s.times.findIndex((_, k) => s.choices.every((c) => c[k] === 1));
   const labels = [t("可以", "Yes"), t("待定", "Maybe"), t("不方便", "No")],
     values = [1, 2, 0];
@@ -138,7 +138,7 @@ function preview(i = 0) {
     "</div>"
   );
 }
-const products = [
+const productData = localizedValues(() => [
   {
     label: t("多人邀约", "Group poll"),
     role: "GROUP POLLS",
@@ -184,7 +184,7 @@ const products = [
     href: "/appointment-types",
     action: t("创建预约链接", "Create a booking link"),
   },
-];
+]);
 function seriesPreview() {
   return (
     '<div class="preview-top"><span class="preview-label"><i></i>' +
@@ -307,6 +307,7 @@ function heroPrimary(feature) {
   );
 }
 export function home() {
+  const products = productData();
   put(
     '<section class="wrap hero suite-hero"><div class="hero-copy">' +
       kicker(t("生活与工作的时间安排", "Scheduling for work and life")) +

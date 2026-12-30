@@ -37,8 +37,7 @@ import {
 } from "./lifecycle-ui.js";
 import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
 import { voteMatrixRows } from "./vote-matrix.js";
-const val = { yes: rlText("可以", "Yes"), maybe: rlText("待定", "Maybe"), no: rlText("不方便", "No") },
-  symbols = { yes: "check", maybe: "maybe", no: "no" };
+const symbols = { yes: "check", maybe: "maybe", no: "no" };
 let demoBallot = null;
 function tallyDemo(original) {
   const r = structuredClone(original);
@@ -83,7 +82,6 @@ export async function pollPage(id, valid = () => true) {
     base = demo ? "" : "/api/polls/" + encodeURIComponent(id);
   let current = await api(demo ? "/demo-data.json" : base);
   if (!valid()) return;
-  if (demo && locale() === "en") current = { ...current, poll: { ...current.poll, title: "Weekend pottery get-together", description: "Four friends, one studio. Find an afternoon to make pottery and have tea together.", location: "Riverside Pottery Studio" } };
   const original = demo ? current : null;
   const guestShareState = { compactOpen: false };
   if (demo) current = tallyDemo(original);
@@ -117,9 +115,12 @@ export async function pollPage(id, valid = () => true) {
   function draw() {
     if (!valid()) return;
     rememberCompactDisclosure($("#guest-share"), guestShareState);
+    const val = { yes: rlText("可以", "Yes"), maybe: rlText("待定", "Maybe"), no: rlText("不方便", "No") };
     let { poll: p, isOwner: host, ranking, mine, people = [] } = current,
       final = p.status === "final";
+    if (demo && locale() === "en") p = { ...p, title: "Weekend pottery get-together", description: "Four friends, one studio. Find an afternoon to make pottery and have tea together.", location: "Riverside Pottery Studio" };
     const guest = !demo && !host;
+    state.translateVote = guest || demo ? () => { capture(); draw(); } : null;
     if ((demo && final && tab === "vote") || (!host && tab === "host"))
       tab = "results";
     let chosen = p.slots.find((s) => s.id === p.finalSlotId),

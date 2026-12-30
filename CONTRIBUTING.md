@@ -40,3 +40,7 @@ For UI changes, run the relevant real Chromium checks in the [design guide](docs
 When changing how time slots are displayed or ordered, test both interface languages and keep machine-readable times separate from display formats. Try two different time zones, a date near a daylight-saving change, and a required participant whose answer conflicts with the majority. When changing calendar export, import a finished event and confirm the local start, end and title. When changing participation controls, test from a second browser profile so the organizer and guest do not share a session.
 
 Describe the user-visible change and how to reproduce it. Include a screenshot for a visual change, with fictional names and locations. Keep invitation links, passwords, recovery codes, environment files and database copies out of shared examples.
+
+## Distribution files
+
+The source download and public assets use the reviewed list in `server/distribution-files.json`. Add new distributable files to this list in alphabetical order in the same change. Files outside the list do not become part of the source ZIP or public website just because they are in the working directory. Build release artifacts from a clean checkout of the reviewed revision.

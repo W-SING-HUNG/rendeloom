@@ -1,4 +1,4 @@
-import { t as rlText } from "./i18n.js";
+import { t as rlText, localizedValues } from "./i18n.js";
 import {
   $,
   $$,
@@ -17,7 +17,7 @@ import {
 } from "./ui.js";
 import { focusVisible } from "./mobile-flow.js";
 import { revealSequence } from "./motion.js";
-const weekdays = [
+const weekdays = localizedValues(() => [
   rlText("周日", "Sunday"),
   rlText("周一", "Monday"),
   rlText("周二", "Tuesday"),
@@ -25,7 +25,7 @@ const weekdays = [
   rlText("周四", "Thursday"),
   rlText("周五", "Friday"),
   rlText("周六", "Saturday"),
-];
+]);
 const timeToMinute = (t) =>
   t === "24:00"
     ? 1440
@@ -102,7 +102,7 @@ export function cleanAvailability(draft) {
   return {
     timezone: draft.timezone,
     version: draft.version,
-    weekly: draft.weekly.map((w, i) => validateWindows(w, weekdays[i])),
+    weekly: draft.weekly.map((w, i) => validateWindows(w, weekdays()[i])),
     exceptions,
   };
 }
@@ -174,7 +174,7 @@ const summaryRow = (type, index, title, windows, selected) =>
 function editorHTML(draft, type, index) {
   const weekly = type === "week";
   const item = weekly ? { windows: draft.weekly[index] } : draft.exceptions[index];
-  const label = weekly ? weekdays[index] : rlText("日期例外", "Date exception");
+  const label = weekly ? weekdays()[index] : rlText("日期例外", "Date exception");
   return '<section class="availability-inline-editor" data-' + type + '="' + index + '">' +
     '<h3>' + esc(label) + '</h3>' +
     (weekly ? '' : '<label>' + rlText("日期", "Date") +
@@ -262,7 +262,7 @@ export async function renderAvailability(valid = () => true) {
         '</p><div class="availability-summary">' +
         weekOrder.map(index => {
           const open=selected===index;
-          return summaryRow("week",index,weekdays[index],draft.weekly[index],open)+(open?editorHTML(draft,"week",index):"");
+          return summaryRow("week",index,weekdays()[index],draft.weekly[index],open)+(open?editorHTML(draft,"week",index):"");
         }).join("") + '</div>' :
         '<div class="panel-heading"><div><h2>' + rlText("特定日期","Specific dates") + '</h2><p>' +
         rlText("覆盖当天的每周规则。休假可不设时段。","Override weekly hours for individual dates. Leave holidays without time ranges.") +
@@ -355,7 +355,7 @@ export async function renderAvailability(valid = () => true) {
   function checkDraft() {
     let errorIndex = null, errorView = "week";
     try {
-      for(let i=0;i<7;i++){errorIndex=i;validateWindows(draft.weekly[i],weekdays[i]);}
+      for(let i=0;i<7;i++){errorIndex=i;validateWindows(draft.weekly[i],weekdays()[i]);}
       errorView="exception";const seen=new Set();
       for(let i=0;i<draft.exceptions.length;i++){
         errorIndex=i;
