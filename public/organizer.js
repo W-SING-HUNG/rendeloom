@@ -1,4 +1,3 @@
-import { candidateFields } from "./candidate-fields.js";
 import { captureCompose, composeChanged, restoreCompose, restoredMessage } from "./compose-draft.js";
 import { t as rlText } from "./i18n.js";
 import { compactDisclosureOpen, bindCompactDisclosure } from "./mobile-flow.js";
@@ -136,7 +135,9 @@ export async function dashboard(valid = () => true) {
 }
 export async function compose(valid = () => true) {
   const navigation=state.navigationDraft,expectedAccount=state.user?.id;
-  const {workspaces=[]}=await api("/api/workspaces");
+  const [{workspaces=[]},{candidateFields}]=await Promise.all([
+    api("/api/workspaces"),import("./candidate-fields.js")
+  ]);
   if (!valid()) return;
   const wid = new URL(location.href).searchParams.get("workspace");
   const base=localDate(Date.now(),TZ), optionalState={compactOpen:false};
@@ -223,10 +224,10 @@ export async function compose(valid = () => true) {
     rows = $("#date-rows");
   bindCompactDisclosure($(".compose-extra", f), optionalState);
   const getSlots = candidateFields(f, rows, {
-    addButton: $("#addslot"), min: 2, max: 32, initial: [1, 2], increment: 1, base, draftRows:draft?.rows,
+    addButton: $("#addslot"), min: 2, max: 32, initial: [1, 2], increment: 1, base, draftRows:draft?.rows,draftState:draft?.candidateState,valid,
   });
   restoreCompose(f,draft);
-  calendarCheck=mountCandidateCalendarCheck({form:f,rows,before:rows,kind:"poll",action:"create",valid,allowed:()=>state.user?.id===expectedAccount,
+  calendarCheck=mountCandidateCalendarCheck({form:f,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind:"poll",action:"create",valid,allowed:()=>state.user?.id===expectedAccount,
     read:()=>({entries:candidateCalendarRows(rows,f.elements.timezone.value),duration:Number(f.elements.duration.value),sessions:1})});
   if(!baseline && !draft)baseline=captureCompose(f,rows);
   if(recovered)f.insertAdjacentHTML("beforebegin",restoredMessage());

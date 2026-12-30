@@ -1,12 +1,17 @@
 import { t as rlText } from "./i18n.js";
 import { $, $$, ic, localDate, wallToISO } from "./ui.js";
-import { focusVisible } from "./mobile-flow.js";
-import { dateShift, nonOverlappingCount } from "./lifecycle-ui.js";
+import { focusVisible, bindCandidateFormFocus } from "./mobile-flow.js";
+import { candidateList, bindCandidateBatch, candidateRowValues, candidateInstant } from "./candidate-list.js";
+import { dateShift, nonOverlappingCount, deadlineFromForm } from "./lifecycle-ui.js";
 
 // Both creation flows use the same editing and correction behavior.
-export function candidateFields(form, rows, { addButton, min, max, initial, increment, base, draftRows }) {
+export function candidateFields(form, rows, { addButton, min, max, initial, increment, base, draftRows, draftState, valid=()=>true }) {
   const timezone = form.elements.timezone;
-  let checked = [], issueNode, issueField;
+  let checked = [], issueNode, issueField, list;
+  let touched=draftState?.touched??!!draftRows;
+  rows.dataset.candidateTouched=String(touched);
+  function markTouched(){touched=true;rows.dataset.candidateTouched="true";list?.clearUndo();}
+  bindCandidateFormFocus(form);
 
   function clearIssue() {
     if (!issueNode) return;
@@ -26,8 +31,9 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
     issueNode.id = "candidate-issue";
     issueNode.className = group ? "form-error" : "form-error slot-issue";
     issueNode.textContent = message;
+    list?.expand();
     if (group) {
-      addButton.after(issueNode);
+      (addButton.closest(".candidate-actions")||addButton).after(issueNode);
       issueNode.tabIndex = -1;
     } else {
       parent.append(issueNode);
@@ -51,7 +57,7 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
     });
     addButton.disabled = size >= max;
   }
-  function add(date, time = "18:00") {
+  function add(date, time = "18:00", renumber=true) {
     if (rows.children.length >= max) return;
     const row = document.createElement("div");
     row.className = "slot-input";
@@ -64,16 +70,18 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
     $(".remove", row).onclick = () => {
       if (rows.children.length <= min) return;
       const neighbour = row.nextElementSibling || row.previousElementSibling;
-      clearIssue(); row.remove(); numberRows();
+      markTouched();clearIssue(); row.remove(); numberRows();list?.render();
       focusVisible($('[name="date"]', neighbour));
     };
-    numberRows();
+    if(renumber)numberRows();
     return row;
   }
   if (Array.isArray(draftRows) && draftRows.length >= min && draftRows.length <= max)
     for (const row of draftRows) add(row.date,row.time);
   else for (const offset of initial) add(dateShift(base, offset));
+  list=candidateList({form,rows,addButton,initiallyCompact:!!draftState?.compact});
   addButton.onclick = () => {
+    list.expand();markTouched();
     const last = rows.lastElementChild;
     const date = $('[name="date"]', last).value || base;
     const row = add(dateShift(date, increment), $('[name="time"]', last).value || "18:00");
@@ -82,10 +90,45 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
       focusVisible($('[name="date"]', row));
     }
   };
-  rows.addEventListener("input", clearIssue);
-  timezone.addEventListener("change", clearIssue);
-  form.elements.sessionCount?.addEventListener("change", clearIssue);
-  form.elements.duration?.addEventListener("change", clearIssue);
+  for(const type of ["input","change"])rows.addEventListener(type,()=>{markTouched();clearIssue();});
+  for(const field of [timezone,form.elements.sessionCount,form.elements.duration])
+    field?.addEventListener("change",()=>{list.clearUndo();clearIssue();});
+  function readDeadline(){
+    try{return deadlineFromForm(new FormData(form),timezone.value);}
+    catch{return null;}
+  }
+  function restoreRows(snapshot){
+    clearIssue();rows.replaceChildren();
+    for(const row of snapshot.rows)add(row.date,row.time,false);
+    touched=snapshot.touched;rows.dataset.candidateTouched=String(touched);
+    numberRows();list.restoreMode(snapshot.compact);
+  }
+  bindCandidateBatch(list.batch,()=>{
+    const current=candidateRowValues(rows),last=current.at(-1),first=current[0];
+    return {
+      timezone:timezone.value,min,max,pristine:!touched,
+      initialDate:first?.date,initialTime:last?.time||"18:00",replyDeadline:readDeadline(),
+      valid:()=>valid()&&form.isConnected&&!form.dataset.busy,
+      getExisting:()=>[...rows.children].map(row=>({start:candidateInstant(row,timezone.value)})),
+      apply(mode,plan){
+        const previous={rows:candidateRowValues(rows),touched,compact:list.isCollapsed()};
+        clearIssue();
+        if(mode==="replace")rows.replaceChildren();
+        let firstNew;
+        for(const item of plan.add){
+          const row=add(item.date,item.time,false);
+          firstNew ||= row;
+        }
+        touched=true;rows.dataset.candidateTouched="true";numberRows();
+        list.afterBatch({
+          message:mode==="replace"
+            ?rlText("已替换为 "+plan.add.length+" 个候选时段。","Replaced with "+plan.add.length+" candidate times.")
+            :rlText("已添加 "+plan.add.length+" 个候选时段。","Added "+plan.add.length+" candidate times."),
+          restore:()=>restoreRows(previous),firstNew,
+        });
+      },
+    };
+  });
   form.addEventListener("submit", event => {
     if (form.dataset.busy) return;
     clearIssue(); checked = [];

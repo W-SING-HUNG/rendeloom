@@ -1,6 +1,7 @@
 import { t } from "./i18n.js";
-import { $, $$, api, state, dt, esc, ic, bindForm, errbox, confirmAction, localDate, wallToISO, durationLabel, toast, formError, copy } from "./ui.js";
+import { $, $$, api, state, dt, esc, ic, bindForm, errbox, confirmAction, localDate, clock, wallToISO, durationLabel, toast, formError, copy } from "./ui.js";
 import { focusVisible } from "./mobile-flow.js";
+import { candidateList, bindCandidateBatch, candidateRowValues, candidateInstant } from "./candidate-list.js";
 import { isFutureCandidate } from "./candidate-ui.js";
 import { mountCandidateCalendarCheck, candidateCalendarRows, nonOverlappingCount } from "./lifecycle-ui.js";
 
@@ -9,7 +10,7 @@ const full = (slot, zone) => dt(slot.start, zone, {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "shortOffset",
 });
 export function openEditor({event: original, zone, base, kind, refresh, valid, invitation, getLatest, canCheckCalendar, trigger}) {
-  let event = original, submitted = false, lock = false, finishMessage = "", pending = new Set(), calendarCheck;
+  let event = original, submitted = false, lock = false, finishMessage = "", pending = new Set(), calendarCheck, list;
   const expectedAccount=state.user?.id;
   const maximum = kind === "series" ? 18 : 32;
   const minimum = kind === "series" ? Math.max(3, event.sessionCount) : 2;
@@ -53,6 +54,7 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
       "新增 " + used + " · 撤回 " + pending.size + " · 保存后 " + total + "/" + maximum + " 个候选",
       used + " new · " + pending.size + " withdrawn · " + total + "/" + maximum + " candidate times after saving");
     more.disabled = lock || allRows().length >= maximum;
+    if(list)list.batch.disabled=lock;
     save.disabled = lock || (!used && !pending.size);
   }
   function numberRows() {
@@ -64,7 +66,8 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
     });
     status();
   }
-  function addRow(date = "", time = "", move = false) {
+  function addRow(date = "", time = "", move = false, renumber=true) {
+    if(allRows().length>=maximum)return null;
     const row = document.createElement("div");
     row.className = "slot-input";
     row.innerHTML = '<label><span class="sr"></span><input type="date"></label><label><span class="sr"></span><input type="time"></label><button type="button" class="icon-btn remove">' + ic("no", 17) + "</button>";
@@ -73,11 +76,12 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
     rows.append(row);
     $("button", row).onclick = () => {
       const neighbor = row.nextElementSibling || row.previousElementSibling;
-      clearError(); row.remove(); numberRows();
+      list?.clearUndo();clearError(); row.remove(); numberRows();list?.render();
       focusVisible(neighbor ? $("input", neighbor) : more);
     };
-    numberRows();
+    if(renumber)numberRows();
     if (move) focusVisible($("input", row));
+    return row;
   }
   function buildExisting() {
     const closed = $("#candidate-closed-hint", d);
@@ -96,14 +100,14 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
       "</span><small>" + esc(t("撤回于 ", "Withdrawn ") + full({start:s.withdrawnAt}, zone)) + "</small></li>").join("");
     $$("#candidate-existing-items input", d).forEach(b => b.onchange = () => {
       if (b.checked) pending.add(b.value); else pending.delete(b.value);
-      clearError(); status();
+      list?.clearUndo();clearError(); status();
     });
     status();
     calendarCheck?.schedule();
   }
   function setLocked(value) {
     lock = value;
-    $$("input, #candidate-cancel, #candidate-new button", d).forEach(el => {
+    $$("input, #candidate-cancel, #candidate-new button, .candidate-actions button, .candidate-list-toggle, .candidate-compact-day, .candidate-batch-feedback button", d).forEach(el => {
       if (value) { el.dataset.candidateWasDisabled = String(el.disabled); el.disabled = true; }
       else { el.disabled = el.dataset.candidateWasDisabled === "true"; delete el.dataset.candidateWasDisabled; }
     });
@@ -115,14 +119,14 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
     issue.textContent = message;
     row.append(issue);
     field.setAttribute("aria-invalid", "true"); field.setAttribute("aria-describedby",[field.getAttribute("aria-describedby"),issue.id].filter(Boolean).join(" "));
-    focusVisible(field);
+    list?.expand();focusVisible(field);
   }
   const beforeSave = (e) => {
     if (lock) return;
     clearError();
     const reject = (row, field, msg) => {
       e.preventDefault(); e.stopImmediatePropagation();
-      if (field) fieldError(row, field, msg); else formError(form, msg);
+      if (field) fieldError(row, field, msg); else {list?.expand();formError(form, msg);}
     };
     const kept = event.slots.filter(s => !pending.has(s.id));
     const occupied = new Set(kept.map(s => Date.parse(s.start))), add = [];
@@ -185,6 +189,7 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
             d.close(); return;
           }
           event = fresh;
+          list?.clearUndo();
           pending = new Set([...pending].filter(id=>fresh.slots.some(s=>s.id===id && isFutureCandidate(fresh,s))));
           setLocked(false); buildExisting();
           throw Error(t("其他人已修改候选时间。已保留你的新时间，请检查最新列表后再保存。","Someone changed the candidate times. Your new entries are retained; review the latest list before saving."));
@@ -195,11 +200,16 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
       if (d.isConnected && d.open && lock) setLocked(false);
     }
   });
-  more.onclick = () => addRow("", "", true);
-  rows.addEventListener("input",()=>{clearError();status();});
+  more.onclick = () => {list?.expand();list?.clearUndo();addRow("", "", true);};
+  for(const type of ["input","change"])rows.addEventListener(type,()=>{list?.clearUndo();clearError();status();});
   d.addEventListener("cancel", e=>{if(lock || form.dataset.busy)e.preventDefault();});
   $("#candidate-cancel",d).onclick=()=>d.close();
+  const leave=()=>{if(!valid()&&d.open)d.close();};
+  window.addEventListener("popstate",leave);
+  window.addEventListener("hashchange",leave);
   d.addEventListener("close",()=>{
+    window.removeEventListener("popstate",leave);
+    window.removeEventListener("hashchange",leave);
     calendarCheck?.dispose();
     d.remove();
     if (!valid()) return;
@@ -216,9 +226,43 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
       }
     }
   });
-  addRow(); buildExisting(); d.showModal();
+  addRow();
+  list=candidateList({form,rows,addButton:more,newTimes:true});
+  bindCandidateBatch(list.batch,()=>{
+    const raw=candidateRowValues(rows),last=raw.filter(row=>row.date||row.time).at(-1);
+    const first=event.slots.find(slot=>isFutureCandidate(event,slot));
+    return {
+      timezone:zone,min:minimum,max:maximum,published:true,replyDeadline:event.replyDeadline||null,
+      initialDate:last?.date||(first?localDate(Date.parse(first.start),zone):null),
+      initialTime:last?.time||(first?clock(first.start,zone):"18:00"),
+      valid:()=>valid()&&d.isConnected&&d.open&&!form.dataset.busy&&!lock&&state.user?.id===expectedAccount,
+      getExisting:()=>[
+        ...event.slots.filter(slot=>!pending.has(slot.id)),
+        ...allRows().filter(row=>$("input[type=date]",row).value||$("input[type=time]",row).value).map(row=>({start:candidateInstant(row,zone)})),
+      ],
+      apply(mode,plan){
+        const previous={rows:candidateRowValues(rows),compact:list.isCollapsed()};
+        clearError();
+        // Empty templates are not new times. Partly entered rows remain.
+        for(const row of allRows())if(!$("input[type=date]",row).value&&!$("input[type=time]",row).value)row.remove();
+        let firstNew;
+        for(const item of plan.add){const row=addRow(item.date,item.time,false,false);firstNew ||= row;}
+        numberRows();
+        list.afterBatch({
+          message:t("已添加 "+plan.add.length+" 个候选时段。","Added "+plan.add.length+" candidate times."),
+          firstNew,
+          restore:()=>{
+            clearError();rows.replaceChildren();
+            for(const row of previous.rows)addRow(row.date,row.time,false,false);
+            numberRows();list.restoreMode(previous.compact);
+          },
+        });
+      },
+    };
+  });
+  buildExisting(); d.showModal();
   if(canCheckCalendar?.())calendarCheck=mountCandidateCalendarCheck({
-    form,rows,before:rows,kind,action:"edit",valid:()=>valid()&&d.open,allowed:()=>state.user?.id===expectedAccount&&canCheckCalendar?.(),
+    form,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind,action:"edit",valid:()=>valid()&&d.open,allowed:()=>state.user?.id===expectedAccount&&canCheckCalendar?.(),
     read:()=>({duration:event.duration,sessions:kind==="series"?event.sessionCount:1,
       entries:[...candidateCalendarRows(rows,zone),...event.slots.filter(s=>!pending.has(s.id)&&isFutureCandidate(event,s))
         .map(s=>({start:s.start,element:$$("#candidate-existing-items input",d).find(input=>input.value===s.id)?.closest("label")}))]})

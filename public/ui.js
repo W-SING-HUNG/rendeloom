@@ -127,14 +127,16 @@ export function localDate(v, z = TZ) {
   const get = (k) => parts.find((x) => x.type === k).value;
   return get("year") + "-" + get("month") + "-" + get("day");
 }
+function wallTimeError(code, zh, en) {
+  return Object.assign(Error(t(zh, en)), { code });
+}
 export function wallToISO(date, time, zone) {
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || !/^\d\d:\d\d$/.test(time))
-    throw Error(
-      t("请填写完整的日期和时间。", "Enter a complete date and time."),
-    );
+    throw wallTimeError("invalid_wall_format",
+      "请填写完整的日期和时间。", "Enter a complete date and time.");
   const wall = Date.parse(date + "T" + time + ":00Z");
   if (!Number.isFinite(wall))
-    throw Error(t("日期格式无效。", "Enter a valid date."));
+    throw wallTimeError("invalid_wall_date", "日期格式无效。", "Enter a valid date.");
   const fmt = new Intl.DateTimeFormat("en-CA", {
     timeZone: zone,
     year: "numeric",
@@ -170,17 +172,13 @@ export function wallToISO(date, time, zone) {
     .map((o) => wall - o)
     .filter((t) => localDate(t, zone) === date && clock(t, zone) === time);
   if (possible.length !== 1)
-    throw Error(
-      possible.length
-        ? t(
-            "这个时间在夏令时切换时出现两次，请改选其他时间。",
-            "This local time occurs twice during a daylight-saving change. Choose another time.",
-          )
-        : t(
-            "这个当地时间不存在，请重新选择。",
-            "This local time does not exist. Choose another time.",
-          ),
-    );
+    throw possible.length
+      ? wallTimeError("ambiguous_wall_time",
+          "这个时间在夏令时切换时出现两次，请改选其他时间。",
+          "This local time occurs twice during a daylight-saving change. Choose another time.")
+      : wallTimeError("nonexistent_wall_time",
+          "这个当地时间不存在，请重新选择。",
+          "This local time does not exist. Choose another time.");
   return new Date(possible[0]).toISOString();
 }
 const paths = {

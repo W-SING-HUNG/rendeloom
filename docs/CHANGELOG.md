@@ -1,5 +1,17 @@
 # 版本说明 / Release notes
 
+## 1.11.0
+
+- 新建邀约和系列计划时，可通过「批量添加」选择多个日期和开始时间，一次加入候选。保留或替换当前候选时会显示明确的数量；已发出的邀约支持批量补充候选，原有回应仍保留。
+- 候选较多时，可按日期查看全部具体时间和日历冲突，并进入对应日期逐项编辑。最近一次批量添加可以撤销；无效、重复和超出数量限制的输入会在应用前明确提示。
+- 在窄屏表单中使用键盘切换输入时，避免当前焦点被固定导航遮挡。本次升级无需新增数据库迁移。
+
+### English
+
+- Select multiple dates and start times together when creating a group poll or series. Review how many candidates will be added or replaced before applying the selection. Existing invitations support adding candidates in batches while keeping saved responses.
+- Longer candidate lists can be summarized by date, including their exact times and calendar conflicts. Open a date to edit its original inputs. Undo the most recent batch operation; invalid or duplicate times and capacity limits are explained before applying the selection.
+- Keyboard navigation in narrow candidate forms keeps the active field visible below the fixed navigation. This release introduces no database migration.
+
 ## 1.10.0
 
 - 创建单次或系列邀约时，可以直接核对本人在 RendeLoom 日历里的已有安排，包括预约及前后留白、已定档活动和私人忙时段；本人编辑候选时间时也可使用。冲突标注与候选输入对应，组织者可调整或继续计划。最终确认仍按最新日程检查。

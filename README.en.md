@@ -45,6 +45,8 @@ These are screenshots of the running application, populated entirely with fictio
 
 [Mobile candidate calendar check](docs/screenshots/calendar-check-poll-mobile-en.webp) · [Desktop series calendar check](docs/screenshots/calendar-check-series-desktop-en.webp)
 
+[Desktop bulk date and time selection](docs/screenshots/candidate-batch-desktop-en.webp) · [Mobile candidate summary by date](docs/screenshots/candidate-summary-mobile-en.webp)
+
 A single responsive site works across phones, portrait and landscape tablets, and desktops. Compact workspace navigation leaves room for forms on smaller tablets; wider displays keep the sidebar. Touch layouts and orientation changes preserve an in-progress scheduling draft. On compact screens, appointments progress from date to available hour and exact time, then to details. Only actually available starts are offered; returning to the picker preserves entered information. Longer polls use a compact three-choice list. Weekly hours and date exceptions have separate editors and one save action. The calendar provides a selected-day shortcut, with less frequently used settings disclosed on demand.
 
 [834 × 1194 portrait tablet calendar](docs/screenshots/tablet-portrait.png) · [1180 × 820 landscape tablet workspace](docs/screenshots/tablet-landscape.png)
@@ -53,7 +55,7 @@ A single responsive site works across phones, portrait and landscape tablets, an
 
 | Need | RendeLoom |
 | --- | --- |
-| Find time together | Share candidate times and collect yes, maybe or no. Rank options around required attendees and confirm the result. |
+| Find time together | Enter candidate times directly or select multiple dates and start times in one batch. Review longer lists by date, share the invitation, collect yes/maybe/no and confirm the result. |
 | Plan recurring gatherings | Select 2–5 sessions in one invitation. Prefer fewer conflicts for required members and a more equitable distribution of confirmed attendance. Reuse event settings for new dates without reusing participants or private credentials. |
 | Check proposed times | Check commitments already recorded in your own RendeLoom calendar, including booking buffers; series plans show how many sessions fit without overlap. |
 | Adapt an open invitation | Add or withdraw future candidate times without replacing the invitation or existing responses. New times remain unanswered until each guest chooses. |

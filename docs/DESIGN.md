@@ -22,6 +22,12 @@ The month grid has one Tab stop. Arrow keys move by day or week, Home and End mo
 
 A new group poll can contain up to 32 candidate times. A multi-session plan can contain up to 18. On submission, an invalid time is identified next to the relevant input, including duplicate candidates or a local time that does not exist. The other values stay in place. Removing a candidate returns keyboard focus to an adjacent row. See [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html).
 
+### Propose multiple dates and times
+
+Keep the existing direct input for short lists. A separate bulk-date chooser allows an organizer to select non-consecutive dates, navigate across months and enter exact start times. Its calendar supports keyboard movement independent of selection. Show the proposed combinations and whether the operation adds to or replaces the current draft; apply changes only after confirmation and make the latest batch reversible. Validate all combinations using the same local-time conversion as direct entry. Do not silently move nonexistent or ambiguous local times, discard partial input, or shorten a list to fit its limit. A batch on a shared invitation adds new candidates; withdrawing existing candidates remains a separate, explicit action.
+
+A long candidate list may be summarized by date, preserving each exact time and corresponding calendar-conflict information. The summary is a view of the editable fields rather than a second copy of the schedule. Open a date to edit its original row, and reveal the relevant input when native or scheduling validation identifies an error. Keep focus clear of fixed navigation on compact screens. References: [Doodle group poll creation](https://help.doodle.com/en/articles/9457353-how-do-i-create-a-group-poll), [Rallly poll creation](https://support.rallly.co/polls/create), [WAI-ARIA date picker dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/), [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html), and [focus not obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html).
+
 ### Candidate revisions
 
 Keep a shared invitation stable when the organizer changes possible times. An unanswered time represents missing information, not availability or unavailability. Preserve saved answers for unchanged times, make only still-future unanswered choices easy to find, and give precise feedback when a saved page encounters a newer candidate list. Keep a withdrawn time distinct from a newly proposed time even if their start times match. References: [WCAG 2.2 redundant entry](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html) and [Doodle candidate editing](https://help.doodle.com/en/articles/9457348-how-do-i-edit-my-group-poll).
@@ -56,6 +62,8 @@ python scripts/check-viewport.py
 python scripts/check-home-choices.py
 python scripts/check-calendar-navigation.py
 python scripts/check-candidate-errors.py
+python scripts/check-calendar-candidates.py
+python scripts/check-candidate-batch.py
 python scripts/check-bilingual.py
 python scripts/check-tablet.py
 python scripts/check-accessibility.py

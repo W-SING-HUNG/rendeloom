@@ -88,6 +88,8 @@ jobs:
         run: python scripts/check-candidate-errors.py
       - name: Check candidate calendar previews and account changes
         run: python scripts/check-calendar-candidates.py
+      - name: Check bulk candidate selection, editing and keyboard navigation
+        run: python scripts/check-candidate-batch.py
       - name: Check calendar navigation and date selection
         run: python scripts/check-calendar-navigation.py
       - name: Run full availability, settings and session regressions

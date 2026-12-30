@@ -1,4 +1,3 @@
-import { candidateFields } from "./candidate-fields.js";
 import { mountCandidateCalendarCheck, candidateCalendarRows } from "./lifecycle-ui.js";
 import { captureCompose, composeChanged, restoreCompose, restoredMessage } from "./compose-draft.js";
 import { transferAction, bindResponseTransfer } from "./response-transfer-entry.js";
@@ -190,7 +189,9 @@ export async function renderSeriesHome(valid) {
 }
 export async function renderSeriesNew(valid) {
   const navigation=state.navigationDraft,expectedAccount=state.user?.id;
-  const spaces=await workspacesForWrite();
+  const [spaces,{candidateFields}]=await Promise.all([
+    workspacesForWrite(),import("./candidate-fields.js")
+  ]);
   if (!valid()) return;
   const preferred = new URL(location.href).searchParams.get("workspace"),
     today = localDate(Date.now(), TZ);
@@ -247,10 +248,10 @@ export async function renderSeriesNew(valid) {
     form = $("#series-create");
   bindCompactDisclosure($(".compose-extra", form), optionalState);
   const getSlots = candidateFields(form, rows, {
-    addButton: $("#series-add"), min: 3, max: 18, initial: [1, 3, 5, 8], increment: 2, base: today,draftRows:draft?.rows,
+    addButton: $("#series-add"), min: 3, max: 18, initial: [1, 3, 5, 8], increment: 2, base: today,draftRows:draft?.rows,draftState:draft?.candidateState,valid,
   });
   restoreCompose(form,draft);
-  calendarCheck=mountCandidateCalendarCheck({form,rows,before:rows,kind:"series",action:"create",valid,allowed:()=>state.user?.id===expectedAccount,
+  calendarCheck=mountCandidateCalendarCheck({form,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind:"series",action:"create",valid,allowed:()=>state.user?.id===expectedAccount,
     read:()=>({entries:candidateCalendarRows(rows,form.elements.timezone.value),duration:Number(form.elements.duration.value),sessions:Number(form.elements.sessionCount.value)})});
   if(!baseline && !draft)baseline=captureCompose(form,rows);
   if(recovered)form.insertAdjacentHTML("beforebegin",restoredMessage());

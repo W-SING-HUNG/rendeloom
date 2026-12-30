@@ -101,3 +101,24 @@ export function revealRecordedResponse(scope = document) {
   reveal(status.querySelector(".recorded-response-icon"), { kind: "confirmation" });
   return focused;
 }
+
+// Browser Tab scrolling can leave a focused control behind the compact
+// sticky workspace navigation. Correct only a real overlap in these forms.
+export function bindCandidateFormFocus(form){
+  form.addEventListener("focusin",event=>{
+    const target=event.target;
+    if(!(target instanceof HTMLElement)||target.closest("dialog[open]"))return;
+    requestAnimationFrame(()=>{
+      if(document.activeElement!==target||!target.isConnected)return;
+      const nav=document.querySelector("#app-navigation");
+      if(!nav||getComputedStyle(nav).position!=="sticky")return;
+      const rect=target.getBoundingClientRect(),bar=nav.getBoundingClientRect();
+      const x=rect.left+rect.width/2;
+      const y=Math.max(0,bar.top+1,rect.top+1);
+      if(x<bar.left||x>bar.right||y>=Math.min(rect.bottom,bar.bottom,innerHeight))return;
+      const hit=document.elementFromPoint(x,y);
+      if(hit&&nav.contains(hit))
+        window.scrollBy({top:rect.top-bar.bottom-8,behavior:"instant"});
+    });
+  });
+}

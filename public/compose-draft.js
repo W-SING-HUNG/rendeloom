@@ -11,12 +11,14 @@ export function captureCompose(form, rows) {
         ? form.elements[key].dataset.missingWorkspace
         : form.elements[key].value])),
     rows:[...rows.children].map(row=>({date:$('[name="date"]',row).value,time:$('[name="time"]',row).value})),
+    candidateState:{touched:rows.dataset.candidateTouched==="true",compact:rows.dataset.candidateCompact==="true"},
     extraOpen:!!$(".compose-extra",form)?.open,
     deadlineOpen:!!form.elements.deadlineDate?.closest("details")?.open,
   };
 }
 export function composeChanged(left,right) {
-  return JSON.stringify(left.fields)!==JSON.stringify(right.fields) || JSON.stringify(left.rows)!==JSON.stringify(right.rows);
+  return JSON.stringify(left.fields)!==JSON.stringify(right.fields) || JSON.stringify(left.rows)!==JSON.stringify(right.rows) ||
+    JSON.stringify(left.candidateState)!==JSON.stringify(right.candidateState);
 }
 export function restoreCompose(form,draft) {
   if(!draft)return;
