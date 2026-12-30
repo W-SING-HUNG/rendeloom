@@ -264,6 +264,10 @@ def viewer_scope(browser,origin,series):
     finally:owner.close();viewer.close();outsider.close()
 
 def assert_guard_layout(page,field):
+    # Capture the active page, preserving the actual guard after tab activation.
+    page.bring_to_front()
+    expect(page.locator("#account-check")).to_be_visible()
+    page.wait_for_function("document.visibilityState==='visible'",timeout=3000)
     # Removing visibility alone is insufficient for full-page rendering in
     # some engines. Require the retained private DOM to have no layout boxes.
     assert page.locator("#main").evaluate("e=>getComputedStyle(e).display==='none' && e.inert && !e.getClientRects().length && [...e.querySelectorAll('*')].every(n=>!n.getClientRects().length)")
