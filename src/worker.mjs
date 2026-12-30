@@ -13,7 +13,8 @@ import {
 } from "./calendar-subscription.mjs";
 import { localizedError } from "./error-locales.mjs";
 import { bookings } from "./bookings.mjs";
-import { auth, getUser } from "./auth.mjs";
+import { auth } from "./auth.mjs";
+import { resolveAccountContext } from "./account-context.mjs";
 import { polls } from "./polls.mjs";
 import { json, fail, HttpError } from "./http.mjs";
 
@@ -139,8 +140,9 @@ export function createWorker(assets) {
             )
               fail(415, "请使用 JSON 格式提交。", "invalid_type");
           }
-          const ctx = { user: await getUser(req, env), execCtx };
-          return (
+          const scope = await resolveAccountContext(req,env);
+          const ctx = {user:scope.user,accountMode:scope.mode,modernContext:scope.modern,execCtx};
+          const result = (
             (await auth(req, env, ctx)) ||
             (await workspaces(req, env, ctx)) ||
             (await account(req, env, ctx)) ||
@@ -165,6 +167,15 @@ export function createWorker(assets) {
               404,
             )
           );
+          // Only successful explicitly scoped reads/writes disclose which
+          // account (or none) authorized this particular response. Never
+          // reveal a different account in a precondition error.
+          if(scope.tag!==null && result.ok){
+            const headers=new Headers(result.headers);
+            headers.set("X-RL-Account",scope.tag);
+            return new Response(result.body,{status:result.status,headers});
+          }
+          return result;
         }
         if (!["GET", "HEAD"].includes(req.method))
           fail(405, "此操作不受支持。", "method_not_allowed");

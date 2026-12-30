@@ -1,5 +1,5 @@
 import { t, localizedLink, localizedValues } from "./i18n.js";
-import { $, $$, esc, ic, api, state } from "./ui.js";
+import { $, $$, esc, ic, accountApi, state } from "./ui.js";
 import { revealSequence, cancelMotion } from "./motion.js";
 
 const navigationGroups = localizedValues(() => [
@@ -94,7 +94,7 @@ export function unreadBadgeLabel(count) {
     : "";
 }
 function updateInboxBadge(count) {
-  if (!state.user || !$("#app-navigation")) return;
+  if (!state.identityKnown || !state.user || !$("#app-navigation")) return;
   const label = unreadBadgeLabel(count);
   for (const badge of $$("[data-inbox-badge]")) {
     badge.textContent = label;
@@ -115,10 +115,11 @@ export async function refreshInboxBadge() {
   const user = state.user?.id,
     aside = $("#app-navigation"),
     version = ++inboxRevision;
-  if (!user || !aside) return;
+  if (!user || !aside || !state.identityKnown) return;
+  const read=accountApi(()=>aside.isConnected&&version===inboxRevision,user);
   updateInboxBadge(null);
   try {
-    const info = await api("/api/inbox?limit=1");
+    const info = await read("/api/inbox?limit=1");
     if (
       state.user?.id === user &&
       aside.isConnected &&
@@ -129,15 +130,12 @@ export async function refreshInboxBadge() {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("rl:inbox-updated", (e) => {
-    if (location.pathname === "/inbox" && state.user && $("#app-navigation")) {
+    if (location.pathname === "/inbox" && state.identityKnown && state.user && $("#app-navigation")) {
       ++inboxRevision;
       updateInboxBadge(e.detail?.unreadCount);
     }
   });
-  window.addEventListener("focus", refreshInboxBadge);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") refreshInboxBadge();
-  });
+
 }
 export function setAppShell(path, authenticated) {
   const body = document.body;

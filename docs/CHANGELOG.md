@@ -1,5 +1,17 @@
 # 版本说明 / Release notes
 
+## 1.12.0
+
+- 已登录页面的私人读取、保存、团队管理、账户设置和日历下载与打开页面时的账户一致。其他标签切换账户时，旧页面重新核对登录状态；不同账号的未提交内容不会写入新账户。
+- 私人日历文件、账户导出、恢复码和新生成的私人订阅与团队邀请链接，在交付时再次核对账户。独立来宾凭据和公开活动链接继续使用原有权限，不因同浏览器的登录身份改变而被替换。
+- 来宾预约的私人管理凭据独立验证；即使预约发起人在同一浏览器登录，错误或已撤销的来宾凭据也不能用于查看或修改预约。现代浏览器的账户登录与会话变更按顺序处理，原会话的注销响应不会清除后来建立的会话。本次升级无需新增数据库迁移。
+
+### English
+
+- Account-specific reads, saves, team management, settings and calendar downloads are bound to the account that opened the page. When another tab changes the signed-in account, the page verifies the session again instead of saving another account's unfinished entries.
+- Private calendar files, account exports, recovery codes and newly generated private subscription and team invitation links check the account again before being delivered. Independent guest credentials and public event links keep their own access permissions when the signed-in account changes.
+- Booking management using a private guest credential verifies that credential independently, including when the host is signed in to the same browser. An invalid or revoked guest credential cannot view or modify a booking. Cooperating browser tabs serialize account session changes, and ending an earlier session does not clear a later valid session. This release introduces no database migration.
+
 ## 1.11.0
 
 - 新建邀约和系列计划时，可通过「批量添加」选择多个日期和开始时间，一次加入候选。保留或替换当前候选时会显示明确的数量；已发出的邀约支持批量补充候选，原有回应仍保留。

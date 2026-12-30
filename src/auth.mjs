@@ -150,7 +150,7 @@ async function principalToken(req) {
   const v = cookie(req, sessionName(req));
   return typeof v === "string" && /^[0-9a-f]{64}$/.test(v) ? hash(v) : null;
 }
-export async function getUser(req, env) {
+export async function getUser(req, env,{expectedAccount=null}={}) {
   const token = await principalToken(req);
   if (!token) return null;
   const t = now(),
@@ -161,6 +161,8 @@ export async function getUser(req, env) {
       t,
     );
   if (!user) return null;
+  // Do not record device activity for a rejected stale-account request.
+  if(expectedAccount!==null && user.id!==expectedAccount)return exposed(user);
   if (user.last_seen_at == null || user.last_seen_at <= t - 900) {
     const activity = sql(
       env.DB,
@@ -296,8 +298,11 @@ export async function auth(req, env, ctx) {
         "DELETE FROM auth_sessions WHERE token_hash=?",
         token,
       ).run();
+    // The request's session has already been revoked. A delayed response
+    // must not clear a newer browser cookie from another signed-in account.
+    // Legacy clients retain their existing cookie-clearing behavior.
     return json({ ok: true }, 200, {
-      "Set-Cookie": tokenCookie(req, "", 0),
+      ...(ctx.modernContext ? {} : {"Set-Cookie": tokenCookie(req, "", 0)}),
       "Cache-Control": "no-store",
     });
   }
@@ -407,8 +412,11 @@ export async function auth(req, env, ctx) {
       u.auth_version,
     ).run();
     if (!res.meta.changes) noSession();
+    // The request's session has already been revoked. A delayed response
+    // must not clear a newer browser cookie from another signed-in account.
+    // Legacy clients retain their existing cookie-clearing behavior.
     return json({ ok: true }, 200, {
-      "Set-Cookie": tokenCookie(req, "", 0),
+      ...(ctx.modernContext ? {} : {"Set-Cookie": tokenCookie(req, "", 0)}),
       "Cache-Control": "no-store",
     });
   }

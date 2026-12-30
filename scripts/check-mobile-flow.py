@@ -173,8 +173,14 @@ with TemporaryDirectory(prefix='rl15-poll-team-') as tmp:
       pane=host.locator(sel);assert not pane.evaluate('e=>e.open')
       click(pane.locator('summary'));assert pane.evaluate('e=>e.open')
       if sel=='#calendar-actions':
-       href=pane.locator('a[download]').get_attribute('href');assert href.startswith('/api/calendar.ics?')
-       assert 'BEGIN:VCALENDAR' in owner.request.get(base+href).text()
+       control=pane.locator('#download-calendar');assert control.evaluate('e=>e.tagName==="BUTTON"')
+       control.focus()
+       with host.expect_download() as download,host.expect_response(lambda response:'/api/calendar.ics?' in response.url and response.request.method=='GET') as reply:
+        control.press('Enter')
+       assert reply.value.ok and reply.value.request.headers.get('x-rl-context')=='1'
+       assert download.value.suggested_filename=='rendeloom-calendar.ics'
+       assert b'BEGIN:VCALENDAR' in download.value.path().read_bytes()
+       assert control.evaluate('e=>e===document.activeElement')
       else:assert pane.locator('#subscription-form select').count()==3
       click(pane.locator('summary'));assert not pane.evaluate('e=>e.open')
      # Two-stage appointment screen, ordinary and dense/full calendars. All

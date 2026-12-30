@@ -9,7 +9,8 @@ import {
   ic,
   kicker,
   esc,
-  api,
+  accountApi,
+  visitorApi,
   state,
   go,
   bindForm,
@@ -127,6 +128,7 @@ function restoreFocus(sel) {
 
 /** A space is not a guest invitation. Only authenticated members have access. */
 export async function renderWorkspaces(valid = () => true) {
+  const api = accountApi(valid);
   const { workspaces } = await api("/api/workspaces");
   if (!valid()) return;
   put(
@@ -225,6 +227,7 @@ export async function renderWorkspaces(valid = () => true) {
 }
 
 export async function renderWorkspace(id, valid = () => true) {
+  const api = accountApi(valid);
   const base = endpoint(id);
   let current = await api(base),
     generated = null,
@@ -258,13 +261,14 @@ export async function renderWorkspace(id, valid = () => true) {
       rlText("团队空间", "Team spaces"),
     );
   }
-  async function reload(focus = "") {
+  async function reload(focus = "",newInvite=null) {
     if (!inScope()) return;
     const beforeRole = current.workspace.role;
     try {
       const fresh = await api(base);
       if (!inScope()) return;
       if (fresh.workspace.role !== beforeRole) clearCache();
+      if(newInvite){await api.verify();if(!inScope())return;generated=newInvite;}
       current = fresh;
       draw();
       if (focus) restoreFocus(focus);
@@ -489,13 +493,14 @@ export async function renderWorkspace(id, valid = () => true) {
           role: fd.get("role"),
         });
         if (!valid()) return;
-        generated = res;
-        await reload("#team-copy");
-        toast(rlText("邀请链接已生成", "Invitation link created"));
+        await reload("#team-copy",res);
+        if(inScope())toast(rlText("邀请链接已生成", "Invitation link created"));
       });
-    $("#team-copy")?.addEventListener("click", () =>
-      copy(invitationLink(generated.token)),
-    );
+    $("#team-copy")?.addEventListener("click", async()=>{
+      const currentInvite=generated;
+      try{await api.verify();if(inScope()&&generated===currentInvite)await copy(invitationLink(currentInvite.token));}
+      catch(error){if(inScope())toast(error.message);}
+    });
     if ($("#team-rename"))
       bindForm($("#team-rename"), async (fd) => {
         const name = String(fd.get("name") || "").trim();
@@ -814,14 +819,19 @@ export async function renderWorkspace(id, valid = () => true) {
 }
 
 export async function renderWorkspaceInvitation(token, valid = () => true) {
+  const account = state.identityKnown ? state.user : null, accept = account ? accountApi(valid, account.id) : null;
+  if(account)state.accountBoundView=true;
+  const guest = visitorApi(valid);
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(token))
     throw Error(
       rlText("邀请链接不完整。", "The invitation link is incomplete."),
     );
-  const info = await api(
+  const info = await guest(
     "/api/workspaces/invitation/" + encodeURIComponent(token),
   );
   if (!valid()) return;
+  if(accept)await accept.verify();
+  if(!valid())return;
   const target = "/join/" + encodeURIComponent(token),
     role = roleName(info.role);
   put(
@@ -857,9 +867,9 @@ export async function renderWorkspaceInvitation(token, valid = () => true) {
         " 团队成员可以看到你的称呼。</p>",
         " Team members can see your display name.</p>",
       ) +
-      (state.user
+      (account
         ? rlText("<p>当前账户：<strong>", "<p>Current account: <strong>") +
-          esc(state.user.name) +
+          esc(account.name) +
           '</strong></p><form id="team-accept">' +
           errbox +
           nativeButton(
@@ -869,6 +879,7 @@ export async function renderWorkspaceInvitation(token, valid = () => true) {
           ) +
           "</form>"
         : '<div class="actions">' +
+          (!state.identityKnown?'<button type="button" id="team-check-account" class="btn quiet">'+esc(rlText("重新核对账户","Check account again"))+'</button>':"") +
           linkButton(
             "/login?next=" + encodeURIComponent(target),
             rlText("登录后加入", "Sign in to join"),
@@ -888,9 +899,18 @@ export async function renderWorkspaceInvitation(token, valid = () => true) {
       ),
     rlText("加入团队空间", "Join team space"),
   );
+  const check=$("#team-check-account");
+  if(check)check.onclick=async()=>{
+    check.disabled=true;
+    try{
+      const result=await state.recheckAccount({react:false,force:true});
+      if(valid()&&result.known)go(target);
+      else if(valid())toast(rlText("暂时无法确认登录状态，请重试。","Could not check your session. Try again."));
+    }finally{if(check.isConnected)check.disabled=false;}
+  };
   if ($("#team-accept"))
     bindForm($("#team-accept"), async () => {
-      const { workspace } = await api("/api/workspaces/accept", "POST", {
+      const { workspace } = await accept("/api/workspaces/accept", "POST", {
         token,
       });
       if (valid()) {

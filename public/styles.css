@@ -2052,3 +2052,20 @@ dialog input {
   .agreement-meter i.filled { background: Highlight; forced-color-adjust: none; }
   .suite-hero .hero-copy .selection-rail button[aria-pressed="true"] { border-color: Highlight; }
 }
+
+/* A real session recheck leaves the original form in memory, but unavailable. */
+.account-check:not(.in-dialog) {
+  position:fixed; z-index:120; inset:0; display:grid; place-items:center;
+  padding:20px; background:var(--bg, #f8faf9);
+}
+.account-check .panel { width:min(100%, 420px); margin:0; max-height:calc(100dvh - 40px); overflow:auto; }
+.account-check .panel h2 { margin-top:0; }
+.account-check.in-dialog .panel { padding:0; border:0; box-shadow:none; overflow:visible; max-height:none; }
+@media(max-width:380px) {
+  .account-check .actions { display:grid; grid-template-columns:1fr; }
+  .account-check .actions .btn { width:100%; }
+}
+
+.invitation-account-check { flex-wrap:wrap; align-items:center; }
+.invitation-account-check span { flex:1 1 220px; }
+.invitation-account-check .btn { flex:none; }

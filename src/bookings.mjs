@@ -1,3 +1,4 @@
+import { accountContextRequired } from "./account-context.mjs";
 import { readJSON, json, fail, randomId } from "./http.mjs";
 import { field } from "./polls.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
@@ -681,7 +682,13 @@ export async function bookings(req, env, ctx) {
     )
       fail(405, "不支持此操作。");
     const data = await readJSON(req);
-    if (!owner) {
+    const hasKey=Object.hasOwn(data,"key");
+    if(ctx.modernContext && ((ctx.accountMode==="visitor"&&!hasKey)||(ctx.accountMode==="account"&&hasKey)))
+      accountContextRequired();
+    // A supplied private receipt credential must be valid even when the
+    // browser is also signed in as the host. Owner actions omit the key.
+    const accountOwner=owner&&!hasKey;
+    if (!accountOwner) {
       const key = keyInput(data.key),
         digest = await bookingKey(key);
       if (!b || b.key_hash !== digest) missing();
@@ -782,7 +789,7 @@ export async function bookings(req, env, ctx) {
         return json({ ok: true, changed: true, booking: bookingView(changed) });
       const latest = await loadBooking(id);
       if (!latest) missing();
-      if (!owner && latest.anonymized_at) removed();
+      if (!accountOwner && latest.anonymized_at) removed();
       if (latest.status !== "confirmed" || latest.start_ms <= Date.now())
         notMovable();
       if (latest.start_ms === start)
@@ -800,7 +807,7 @@ export async function bookings(req, env, ctx) {
     ).run();
     const live = await loadBooking(id);
     if (!live) missing();
-    if (!owner && live.anonymized_at) removed();
+    if (!accountOwner && live.anonymized_at) removed();
     if (live.status !== "cancelled")
       fail(409, "已结束的预约不能取消。", "booking_not_cancellable");
     return json({ ok: true, booking: bookingView(live) });

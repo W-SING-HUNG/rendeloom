@@ -9,8 +9,21 @@ import {
   esc,
   durationLabel,
   api,
+  accountApi,
+  setAuthenticatedUser,
+  state,
   safeNext,
 } from "../public/ui.js";
+function mockVerifiedAccount() {
+  const previous=globalThis.location, oldUser=state.user, oldKnown=state.identityKnown, oldEpoch=state.accountEpoch;
+  const id="a".repeat(32);
+  globalThis.location={href:"https://rendeloom.example/",origin:"https://rendeloom.example"};
+  setAuthenticatedUser({id,name:"Reader"},{announce:false});
+  return {id,request:accountApi(()=>true,id),restore(){
+    if(previous===undefined)delete globalThis.location;else globalThis.location=previous;
+    Object.assign(state,{user:oldUser,identityKnown:oldKnown,accountEpoch:oldEpoch});
+  }};
+}
 test("wall clock selects the same instant across half-hour and quarter-hour zones", () => {
   for (const [ymd, t, z, iso] of [
     ["2027-01-01", "00:00", "Asia/Shanghai", "2026-12-31T16:00:00.000Z"],
@@ -48,21 +61,27 @@ test("visitor content is escaped and meeting durations read naturally", () => {
   assert.match(day("2099-05-05T00:00:00Z", "UTC"), /2099/);
 });
 test("frontend DELETE uses the same JSON request contract as other mutations", async () => {
-  const original = globalThis.fetch;
+  const original = globalThis.fetch, fixture=mockVerifiedAccount();
   let sent = [];
   globalThis.fetch = async (url, options) => {
     sent.push(options);
-    return Response.json({ ok: true });
+    if(new URL(url).pathname==="/api/me")return Response.json({user:{id:fixture.id}});
+    return Response.json({ ok: true },{headers:{"X-RL-Account":fixture.id}});
   };
   try {
-    await api("/api/polls/mine", "DELETE");
+    await fixture.request("/api/polls/"+"b".repeat(32), "DELETE");
     await api("/api/me");
     assert.equal(sent[0].headers["Content-Type"], "application/json");
     assert.deepEqual(JSON.parse(sent[0].body), {});
     assert.equal(sent[1].body, undefined);
     assert.equal(sent[1].credentials, "same-origin");
+    assert.equal(sent[0].headers["X-RL-Context"],"1");
+    assert.equal(sent[0].headers["X-RL-Expected-Account"],fixture.id);
+    assert.equal(Object.hasOwn(sent[1].headers,"X-RL-Expected-Account"),false);
+    assert.equal(sent.length,3);
+    assert.equal(sent[2].credentials,"same-origin");
   } finally {
-    globalThis.fetch = original;
+    globalThis.fetch = original;fixture.restore();
   }
 });
 test("post-login destination is restricted to internal product paths", () => {
@@ -140,7 +159,7 @@ test("a native share sheet cancellation never copies or transmits; unsupported p
   assert.deepEqual(copied, [info.url, info.url]);
 });
 test("network timeouts preserve uncertainty about writes and do not retry them", async () => {
-  const save = globalThis.fetch;
+  const save = globalThis.fetch, fixture=mockVerifiedAccount();
   let attempts = 0;
   globalThis.fetch = (_, opt) =>
     new Promise((_, reject) => {
@@ -152,12 +171,12 @@ test("network timeouts preserve uncertainty about writes and do not retry them",
   try {
     await assert.rejects(api("/api/me", "GET", undefined, 3), /连接超时/);
     await assert.rejects(
-      api("/api/polls", "POST", {}, 3),
+      fixture.request("/api/polls", "POST", {}, 3),
       /先刷新查看是否已保存/,
     );
     assert.equal(attempts, 2);
   } finally {
-    globalThis.fetch = save;
+    globalThis.fetch = save;fixture.restore();
   }
 });
 
@@ -362,15 +381,18 @@ test("receipt recovery performs a read-only key lookup and refuses external or d
     receiptPath({ managePath: "https://bad.test" + good }, key),
   );
   assert.throws(() => receiptPath({ managePath: good }, "f".repeat(64)));
-  const original = globalThis.fetch,
+  const original = globalThis.fetch, originalLocation=Object.getOwnPropertyDescriptor(globalThis,"location"),
     calls = [];
+  Object.defineProperty(globalThis,"location",{value:new URL("https://booking.example.invalid/"),configurable:true});
   try {
     globalThis.fetch = async (url, opts) => {
       calls.push([url, opts]);
-      return Response.json({ ok: true, managePath: good });
+      return Response.json({ ok: true, managePath: good },{headers:{"X-RL-Account":"none"}});
     };
     assert.equal(await lookupReceipt(id, key), good);
-    assert.equal(calls[0][0], "/api/book/" + id + "/receipt");
+    assert.equal(new URL(calls[0][0]).pathname, "/api/book/" + id + "/receipt");
+    assert.equal(calls[0][1].headers["X-RL-Context"],"1");
+    assert.equal(calls[0][1].headers["X-RL-Expected-Account"],"visitor");
     assert.equal(calls[0][1].method, "POST");
     assert.deepEqual(JSON.parse(calls[0][1].body), { key });
     globalThis.fetch = async () =>
@@ -388,6 +410,7 @@ test("receipt recovery performs a read-only key lookup and refuses external or d
     assert.equal(canResetAttempt({ status: 500 }), false);
   } finally {
     globalThis.fetch = original;
+    if(originalLocation)Object.defineProperty(globalThis,"location",originalLocation);else delete globalThis.location;
   }
 });
 
@@ -580,24 +603,28 @@ test("locale selection is explicit, backwards compatible and keeps machine date/
 test("API requests send the exact chosen language without altering request semantics", async () => {
   const { setLocale } = await import("../public/i18n.js");
   const saved = globalThis.fetch,
-    requests = [];
+    requests = [], fixture=mockVerifiedAccount();
   try {
     globalThis.fetch = async (url, opts) => {
       requests.push(opts);
-      return Response.json({ ok: true });
+      if(new URL(url).pathname==="/api/me")return Response.json({user:{id:fixture.id}});
+      return Response.json({ ok: true },{headers:{"X-RL-Account":fixture.id}});
     };
     setLocale("en");
     await api("/api/me");
-    await api("/api/polls", "DELETE", {});
+    await fixture.request("/api/polls/"+"b".repeat(32), "DELETE", {});
     setLocale("zh");
     await api("/api/me");
     assert.equal(requests[0].headers["X-RL-Language"], "en");
     assert.equal(requests[0].body, undefined);
     assert.equal(requests[1].headers["Content-Type"], "application/json");
     assert.deepEqual(JSON.parse(requests[1].body), {});
-    assert.equal(requests[2].headers["X-RL-Language"], "zh-CN");
+    assert.equal(requests[2].headers["X-RL-Language"], "en");
+    assert.equal(requests[3].headers["X-RL-Language"], "zh-CN");
+    assert.equal(requests.length,4);
+    assert.equal(requests[1].headers["X-RL-Expected-Account"],fixture.id);
   } finally {
-    globalThis.fetch = saved;
+    globalThis.fetch = saved;fixture.restore();
     setLocale("zh");
   }
 });

@@ -208,7 +208,9 @@ export async function account(req, env, ctx) {
     return json(
       { ok: true },
       200,
-      row.token_hash === token ? { "Set-Cookie": tokenCookie(req, "", 0) } : {},
+      // Revoking the request's current session already invalidates its token.
+      // Leave any newer browser cookie untouched if this response arrives late.
+      !ctx.modernContext && row.token_hash === token ? { "Set-Cookie": tokenCookie(req, "", 0) } : {},
     );
   }
   if (p === "/api/account/export" && m === "POST") {

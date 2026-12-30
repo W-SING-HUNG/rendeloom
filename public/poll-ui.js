@@ -8,6 +8,7 @@ import {
   kicker,
   esc,
   api,
+  invitationScope,
   state,
   go,
   bindForm,
@@ -84,11 +85,13 @@ export async function pollPage(id, valid = () => true) {
   const navigation=state.navigationDraft;
   const demo = id === null,
     base = demo ? "" : "/api/polls/" + encodeURIComponent(id);
-  let current = await api(demo ? "/demo-data.json" : base);
-  // Read the invitation and account in parallel. Establish the account
-  // before enabling a response that may later be remembered in this document.
-  if(!demo)await state.authReady;
+  let scope=demo?null:await invitationScope(base,valid);
+  let current=demo?await api("/demo-data.json"):scope.data;
   if (!valid()) return;
+  const visitorRequest=scope?.visitor;
+  let needsAccountReview=!demo&&(!state.identityKnown||scope.review);
+  const setViewScope=()=>{if(!demo&&valid())state.accountBoundView=!!scope?.account&&(!!current.isOwner||!!current.workspace);};
+  setViewScope();
   const original = demo ? current : null;
   const guestShareState = { compactOpen: false };
   if (demo) current = tallyDemo(original);
@@ -99,7 +102,7 @@ export async function pollPage(id, valid = () => true) {
     detailsDraft = null, answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false,
     recoveredDraft=false, responseChangedNotice="";
   const responseId=()=>current.mine?.id||null;
-  const savedName=()=>current.mine?.name || state.user?.name || "";
+  const savedName=()=>current.mine?.name || (scope?.host?state.user?.name:"") || "";
   const savedDraft=()=>activeDraft(current.poll,current.mine?.choices);
   const remembered=!demo ? navigation?.take("vote-poll") : null;
   if(remembered && repliesOpen(current.poll) && remembered.responseId===responseId()){
@@ -117,7 +120,10 @@ export async function pollPage(id, valid = () => true) {
   };
   const reload = async (options={}) => {
     const previousId=responseId();
-    current = demo ? tallyDemo(original) : await api(base);
+    current = demo ? tallyDemo(original) : await scope.read(base);
+    if(!demo && scope.account)scope=current.isOwner?{...scope,host:scope.read}
+      :current.workspace?{...scope,host:null}:{...scope,host:null,account:null,read:visitorRequest};
+    setViewScope();
     const identityChanged=previousId!==responseId();
     if(options.accountRecovered&&valid()){
       // Choices entered before the account could be identified cannot be
@@ -165,8 +171,40 @@ export async function pollPage(id, valid = () => true) {
     if(!valid())return;
     markResponseChanged(previousId);draw();focusVisible($("#response-changed-notice"));
   }
+  function resetAccountDraft(unverified=false) {
+    const hadDraft=!!state.captureDraft?.read();
+    draft=null;detailsDraft=null;candidateDraftStale=false;recoveredDraft=false;navigation?.forget();
+    if(state.captureDraft)state.captureDraft.owner=state.user?.id||null;
+    if(hadDraft)responseChangedNotice=unverified
+      ?rlText("先前未确认账户时填写的选择未保留，请重新填写。","Choices entered before your account was confirmed were not retained. Please review your response.")
+      :rlText("登录账号已更换，请核对当前回应。","Your signed-in account changed. Review the current response.");
+  }
+  if(!demo)state.onAccountChanged=()=>{
+    if(!valid()||scope?.account)return;
+    resetAccountDraft();needsAccountReview=true;draw();
+  };
+  async function checkManagementAccount(button) {
+    if(!valid()||!button.isConnected)return;
+    button.disabled=true;
+    const priorOwner=state.captureDraft?.owner, oldId=responseId();
+    try {
+      capture();
+      const verified=await state.recheckAccount();
+      if(!valid())return;
+      if(!verified.known)throw Error(rlText("暂时无法核对账户，仍可正常回应。","Could not check your account. You can still respond."));
+      const next=await invitationScope(base,valid);
+      if(!valid())return;
+      if(priorOwner!==(state.user?.id||null))resetAccountDraft(true);
+      scope=next;current=next.data;setViewScope();needsAccountReview=false;
+      if(oldId!==responseId()&&draft)markResponseChanged(oldId);
+      if(current.isOwner)tab="results";
+      draw();focusVisible($("#main h1"));
+    } catch(error) { if(valid())toast(error.message); }
+    finally {if(button.isConnected)button.disabled=false;}
+  }
   function draw() {
-    if (!valid()) return;
+    if (!valid() || (scope?.account && (!state.identityKnown || state.user?.id!==scope.account))) return;
+    const accountRequest=scope?.host;
     rememberCompactDisclosure($("#guest-share"), guestShareState);
     if ($("#candidate-answered")) answeredExpanded = $("#candidate-answered").open;
     if ($("#candidate-profile")) profileExpanded = $("#candidate-profile").open;
@@ -183,7 +221,7 @@ export async function pollPage(id, valid = () => true) {
       rows = ranking
         .map((r) => ({ ...r, slot: p.slots.find((s) => s.id === r.slotId) }))
         .filter((r) => r.slot),
-      selected = draft || mine || { name: state.user?.name || "", choices: {} };
+      selected = draft || mine || { name:savedName(), choices: {} };
     const best = rows.find(
       (r) =>
         (demo || isFutureCandidate(p,r.slot)) &&
@@ -486,6 +524,7 @@ export async function pollPage(id, valid = () => true) {
           : "") +
         banner +
         (!demo ? replyNotice(p, zone) : "") +
+        (guest && needsAccountReview ? '<div class="notice invitation-account-check"><span>'+esc(rlText("需要管理这份邀约？请核对当前登录状态。你仍可正常回应。","Need to manage this poll? Check your account. You can still respond."))+'</span><button class="btn quiet small" type="button" id="check-invitation-account">'+esc(rlText("核对账户","Check account"))+'</button></div>':"") +
         (recoveredDraft ? restoredMessage() : "") +
         (responseChangedNotice ? '<p id="response-changed-notice" class="draft-restored" role="status">' + esc(responseChangedNotice) + "</p>" : "") +
         tabs +
@@ -494,7 +533,8 @@ export async function pollPage(id, valid = () => true) {
         "</section>",
       p.title,
     );
-    if(!demo)bindResponseTransfer({base,route:"/p/"+encodeURIComponent(id),mine,event:p,valid,
+    $("#check-invitation-account")?.addEventListener("click",e=>checkManagementAccount(e.currentTarget));
+    if(!demo)bindResponseTransfer({base,route:"/p/"+encodeURIComponent(id),mine,event:p,valid,request:visitorRequest,
       getMine:()=>current.mine,refresh:reload,onSourceChanged:()=>restoreResponseStatus(mine?.id||null),
       hasUnsavedDraft:()=>!!state.captureDraft?.read(),
       onClaimed:()=>{
@@ -504,7 +544,7 @@ export async function pollPage(id, valid = () => true) {
       }});
     if (host && !demo && (tab === "results" || tab === "host"))
       bindCandidateEditor({ event:p, zone, base, kind:"poll", refresh:reload, valid, invitation:invitation.url,
-        getLatest:()=>current.isOwner ? current.poll : null,canCheckCalendar:()=>!!current.canMove });
+        getLatest:()=>current.isOwner ? current.poll : null,canCheckCalendar:()=>!!current.canMove,account:scope.account,request:accountRequest });
     $("#review-new-times")?.addEventListener("click",()=>{ tab="vote"; draw(); focusVisible($(".candidate-response-notice")); });
     if (!demo && host && tab === "host")
       bindLifecycle({
@@ -513,11 +553,11 @@ export async function pollPage(id, valid = () => true) {
         urlPrefix: "/p/",
         workspace: current.workspace,
         refresh: reload,
-        valid,
+        valid,request:accountRequest,
       });
     const move = $("#move-poll");
     if (move)
-      api("/api/workspaces")
+      accountRequest("/api/workspaces")
         .then(({ workspaces = [] }) => {
           if (!move.isConnected) return;
           $("select", move).innerHTML =
@@ -545,7 +585,7 @@ export async function pollPage(id, valid = () => true) {
               ))
             )
               return;
-            await api(base + "/workspace", "PUT", {
+            await accountRequest(base + "/workspace", "PUT", {
               workspaceId: fd.get("workspaceId") || null,
             });
             await reload();
@@ -616,7 +656,7 @@ export async function pollPage(id, valid = () => true) {
         if (demo) demoBallot = { id: "self", name, choices };
         else {
           try {
-            await api(base + "/ballot", "PUT", { name, choices, candidateRevision:p.candidateRevision,responseId:mine?.id||null });
+            await visitorRequest(base + "/ballot", "PUT", { name, choices, candidateRevision:p.candidateRevision,responseId:mine?.id||null });
           } catch (error) {
             if(error.code==="response_changed"){await restoreResponseStatus(mine?.id||null);return;}
             if (error.code !== "candidates_changed") throw error;
@@ -654,7 +694,7 @@ export async function pollPage(id, valid = () => true) {
             return;
           try {
             if (demo) demoBallot = null;
-            else await api(base + "/ballot", "DELETE", {responseId:mine?.id||null});
+            else await visitorRequest(base + "/ballot", "DELETE", {responseId:mine?.id||null});
             draft = null; candidateDraftStale = false;recoveredDraft=false;responseChangedNotice="";navigation?.forget();
             await reload();
             toast(rlText("回应已撤回", "Response withdrawn"));
@@ -678,7 +718,7 @@ export async function pollPage(id, valid = () => true) {
             return;
           b.disabled = true;
           try {
-            await api(base + "/finalize", "POST", { slotId: slot.id, candidateRevision:p.candidateRevision });
+            await accountRequest(base + "/finalize", "POST", { slotId: slot.id, candidateRevision:p.candidateRevision });
             await reload();
             toast(rlText("时间已定好", "Time confirmed"));
           } catch (e) {
@@ -696,7 +736,7 @@ export async function pollPage(id, valid = () => true) {
         (b.onchange = async () => {
           b.disabled = true;
           try {
-            await api(
+            await accountRequest(
               base + "/people/" + encodeURIComponent(b.dataset.person),
               "PUT",
               { required: b.checked },
@@ -727,7 +767,7 @@ export async function pollPage(id, valid = () => true) {
             return;
           b.disabled = true;
           try {
-            await api(
+            await accountRequest(
               base + "/people/" + encodeURIComponent(person.id),
               "DELETE",
             );
@@ -766,7 +806,7 @@ export async function pollPage(id, valid = () => true) {
         )
           return;
         try {
-          const latest = await api(base);
+          const latest = await accountRequest(base);
           if (!valid()) return;
           current = latest;
           detailsDraft = {
@@ -788,7 +828,7 @@ export async function pollPage(id, valid = () => true) {
         const inputs = $$("input, textarea", editor);
         inputs.forEach((i) => (i.readOnly = true));
         try {
-          await api(base + "/details", "PUT", payload);
+          await accountRequest(base + "/details", "PUT", payload);
         } catch (e) {
           if (e.status === 409) {
             detailsDraft.conflict = true;
@@ -824,7 +864,7 @@ export async function pollPage(id, valid = () => true) {
         )
           return;
         try {
-          await api(base + "/reopen", "POST", {});
+          await accountRequest(base + "/reopen", "POST", {});
           tab = "results";
           await reload();
           toast(rlText("已重新开放回应", "Responses reopened"));
@@ -844,7 +884,7 @@ export async function pollPage(id, valid = () => true) {
         )
           return;
         try {
-          await api(base, "DELETE");
+          await accountRequest(base, "DELETE");
           go("/dashboard");
           toast(rlText("邀约已删除", "Poll deleted"));
         } catch (e) {

@@ -1,4 +1,4 @@
-import { $, api, esc, toast, dt, TZ, publicLink, canShareInvitation } from "./ui.js";
+import { $, esc, toast, dt, TZ, publicLink, canShareInvitation } from "./ui.js";
 import { t } from "./i18n.js";
 import { focusVisible } from "./mobile-flow.js";
 import { repliesOpen } from "./lifecycle-ui.js";
@@ -44,7 +44,7 @@ function message(d,text,error=false){
   if(error){region.tabIndex=-1;focusVisible(region);}
 }
 const region='<p data-transfer-status class="hint" role="status" aria-live="polite" hidden></p>';
-export function openIssue({base,route,mine,event,valid,trigger,refresh,onSourceChanged}){
+export function openIssue({base,route,mine,event,valid,trigger,refresh,onSourceChanged,request}){
   let generated=null, busy=false;
   const d=dialog(t("在其他设备继续","Continue on another device"),
     '<p>'+esc(t("创建一条仅供自己使用的转移链接。它只包含已保存的回应；成功接收后，原设备将不能再修改该回应。","Create a transfer link for yourself. Only saved responses transfer. After a successful transfer, this device can no longer edit that response."))+'</p>'+
@@ -61,7 +61,7 @@ export function openIssue({base,route,mine,event,valid,trigger,refresh,onSourceC
     generated=null;$("#transfer-generated",d).hidden=true;$("#transfer-generated",d).replaceChildren();
     message(d,t("正在创建转移链接…","Creating transfer link…"));
     try{
-      const created=await api(base+"/response-transfer","POST",{responseId:mine.id});
+      const created=await request(base+"/response-transfer","POST",{responseId:mine.id});
       if(!d.isConnected||!valid())return;
       if(created.ballotId!==mine.id || !codePattern.test(created.code||"") || !Number.isFinite(Date.parse(created.expiresAt))) {
         await onSourceChanged?.();
@@ -109,7 +109,7 @@ export function openIssue({base,route,mine,event,valid,trigger,refresh,onSourceC
     }finally{busy=false;if(d.isConnected){generate.disabled=false;generate.removeAttribute("aria-busy");}}
   };
 }
-export function openClaim({base,event,pending,getMine,refresh,valid,onClaimed,consume,hasUnsavedDraft}){
+export function openClaim({base,event,pending,getMine,refresh,valid,onClaimed,consume,hasUnsavedDraft,request}){
   const existing=getMine();
   const invalid=!codePattern.test(pending.code||"")||!idPattern.test(pending.ballotId||"");
   const owns=existing&&existing.id===pending.ballotId;
@@ -165,7 +165,7 @@ export function openClaim({base,event,pending,getMine,refresh,valid,onClaimed,co
     message(d,acknowledged?t("正在读取回应…","Loading response…"):t("正在接收回应…","Receiving response…"));
     try{
       if(!acknowledged){
-        const response=await api(base+"/response-claim","POST",{code:pending.code,responseId:pending.ballotId});
+        const response=await request(base+"/response-claim","POST",{code:pending.code,responseId:pending.ballotId});
         if(!d.isConnected||!valid())return;
         if(!response.ok||response.ballotId!==pending.ballotId)throw Error(t("转移结果与链接不一致，请重新打开邀请核对。","The transfer result did not match the link. Reopen the invitation and review the response."));
         confirmedId=response.ballotId;acknowledged=true;consume();

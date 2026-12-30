@@ -1,4 +1,4 @@
-import { $, $$, api, state, confirmAction } from "./ui.js";
+import { $, $$, accountApi, state, confirmAction } from "./ui.js";
 import { t } from "./i18n.js";
 import { nonOverlappingCount, candidateCalendarShell } from "./lifecycle-ui.js";
 
@@ -7,8 +7,8 @@ const debounce = 550;
 
 const keyFor=(starts,duration)=>JSON.stringify([duration,starts]);
 
-export function candidateCalendarCheck({form,rows,before,read,allowed,valid,kind,action,shell}) {
-  const owner=state.user?.id;
+export function candidateCalendarCheck({form,rows,before,read,allowed,valid,kind,action,shell,account,request:transport}) {
+  const owner=account,api=transport||accountApi(valid,owner);
   const live=()=>!!owner && state.user?.id===owner && form.isConnected && valid() && allowed();
   if(!live())return null;
   const {region,status,again}=shell||candidateCalendarShell(before);
@@ -113,7 +113,7 @@ export function candidateCalendarCheck({form,rows,before,read,allowed,valid,kind
           !Array.isArray(output.conflicts) || output.conflicts.length!==input.starts.length ||
           output.conflicts.some(value=>typeof value!=="boolean"))throw Error("Invalid calendar response");
         result={ok:true,byStart:new Map(input.starts.map((start,index)=>[start,output.conflicts[index]])),received:Date.now()};
-      }catch(error){result={ok:false,accountChanged:error.code==="calendar_account_changed"||error.status===401,received:Date.now()};}
+      }catch(error){result={ok:false,accountChanged:error.code==="calendar_account_changed"||error.code==="account_context_changed"||error.status===401,received:Date.now()};}
       if(!active())return null;
       cache.delete(input.key);
       cache.set(input.key,result);

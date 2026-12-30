@@ -75,28 +75,38 @@ test("exact local-day indexes match a simple interval oracle across 5,000 events
 
 test("an in-flight month navigation and subscription lookup never access DOM after route departure",async()=>{
  const {renderCalendar}=await import("../public/calendar-ui.js");
- const savedFetch=globalThis.fetch,originalDocument=Object.getOwnPropertyDescriptor(globalThis,"document");
+ const {state,setAuthenticatedUser}=await import("../public/ui.js");
+ const account="a".repeat(32),oldIdentity={user:state.user,identityKnown:state.identityKnown,accountEpoch:state.accountEpoch};
+ const savedFetch=globalThis.fetch,originalDocument=Object.getOwnPropertyDescriptor(globalThis,"document"),
+   originalLocation=Object.getOwnPropertyDescriptor(globalThis,"location");
+ setAuthenticatedUser({id:account});
+ Object.defineProperty(globalThis,"location",{value:new URL("https://calendar.example.invalid/calendar"),configurable:true});
  let alive=true,lateDOM=0,monthRequest=0,navReject,subscriptionResolve;
  const check=()=>{if(!alive){lateDOM++;throw Error("Stale route touched unmounted DOM");}};
  function node(){return {disabled:false,value:"UTC",dataset:{},focus(){check();},hasAttribute(){check();return false;},setAttribute(){check();},removeAttribute(){check();},addEventListener(){check();}};}
  const controls={"#cal-prev":node(),"#cal-next":node(),"#cal-today":node(),"#cal-zone":node(),"#cal-date-toggle":node(),"#cal-date-form":node(),"#cal-specific-date":node()};
- const sampleDay=node();sampleDay.dataset.day="2027-01-01";
+ const sampleDay=node(),downloadNode=node();sampleDay.dataset.day="2027-01-01";
  const panel={...node(),querySelectorAll(){check();return [...Object.values(controls),sampleDay];}};
  let html="";
  const main={...node(),get innerHTML(){check();return html;},set innerHTML(v){check();html=v;},firstElementChild:null};
  const doc={
    activeElement:null,
-   querySelector(s){check();if(s==="#main")return main;if(s===".calendar-panel")return panel;return controls[s]??null;},
+   querySelector(s){check();if(s==="#main")return main;if(s===".calendar-panel")return panel;if(s==="#download-calendar")return downloadNode;return controls[s]??null;},
    querySelectorAll(s){check();return s==="[data-day]"?[sampleDay]:[];},
    getElementById(){check();return null;},
    set title(v){check();}
  };
  Object.defineProperty(globalThis,"document",{value:doc,configurable:true});
- globalThis.fetch=(path)=>{
-   if(path==="/api/calendar/subscription")return new Promise(resolve=>{subscriptionResolve=resolve;});
-   if(String(path).startsWith("/api/calendar?")){
+ const scopedResponse=body=>Response.json(body,{headers:{"X-RL-Account":account}});
+ globalThis.fetch=(path,opts)=>{
+   if(new URL(path).pathname==="/api/me"){assert.equal(opts.headers["X-RL-Context"],"1");return Promise.resolve(Response.json({user:{id:account}}));}
+   assert.equal(opts.headers["X-RL-Context"],"1");
+   assert.equal(opts.headers["X-RL-Expected-Account"],account);
+   const url=new URL(path);
+   if(url.pathname==="/api/calendar/subscription")return new Promise(resolve=>{subscriptionResolve=resolve;});
+   if(url.pathname==="/api/calendar"&&url.search){
       monthRequest++;
-      if(monthRequest===1)return Promise.resolve(Response.json({events:[],dateRanges:[]}));
+      if(monthRequest===1)return Promise.resolve(scopedResponse({events:[],dateRanges:[]}));
       return new Promise((resolve,reject)=>{navReject=reject;});
    }
    throw Error("Unexpected request");
@@ -109,11 +119,12 @@ test("an in-flight month navigation and subscription lookup never access DOM aft
    assert.ok(navReject);assert.ok(Object.values(controls).every(x=>x.disabled));assert.equal(sampleDay.disabled,true);
    alive=false;
    navReject(new TypeError("simulated network failure"));
-   subscriptionResolve(Response.json({subscription:null}));
+   subscriptionResolve(scopedResponse({subscription:null}));
    await new Promise(resolve=>setImmediate(resolve));
    assert.equal(lateDOM,0);assert.equal(monthRequest,2);
  }finally{
-   globalThis.fetch=savedFetch;
+   globalThis.fetch=savedFetch;Object.assign(state,oldIdentity);
+   if(originalLocation)Object.defineProperty(globalThis,"location",originalLocation);else delete globalThis.location;
    if(originalDocument)Object.defineProperty(globalThis,"document",originalDocument);else delete globalThis.document;
  }
 });

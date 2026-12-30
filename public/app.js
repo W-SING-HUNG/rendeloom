@@ -4,6 +4,8 @@ import {
   $$,
   state,
   api,
+  setAuthenticatedUser,
+  waitForAccountCheck,
   chrome,
   main,
   kicker,
@@ -11,6 +13,7 @@ import {
   linkButton,
   errorPanel,
   go,
+  toast,
 } from "./ui.js";
 import { setAppShell } from "./app-shell.js";
 import { cancelMotion } from "./motion.js";
@@ -112,7 +115,7 @@ export function resolveRoute(path) {
     return { render: moduleView(booking, "renderBookingPage", id) };
   if (kind === "booking")
     return {
-      private: !location.hash,
+      private: !new URLSearchParams(location.hash.slice(1)).has("key"),
       render: moduleView(booking, "renderBookingManage", id),
     };
   if (kind === "join")
@@ -189,14 +192,14 @@ const preserve = (focusHref) => {
   const previous = navMemory.get(activeEntry) || {};
   navMemory.set(activeEntry, {
     ...previous,
-    y: window.scrollY,
+    y: accountOverlay?.pageScroll.y ?? window.scrollY,
     ...(focusHref ? { focusHref } : {}),
   });
 };
 window.addEventListener(
   "scroll",
   () => {
-    if (!routing) preserve();
+    if (!routing && !accountOverlay) preserve();
   },
   { passive: true },
 );
@@ -237,16 +240,19 @@ document.addEventListener("click", (e) => {
   preserve(a.getAttribute("href"));
   go(pathOf(url) + url.search);
 });
-async function route({ initial = false, restore = null, historyReturn=false } = {}) {
+async function route({ initial = false, restore = null, historyReturn=false,identityVerified=false } = {}) {
   routing = true;
+  releaseAccountOverlay();
   state.formTouched = false;
   state.translateVote = null;
+  state.onAccountChanged=null;
   state.captureDraft=null;
   const token = ++state.generation,
     valid = () => token === state.generation;
   const path = pathOf(location),
     view = resolveRoute(path);
   state.path = path;
+  state.accountBoundView=!!view?.private;
   if(state.responseTransfer){
     if(state.responseTransfer.path!==path ||
       (state.responseTransfer.entry!==undefined && state.responseTransfer.entry!==activeEntry))state.responseTransfer=null;
@@ -254,7 +260,7 @@ async function route({ initial = false, restore = null, historyReturn=false } = 
   }
   state.navigationDraft=draftAccess(activeEntry,path,historyReturn);
   chrome();
-  setAppShell(path, !!view?.private && !!state.user);
+  setAppShell(path, !!view?.private && state.identityKnown && !!state.user);
   main().setAttribute("aria-busy", "true");
   const loadingStatus=$("#page-loading-status");
   if(loadingStatus)loadingStatus.textContent=t("正在加载页面","Loading page");
@@ -265,40 +271,33 @@ async function route({ initial = false, restore = null, historyReturn=false } = 
     // Another tab may have signed out or signed in since the draft was left.
     // Check identity before exposing remembered private entries; no extra read
     // is needed when opening a fresh route or returning to a page without a draft.
-    if(historyReturn && navDrafts.has(activeEntry)) {
-      try {
-        await authReady;
-        if(!valid())return;
-        const {user}=await api("/api/me");
-        if(!valid())return;
-        authError=null;
-        if((user?.id||null)!==accountKey()){
-          state.user=user||null;alignDraftOwner();
-          chrome();setAppShell(path,!!view?.private&&!!state.user);
-        }
-      } catch {
-        if(!valid())return;
+    if(historyReturn && navDrafts.has(activeEntry) && !identityVerified) {
+      await waitForAccountCheck();
+      if(!valid())return;
+      const checked=await checkAccount({react:false});
+      if(!valid())return;
+      if(!checked.known) {
         errorPanel(t("暂时无法确认当前账户。未提交内容已保留，请重新加载后继续。","The current account could not be checked. Your unsent entries are kept. Retry to continue."));
         $("#again").onclick=()=>route({restore,historyReturn:true});
         return;
       }
+      setAppShell(path,!!view?.private&&!!state.user);
     }
     if (view?.private) {
-      await authReady;
+      await waitForAccountCheck();
       if (!valid()) return;
-      if (authError && !state.user)
-        throw Error(
-          t(
-            "暂时无法确认登录状态。请检查网络后重新加载。",
-            "Could not check your session. Check your connection and reload.",
-          ),
-        );
+      if (!state.identityKnown) {
+        errorPanel(t("暂时无法确认登录状态。请检查网络后重新加载。","Could not check your session. Check your connection and reload."));
+        $("#again").onclick=async()=>{await checkAccount({react:false});if(valid())route({restore,historyReturn});};
+        return;
+      }
       if (!state.user) {
         history.replaceState(
           { ...history.state },
           "",
           "/login?next=" + encodeURIComponent(path + location.search),
         );
+        state.accountBoundView=false;
         setAppShell(path, false);
         await signIn(valid);
       } else {
@@ -307,7 +306,7 @@ async function route({ initial = false, restore = null, historyReturn=false } = 
       }
     } else if (view) {
       if (view.authAware) {
-        await authReady;
+        await waitForAccountCheck();
         if (!valid()) return;
       }
       await view.render(valid);
@@ -339,8 +338,9 @@ async function route({ initial = false, restore = null, historyReturn=false } = 
   } catch (e) {
     if (!valid()) return;
     if (e.status === 401) {
-      state.user = null;
+      setAuthenticatedUser(null,{announce:false});
       chrome();
+      state.accountBoundView=false;
       setAppShell(path, false);
       history.replaceState(
         { ...history.state },
@@ -362,20 +362,175 @@ async function route({ initial = false, restore = null, historyReturn=false } = 
     }
   }
 }
-state.authLoading = true;
-let authError = null;
-const authReady = api("/api/me")
-  .then(({ user }) => {
-    if (!state.user) state.user = user;
-  })
-  .catch((e) => {
-    authError = e;
-  })
-  .finally(() => {
-    state.authLoading = false;
-    chrome();
+// Account-change signals contain no account identity, credentials or data.
+// Re-read the authenticated account from the server before unlocking any UI.
+let accountCheck=null, checkVersion=0, accountOverlay=null;
+let accountChannel=null;
+try { accountChannel=new BroadcastChannel("rendeloom-account-context"); } catch {}
+function announceAccountChange() {
+  if(accountChannel) accountChannel.postMessage("changed");
+  else try {
+    localStorage.setItem("rl:account-context",crypto.randomUUID?.()||String(Date.now())+Math.random());
+    localStorage.removeItem("rl:account-context");
+  } catch {}
+}
+function suspendAccountView() {
+  if(!state.accountBoundView || accountOverlay) return;
+  const dialogs=$$("dialog[open]"),top=dialogs.at(-1),active=document.activeElement;
+  // A user may have scrolled away from the focused field. Do not pull that
+  // off-screen focus back into view and destroy their reading position.
+  const rect=active?.getBoundingClientRect();
+  const hit=rect&&rect.width&&rect.height&&rect.top>=0&&rect.left>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight
+    ?document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2):null;
+  const focus=hit&&(hit===active||active.contains(hit))?active:null;
+  const nodes=[main(),$("#app-navigation"),$("#head"),$("#foot"),$("#toast"),...dialogs.filter(d=>d!==top)].filter(Boolean);
+  const pageScroll={x:window.scrollX,y:window.scrollY};
+  // Removing old private layout must not change the same account's place in
+  // a long form or an open, independently scrolled dialog when it returns.
+  const scrollContainers=[],seen=new Set();
+  for(const root of [...nodes,...dialogs])for(const node of [root,...root.querySelectorAll("*")]) {
+    if(seen.has(node))continue;
+    seen.add(node);
+    if(node.scrollTop||node.scrollLeft)scrollContainers.push({node,x:node.scrollLeft,y:node.scrollTop});
+  }
+  const previous=nodes.map(node=>({node,visibility:node.style.visibility,display:node.style.display,inert:node.inert}));
+  // Inert and visibility alone do not remove descendants from all engines'
+  // full-page rendering. Remove the old layout entirely until reverified.
+  previous.forEach(({node})=>{node.style.display="none";node.style.visibility="hidden";node.inert=true;});
+  // Keep the top-layer dialog operable for an account-check retry without
+  // exposing or removing its original form and private content.
+  if(top)for(const node of Array.from(top.children)){
+    previous.push({node,visibility:node.style.visibility,display:node.style.display,inert:node.inert});
+    node.style.display="none";node.inert=true;
+  }
+  const guard=document.createElement("section");
+  guard.className="account-check"+(top?" in-dialog":"");guard.id="account-check";guard.tabIndex=-1;
+  guard.innerHTML='<div class="panel"><h2 id="account-check-title">'+t("正在确认账户","Checking your account")+'</h2><p id="account-check-description" role="status">'+t("正在确认当前登录状态。","Checking your current session.")+'</p></div>';
+  const attributes=["aria-label","aria-labelledby","aria-describedby"],
+    topMeta=top?Object.fromEntries(attributes.map(key=>[key,top.getAttribute(key)])):null,
+    accessible=top||guard;
+  accessible.removeAttribute("aria-label");
+  accessible.setAttribute("aria-labelledby","account-check-title");
+  accessible.setAttribute("aria-describedby","account-check-description");
+  if(top)top.prepend(guard);else{
+    guard.setAttribute("role","dialog");guard.setAttribute("aria-modal","true");
+    document.body.append(guard);
+  }
+  // The fixed fallback is a temporary modal too; the rest of the document
+  // is inert, and keyboard focus cannot escape to visually hidden content.
+  guard.addEventListener("keydown",e=>{
+    if(e.key!=="Tab")return;
+    const controls=$$("button:not(:disabled),a[href]",guard).filter(node=>node.getClientRects().length);
+    if(!controls.length){e.preventDefault();e.stopPropagation();guard.focus({preventScroll:true});return;}
+    const first=controls[0],last=controls.at(-1),active=document.activeElement;
+    if((e.shiftKey&&active===first)||(!e.shiftKey&&active===last)||active===guard){
+      e.preventDefault();e.stopPropagation();(e.shiftKey?last:first).focus({preventScroll:true});
+    }
   });
-state.authReady=authReady;
+  const keepDialog=e=>e.preventDefault();
+  top?.addEventListener("cancel",keepDialog);
+  accountOverlay={previous,guard,focus,top,topMeta,keepDialog,pageScroll,scrollContainers};
+  guard.focus({preventScroll:true});
+}
+function releaseAccountOverlay({discard=false}={}) {
+  const overlay=accountOverlay;accountOverlay=null;
+  if(!overlay)return;
+  overlay.top?.removeEventListener("cancel",overlay.keepDialog);
+  if(discard) {
+    for(const d of $$("dialog[open]"))d.close("cancel");
+    const oldToast=$("#toast");if(oldToast){oldToast.textContent="";oldToast.classList.remove("show");}
+  }
+  if(overlay.top&&overlay.topMeta)for(const [key,value] of Object.entries(overlay.topMeta))
+    if(value===null)overlay.top.removeAttribute(key);else overlay.top.setAttribute(key,value);
+  overlay.previous.forEach(({node,visibility,display,inert})=>{node.style.visibility=visibility;node.style.display=display;node.inert=inert;});
+  overlay.guard.remove();
+  if(!discard) {
+    if(overlay.focus?.isConnected)overlay.focus.focus({preventScroll:true});
+    for(const {node,x,y} of overlay.scrollContainers)if(node.isConnected){node.scrollLeft=x;node.scrollTop=y;}
+    window.scrollTo({left:overlay.pageScroll.x,top:overlay.pageScroll.y,behavior:"instant"});
+  }
+}
+function showAccountCheckFailure() {
+  if(!accountOverlay)return;
+  const guard=accountOverlay.guard;
+  guard.innerHTML='<div class="panel"><h2 id="account-check-title">'+t("暂时无法确认账户","Could not check your account")+'</h2><p id="account-check-description" role="status">'+t("当前内容已保留。请重新核对登录状态后继续。","Your entries are kept. Check your session again to continue.")+'</p><div class="actions"><button type="button" class="btn primary">'+t("重新核对","Check again")+'</button><a class="btn quiet" href="/">'+t("回到首页","Back to home")+'</a></div></div>';
+  $("button",guard).onclick=()=>checkAccount({suspend:true,react:true});
+  $("button",guard).focus({preventScroll:true});
+}
+window.addEventListener("rl:account-updated",e=>{
+  alignDraftOwner();
+  if(e.detail.announce)announceAccountChange();
+});
+function checkAccount({suspend=false,react=true,initial=false,force=false,signedOutDestination=null,announce=false}={}) {
+  if(suspend) {
+    // Hide old account data until this real identity check settles; the DOM
+    // and unsent fields remain intact when the same account returns.
+    suspendAccountView();state.identityKnown=false;chrome();
+  }
+  if(accountCheck&&!force)return accountCheck;
+  const version=++checkVersion,epoch=state.accountEpoch,prior=accountKey();
+  if(initial)state.authLoading=true;
+  const pending=(async()=>{
+    try {
+      const {user}=await api("/api/me", "GET", undefined, 8000);
+      if(version!==checkVersion || epoch!==state.accountEpoch)return {known:state.identityKnown,user:state.user,changed:false};
+      const changed=(user?.id||null)!==prior;
+      const bound=state.accountBoundView,discard=changed&&react&&bound;
+      if(discard){
+        // Invalidate handlers before exposing the newly verified account.
+        ++state.generation;state.translateVote=null;state.captureDraft=null;
+        releaseAccountOverlay({discard:true});
+        cancelMotion(main());main().replaceChildren();
+      }
+      setAuthenticatedUser(user,{announce});
+      state.authLoading=false;chrome();
+      if(discard){
+        setAppShell(state.path,false);
+        // Only a verified signed-out state may choose the auth action's
+        // destination; another signed-in account keeps the current page.
+        if(!user && ["/","/login"].includes(signedOutDestination))
+          history.replaceState({...history.state},"",signedOutDestination);
+        const updated=route({identityVerified:true}),generation=state.generation;
+        void updated.then(()=>{if(state.generation===generation)toast(t("登录账号已更换，页面已更新。","Your signed-in account changed. The page has been updated."));});
+      } else if(changed&&react)state.onAccountChanged?.();
+      else if(bound && state.user && !routing && resolveRoute(state.path)?.private) {
+        setAppShell(state.path,true);
+      }
+      // Restore the old scroll only after the verified header and rail have
+      // settled, so their layout cannot shift the recorded position.
+      if(!discard)releaseAccountOverlay();
+      return {known:true,user:state.user,changed};
+    } catch(e) {
+      if(version!==checkVersion || epoch!==state.accountEpoch)return {known:state.identityKnown,user:state.user,changed:false};
+      state.identityKnown=false;
+      showAccountCheckFailure();
+      return {known:false,user:null,changed:false};
+    } finally {
+      if(version===checkVersion){state.authLoading=false;chrome();}
+    }
+  })();
+  accountCheck=pending;state.authReady=pending;
+  pending.finally(()=>{if(accountCheck===pending)accountCheck=null;});
+  return pending;
+}
+state.recheckAccount=(options={})=>checkAccount({react:false,force:true,...options});
+const accountSignal=()=>checkAccount({suspend:true,react:true,force:true});
+if(accountChannel)accountChannel.onmessage=e=>{if(e.data==="changed")accountSignal();};
+window.addEventListener("storage",e=>{if(e.key==="rl:account-context"&&e.newValue)accountSignal();});
+window.addEventListener("rl:account-context-invalid",accountSignal);
+// Focus and restored tabs also verify when a cookie changed without a signal.
+let wasAway=false;
+function visibleCheck(){
+  if(document.hidden || !wasAway)return;
+  wasAway=false;accountSignal();
+}
+window.addEventListener("blur",()=>{wasAway=true;});
+window.addEventListener("focus",visibleCheck);
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden")wasAway=true;else visibleCheck();
+});
+window.addEventListener("pageshow",e=>{if(e.persisted)accountSignal();});
+checkAccount({initial:true,react:false});
 function historyNavigation(e,hashOnly=false) {
   const transfer=captureResponseTransfer();
   if(hashOnly && !transfer)return;

@@ -5,7 +5,11 @@ import { focusVisible } from "./mobile-flow.js";
 import {
   $,
   $$,
-  api,
+  accountApi,
+  visitorApi,
+  accountDownload,
+  visitorDownload,
+  saveFileBlob,
   put,
   esc,
   ic,
@@ -236,6 +240,7 @@ function editorFields(t) {
   );
 }
 export async function renderAppointmentTypes(valid = () => true) {
+  const api=accountApi(valid);
   let [{ types }, { schedule }] = await Promise.all([
     api("/api/appointment-types"),
     api("/api/availability"),
@@ -386,7 +391,13 @@ export async function renderAppointmentTypes(valid = () => true) {
       (b) => (b.onclick = () => open(b.dataset.editType)),
     );
     $$("[data-copy-type]").forEach(
-      (b) => (b.onclick = () => copy(publicLink(path(b.dataset.copyType)))),
+      (b) => (b.onclick = async () => {
+        const url=publicLink(path(b.dataset.copyType));
+        try{
+          await api.verify();
+          if(valid())await copy(url);
+        }catch(e){if(valid())toast(e.message);}
+      }),
     );
     $$("[data-close-type]").forEach(
       (b) =>
@@ -511,7 +522,7 @@ export function receiptPath(result, key) {
     );
   return path;
 }
-export async function lookupReceipt(id, key) {
+export async function lookupReceipt(id, key, api=visitorApi()) {
   if (!/^[a-f0-9]{32}$/.test(id) || !validKey(key))
     throw Error(
       rlText("预约编号不完整。", "The booking reference is incomplete."),
@@ -639,6 +650,7 @@ function guestForm(fields, selected, zone, pending, end) {
   );
 }
 export async function renderBookingPage(id, valid = () => true) {
+  const api=visitorApi(valid);
   let pending = loadPending(id),
     data = null,
     zone = TZ,
@@ -882,7 +894,7 @@ export async function renderBookingPage(id, valid = () => true) {
         const status = $("#receipt-status");
         status.textContent = rlText("正在检查…", "Checking…");
         try {
-          const target = await lookupReceipt(id, originalKey);
+          const target = await lookupReceipt(id, originalKey, api);
           if (!valid() || !check.isConnected || pending?.key !== originalKey)
             return;
           clearPending(id);
@@ -1248,6 +1260,7 @@ function bookingTime(b) {
   return bookingRange(b.start, null, TZ) + " · " + zoneLabel(TZ);
 }
 export async function renderBookings(valid = () => true) {
+  const api=accountApi(valid);
   let status = "all",
     offset = 0,
     items = [],
@@ -1396,34 +1409,12 @@ export async function renderBookings(valid = () => true) {
   }
   draw();
 }
-async function downloadCalendar(id, key) {
+async function downloadCalendar(id, key, download, valid) {
   const endpoint = "/api/bookings/" + encodeURIComponent(id) + "/calendar.ics";
-  if (!key) {
-    location.assign(endpoint);
-    return;
-  }
-  const resp = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify({ key }),
-    cache: "no-store",
-  });
-  if (!resp.ok)
-    throw Error(
-      rlText(
-        "无法下载日历，请刷新后再试。",
-        "Could not download the calendar. Reload and try again.",
-      ),
-    );
-  const url = URL.createObjectURL(await resp.blob());
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "rendeloom.ics";
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const blob = key
+    ? await download(endpoint,"POST",{key})
+    : await download(endpoint);
+  if(valid())saveFileBlob(blob,key?"rendeloom.ics":"rendeloom-appointment.ics");
 }
 function revokedReceipt() {
   put(
@@ -1440,14 +1431,17 @@ function revokedReceipt() {
 }
 
 export async function renderBookingManage(id, valid = () => true) {
-  const key = new URLSearchParams(location.hash.slice(1)).get("key");
-  if (key && !validKey(key))
+  const fragment = new URLSearchParams(location.hash.slice(1)), key = fragment.get("key");
+  if (fragment.has("key") && (!validKey(key) || fragment.getAll("key").length!==1))
     throw Error(
       rlText(
         "预约管理链接不完整。",
         "The private booking management link is incomplete.",
       ),
     );
+  const api=key?visitorApi(valid):accountApi(valid),
+    download=key?visitorDownload(valid):accountDownload(valid);
+  let downloading=false;
   const base = "/api/bookings/" + encodeURIComponent(id);
   const accessBody = key ? { key } : {};
   const loadBooking = () =>
@@ -1646,7 +1640,8 @@ export async function renderBookingManage(id, valid = () => true) {
                 esc(b.note) +
                 "</strong></div>"
               : "")) +
-        '</div><div class="actions"><button class="btn primary" id="download-booking">' +
+        '</div><div class="actions"><button class="btn primary" type="button" id="download-booking"'+
+        (downloading?' aria-busy="true" aria-disabled="true"':'')+'>' +
         ic("save") +
         " " +
         (cancelled
@@ -1729,10 +1724,20 @@ export async function renderBookingManage(id, valid = () => true) {
         : rlText("预约详情", "Booking details"),
     );
     $("#download-booking").onclick = async () => {
+      if(downloading||!valid())return;
+      downloading=true;
+      const control=$("#download-booking");
+      control.setAttribute("aria-busy","true");control.setAttribute("aria-disabled","true");
       try {
-        await downloadCalendar(id, key);
+        await downloadCalendar(id, key, download, valid);
       } catch (e) {
-        toast(e.message);
+        if(valid())toast(e.message);
+      } finally {
+        downloading=false;
+        if(valid()){
+          const current=$("#download-booking");
+          current?.removeAttribute("aria-busy");current?.removeAttribute("aria-disabled");
+        }
       }
     };
     if ($("#copy-management"))

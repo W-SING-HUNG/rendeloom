@@ -182,6 +182,8 @@ const messages=new Map(`
 请选择不重复的未来候选时段。|Choose distinct candidate times in the future.
 日程检查次数较多，请稍后再试。|Too many calendar checks. Try again later.
 当前登录账号已改变，请刷新页面。|Your signed-in account has changed. Reload the page.
+暂时无法确认操作身份，请重新打开页面后再试。|Could not confirm which identity to use. Reopen the page and try again.
+当前页面版本不兼容，请刷新后重试。|This page version is incompatible. Reload and try again.
 当前账号标识不正确。|The account identifier is invalid.
 服务暂时繁忙，请稍后重试。|The service is busy. Try again shortly.
 `.trim().split('\n').map(line=>line.split('|')));

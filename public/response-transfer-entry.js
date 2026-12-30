@@ -1,4 +1,4 @@
-import { $, state, esc, toast } from "./ui.js";
+import { $, state, esc, toast, viewDialogReady } from "./ui.js";
 import { t } from "./i18n.js";
 
 export function transferAction(mine) {
@@ -18,7 +18,7 @@ export function bindResponseTransfer(context) {
     trigger.setAttribute("aria-busy","true");
     try{
       const module=await load();
-      if(context.valid()&&trigger.isConnected)module.openIssue({...context,trigger});
+      if(context.valid()&&viewDialogReady(trigger))module.openIssue({...context,trigger});
     }catch{if(context.valid())toast(t("暂时无法打开转移，请重试。","Response transfer could not load. Try again."));}
     finally{if(trigger.isConnected){trigger.disabled=false;trigger.removeAttribute("aria-busy");}}
   };
@@ -30,6 +30,7 @@ export function bindResponseTransfer(context) {
     try{
       const module=await load();
       if(!context.valid()||state.responseTransfer!==pending){pending.opening=false;return;}
+      if(!viewDialogReady())throw Error();
       module.openClaim({...context,pending,consume:()=>{if(state.responseTransfer===pending)state.responseTransfer=null;}});
     }catch{
       pending.opening=false;

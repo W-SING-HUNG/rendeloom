@@ -2,7 +2,7 @@ import { t as rlText } from "./i18n.js";
 import {
   $,
   $$,
-  api,
+  accountApi,
   put,
   esc,
   ic,
@@ -246,6 +246,7 @@ function card(b) {
   );
 }
 export async function renderBusy(valid = () => true) {
+  const api = accountApi(valid);
   const [r, a] = await Promise.all([
     api("/api/busy-blocks"),
     api("/api/availability"),

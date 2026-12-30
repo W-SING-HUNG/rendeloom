@@ -10,6 +10,8 @@ import {
   $$,
   put,
   api,
+  invitationScope,
+  accountApi,
   state,
   go,
   ic,
@@ -42,7 +44,7 @@ import {
 import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
 import { voteMatrixRows } from "./vote-matrix.js";
 import { bindCandidateEditor, candidateAction, candidateCounts, candidateRisk, pendingSlots, responseHeading, responseGroups, candidateProfile, bindCandidateProfile, respondableSlots, pastResponses, activeDraft, isFutureCandidate } from "./candidate-ui.js";
-async function workspacesForWrite() {
+async function workspacesForWrite(api) {
   const r = await api("/api/workspaces");
   return (r.workspaces || []).filter((x) =>
     ["owner", "editor"].includes(x.role),
@@ -84,6 +86,7 @@ const button = (title, id, clazz = "btn quiet") =>
   title +
   "</button>";
 export async function renderSeriesHome(valid) {
+  const api=accountApi(valid);
   const { series } = await api("/api/series");
   if (!valid()) return;
   put(
@@ -189,8 +192,9 @@ export async function renderSeriesHome(valid) {
 }
 export async function renderSeriesNew(valid) {
   const navigation=state.navigationDraft,expectedAccount=state.user?.id;
+  const api=accountApi(valid,expectedAccount,{lateWrites:true});
   const [spaces,{candidateFields}]=await Promise.all([
-    workspacesForWrite(),import("./candidate-fields.js")
+    workspacesForWrite(api),import("./candidate-fields.js")
   ]);
   if (!valid()) return;
   const preferred = new URL(location.href).searchParams.get("workspace"),
@@ -251,7 +255,7 @@ export async function renderSeriesNew(valid) {
     addButton: $("#series-add"), min: 3, max: 18, initial: [1, 3, 5, 8], increment: 2, base: today,draftRows:draft?.rows,draftState:draft?.candidateState,valid,
   });
   restoreCompose(form,draft);
-  calendarCheck=mountCandidateCalendarCheck({form,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind:"series",action:"create",valid,allowed:()=>state.user?.id===expectedAccount,
+  calendarCheck=mountCandidateCalendarCheck({form,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind:"series",action:"create",valid,account:expectedAccount,request:accountApi(valid,expectedAccount),allowed:()=>state.user?.id===expectedAccount,
     read:()=>({entries:candidateCalendarRows(rows,form.elements.timezone.value),duration:Number(form.elements.duration.value),sessions:Number(form.elements.sessionCount.value)})});
   if(!baseline && !draft)baseline=captureCompose(form,rows);
   if(recovered)form.insertAdjacentHTML("beforebegin",restoredMessage());
@@ -300,15 +304,28 @@ export async function renderSeriesNew(valid) {
 export async function renderSeriesDetail(id, valid) {
   const navigation=state.navigationDraft;
   const url = "/api/series/" + slug(id);
-  let data = await api(url),
-    mode = data.isOwner ? "manage" : "vote",
+  let scope=await invitationScope(url,valid);
+  let data=scope.data,
+    mode=data.isOwner?"manage":"vote",
     zone = TZ,
     selected = new Set(),
     values = {},
     draftName = "", answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false,
     recoveredDraft=false,responseChangedNotice="";
-  await state.authReady;
   if (!valid()) return;
+  const visitorRequest=scope.visitor;
+  let needsAccountReview=!state.identityKnown||scope.review;
+  const setViewScope=()=>{if(valid())state.accountBoundView=!!scope.account&&(!!data.isOwner||!!data.workspace);};
+  setViewScope();
+  async function readEvent() {
+    const next=await scope.read(url);
+    if(!valid())return next;
+    data=next;
+    if(scope.account)scope=data.isOwner?{...scope,host:scope.read}
+      :data.workspace?{...scope,host:null}:{...scope,host:null,account:null,read:visitorRequest};
+    setViewScope();
+    return data;
+  }
   const guestShareState = { compactOpen: false };
   const restore = () => {
     selected = new Set(
@@ -349,7 +366,7 @@ export async function renderSeriesDetail(id, valid) {
   }
   async function refreshForTransfer(){
     const prior=responseId(),name=draftName,choices=values;
-    data=await api(url);
+    await readEvent();
     if(!valid())return;
     if(prior===responseId()){draftName=name;values=activeDraft(data.series,data.mine?.choices,choices);}
     else{restore();recoveredDraft=false;candidateDraftStale=false;navigation?.forget();}
@@ -357,7 +374,7 @@ export async function renderSeriesDetail(id, valid) {
     draw();
   }
   async function refresh(options={}) {
-    data = await api(url);
+    await readEvent();
     if (valid()) {
       if (!data.isOwner) mode = "vote";
       restore(); candidateDraftStale = false;
@@ -369,8 +386,8 @@ export async function renderSeriesDetail(id, valid) {
       draw();
     }
   }
-  async function action(p, m, b) {
-    await api(url + p, m, b);
+  async function action(request,p,m,b) {
+    await request(url+p,m,b);
     await refresh();
   }
   function trustedRecommendation() {
@@ -621,8 +638,39 @@ export async function renderSeriesDetail(id, valid) {
       resultHTML()
     );
   }
+  function resetAccountDraft(unverified=false) {
+    const hadDraft=!!state.captureDraft?.read();
+    restore();recoveredDraft=false;candidateDraftStale=false;navigation?.forget();
+    if(state.captureDraft)state.captureDraft.owner=state.user?.id||null;
+    if(hadDraft)responseChangedNotice=unverified
+      ?rlText("先前未确认账户时填写的选择未保留，请重新填写。","Choices entered before your account was confirmed were not retained. Please review your response.")
+      :rlText("登录账号已更换，请核对当前回应。","Your signed-in account changed. Review the current response.");
+  }
+  state.onAccountChanged=()=>{
+    if(!valid()||scope.account)return;
+    resetAccountDraft();needsAccountReview=true;draw();
+  };
+  async function checkManagementAccount(button) {
+    if(!valid()||!button.isConnected)return;
+    button.disabled=true;
+    const priorOwner=state.captureDraft?.owner, oldId=responseId();
+    try {
+      const verified=await state.recheckAccount();
+      if(!valid())return;
+      if(!verified.known)throw Error(rlText("暂时无法核对账户，仍可正常回应。","Could not check your account. You can still respond."));
+      const next=await invitationScope(url,valid);
+      if(!valid())return;
+      if(priorOwner!==(state.user?.id||null))resetAccountDraft(true);
+      scope=next;data=next.data;setViewScope();needsAccountReview=false;
+      if(oldId!==responseId()){restore();markResponseChanged(oldId);}
+      if(data.isOwner){mode="manage";selected=new Set(data.series.status==="final"?data.series.finalSlots:trustedRecommendation()?data.result.slotIds:[]);}
+      draw();focusVisible($("#main h1"));
+    } catch(error) {if(valid())toast(error.message);}
+    finally {if(button.isConnected)button.disabled=false;}
+  }
   function draw() {
-    if (!valid()) return;
+    if (!valid() || (scope.account && (!state.identityKnown || state.user?.id!==scope.account))) return;
+    const accountRequest=scope.host;
     rememberCompactDisclosure($("#series-guest-share"), guestShareState);
     if ($("#candidate-answered")) answeredExpanded = $("#candidate-answered").open;
     if ($("#candidate-profile")) profileExpanded = $("#candidate-profile").open;
@@ -668,6 +716,7 @@ export async function renderSeriesDetail(id, valid) {
           : "") +
         "</div>" +
         replyNotice(s, zone) +
+        (guest && needsAccountReview ? '<div class="notice invitation-account-check"><span>'+esc(rlText("需要管理这份计划？请核对当前登录状态。你仍可正常回应。","Need to manage this plan? Check your account. You can still respond."))+'</span><button class="btn quiet small" type="button" id="check-invitation-account">'+esc(rlText("核对账户","Check account"))+'</button></div>':"") +
         (recoveredDraft ? restoredMessage() : "") +
         (responseChangedNotice ? '<p id="response-changed-notice" class="draft-restored" role="status">' + esc(responseChangedNotice) + "</p>" : "") +
         rlText('<label class="series-zone">显示时区<select id="series-zone">', "<label class=\"series-zone\">Display time zone<select id=\"series-zone\">") +
@@ -679,7 +728,8 @@ export async function renderSeriesDetail(id, valid) {
     );
     state.translateVote = guest ? draw : null;
     const sourceMine=data.mine;
-    bindResponseTransfer({base:url,route:"/s/"+slug(id),mine:sourceMine,event:s,valid,
+    $("#check-invitation-account")?.addEventListener("click",e=>checkManagementAccount(e.currentTarget));
+    bindResponseTransfer({base:url,route:"/s/"+slug(id),mine:sourceMine,event:s,valid,request:visitorRequest,
       getMine:()=>data.mine,refresh:refreshForTransfer,onSourceChanged:()=>restoreResponseStatus(sourceMine?.id||null),
       hasUnsavedDraft:()=>!!state.captureDraft?.read(),
       onClaimed:()=>{
@@ -689,7 +739,7 @@ export async function renderSeriesDetail(id, valid) {
       }});
     if (data.isOwner && mode === "manage")
       bindCandidateEditor({event:s,zone,base:url,kind:"series",refresh,valid,
-        invitation:publicLink("/s/"+slug(id)),getLatest:()=>data.isOwner ? data.series : null,canCheckCalendar:()=>!!data.canMove});
+        invitation:publicLink("/s/"+slug(id)),getLatest:()=>data.isOwner ? data.series : null,canCheckCalendar:()=>!!data.canMove,account:scope.account,request:accountRequest});
     if (data.isOwner && mode === "manage")
       bindLifecycle({
         event: s,
@@ -697,7 +747,7 @@ export async function renderSeriesDetail(id, valid) {
         urlPrefix: "/s/",
         workspace: data.workspace,
         refresh,
-        valid,
+        valid,request:accountRequest,
       });
     if (guest) bindCompactDisclosure($("#series-guest-share"), guestShareState);
     $("#series-view-results")?.addEventListener("click", () => focusVisible($("#series-results-heading")));
@@ -770,13 +820,13 @@ export async function renderSeriesDetail(id, valid) {
         const name = f.get("name"), choices = Object.fromEntries(respondableSlots(s).map((x) => [x.id, f.get("choice-" + x.id)]));
         const previousId=responseId();
         try {
-          await action("/ballot", "PUT", { name, choices, candidateRevision:s.candidateRevision,responseId:previousId });
+          await action(visitorRequest,"/ballot", "PUT", { name, choices, candidateRevision:s.candidateRevision,responseId:previousId });
           recoveredDraft=false;responseChangedNotice="";navigation?.forget();if(valid())draw();
         }
         catch (error) {
           if(error.code==="response_changed"){await restoreResponseStatus(previousId);return;}
           if (error.code !== "candidates_changed") throw error;
-          data = await api(url);
+          await readEvent();
           if (!valid()) return;
           mode = "vote";
           restore();
@@ -808,7 +858,7 @@ export async function renderSeriesDetail(id, valid) {
           )
             return;
           try {
-            await action("/ballot", "DELETE",{responseId:data.mine?.id||null});
+            await action(visitorRequest,"/ballot", "DELETE",{responseId:data.mine?.id||null});
             recoveredDraft=false;responseChangedNotice="";navigation?.forget();if(valid())draw();
             toast(rlText("已撤回", "Response withdrawn"));
           } catch (e) {
@@ -845,7 +895,7 @@ export async function renderSeriesDetail(id, valid) {
           )
         ) {
           try {
-            await action("/finalize", "POST", { slotIds: f.getAll("slot"), revision:s.revision, candidateRevision:s.candidateRevision });
+            await action(accountRequest,"/finalize", "POST", { slotIds: f.getAll("slot"), revision:s.revision, candidateRevision:s.candidateRevision });
             toast(rlText("系列日期已确定", "Series dates confirmed"));
           } catch (error) {
             if (error.code !== "candidates_changed") throw error;
@@ -865,7 +915,7 @@ export async function renderSeriesDetail(id, valid) {
           const previous = !b.checked;
           b.disabled = true;
           try {
-            await action("/people/" + b.dataset.required, "PUT", {
+            await action(accountRequest,"/people/" + b.dataset.required, "PUT", {
               required: b.checked,
             });
           } catch (e) {
@@ -886,7 +936,7 @@ export async function renderSeriesDetail(id, valid) {
             )
           )
             try {
-              await action("/people/" + b.dataset.remove, "DELETE");
+              await action(accountRequest,"/people/" + b.dataset.remove, "DELETE");
             } catch (e) {
               toast(e.message);
             }
@@ -902,7 +952,7 @@ export async function renderSeriesDetail(id, valid) {
           )
         )
           try {
-            await action("/reopen", "POST", {});
+            await action(accountRequest,"/reopen", "POST", {});
           } catch (e) {
             toast(e.message);
           }
@@ -917,7 +967,7 @@ export async function renderSeriesDetail(id, valid) {
           )
         )
           try {
-            await api(url, "DELETE", {});
+            await accountRequest(url, "DELETE", {});
             go("/series");
             toast(rlText("系列已删除", "Series deleted"));
           } catch (e) {
@@ -927,7 +977,7 @@ export async function renderSeriesDetail(id, valid) {
     const details = $("#series-edit");
     if (details)
       bindForm(details, async (f) => {
-        await action("/details", "PUT", {
+        await action(accountRequest,"/details", "PUT", {
           title: f.get("title"),
           location: f.get("location"),
           description: f.get("description"),
@@ -938,7 +988,7 @@ export async function renderSeriesDetail(id, valid) {
     const move = $("#series-move");
     if (move) {
       $("button", move).disabled = true;
-      workspacesForWrite()
+      workspacesForWrite(accountRequest)
         .then((spaces) => {
           if (!move.isConnected) return;
           $("select", move).innerHTML = spaceOption(spaces, s.workspaceId);
@@ -951,7 +1001,7 @@ export async function renderSeriesDetail(id, valid) {
                 rlText("确认移动", "Confirm move"),
               )
             ) {
-              await action("/workspace", "PUT", {
+              await action(accountRequest,"/workspace", "PUT", {
                 workspaceId: f.get("space") || null,
               });
               toast(rlText("系列已移动", "Series moved"));

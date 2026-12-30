@@ -13,7 +13,33 @@ export function esc(v) {
   );
 }
 export const main = () => $("#main");
-export const state = { user: null, path: "", generation: 0 };
+export const state = { user: null, path: "", generation: 0, identityKnown: false, accountEpoch: 0 };
+const accountIdPattern = /^[a-f0-9]{32}$/;
+// A delayed dialog must still belong to a mounted, visible account view.
+// Independent anonymous invitation/receipt capabilities do not need login.
+export function viewDialogReady(element=main()) {
+  return !!element?.isConnected && element.getClientRects().length>0 && !element.closest("[inert]") &&
+    (!state.accountBoundView || state.identityKnown);
+}
+export function setAuthenticatedUser(user, {announce=true,renew=false} = {}) {
+  if(user && !accountIdPattern.test(user.id || "")) throw contextError("account_context_required");
+  const changed=(state.user?.id||null)!==(user?.id||null);
+  if(changed || renew)++state.accountEpoch;
+  state.user=user || null;
+  state.identityKnown=true;
+  if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("rl:account-updated",{
+    detail:{changed,renew,announce},
+  }));
+  return state.user;
+}
+function contextError(code="account_context_changed") {
+  const message=code==="stale_context"
+    ? t("此页面已离开，请重新打开后操作。","This page is no longer open. Open it again to continue.")
+    : code==="account_context_required"
+      ? t("请先确认当前账户，再继续操作。","Check your current account before continuing.")
+      : t("当前登录账号已改变，请核对账户后继续。","Your signed-in account has changed. Check your account before continuing.");
+  return Object.assign(Error(message),{code,status:code==="account_context_required"?403:409});
+}
 export const TZ = (() => {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -244,7 +270,7 @@ function languageButton() {
   );
 }
 export function chrome() {
-  const a = state.user,
+  const a = state.identityKnown ? state.user : null,
     version = JSON.stringify([
       locale(),
       state.authLoading || false,
@@ -367,26 +393,67 @@ export function chrome() {
       .join("") +
     "</div></div>";
 }
-export async function api(url, method = "GET", data, timeoutMs = 20000) {
+function ownURL(value) {
+  const url=new URL(value,location.href);
+  if(url.origin!==location.origin)throw Error(t("链接格式不正确。","Invalid link."));
+  return url;
+}
+function reportContextMismatch(account,epoch) {
+  if(account && state.user?.id===account && state.accountEpoch===epoch && typeof window!=="undefined") {
+    // Block further old-account calls immediately, before the verification fetch.
+    state.identityKnown=false;
+    window.dispatchEvent(new Event("rl:account-context-invalid"));
+  }
+}
+function scopeGuard(valid,account,epoch,after,method,lateWrites) {
+  if(account && (state.user?.id!==account || state.accountEpoch!==epoch))throw contextError();
+  if(account && !state.identityKnown)throw contextError("account_context_required");
+  if(!valid() && !(after && lateWrites && method!=="GET" && method!=="HEAD"))
+    throw contextError("stale_context");
+}
+async function scopeAfter(valid,account,epoch,method,lateWrites) {
+  if(account && state.user?.id===account && state.accountEpoch===epoch && !state.identityKnown)
+    await waitForAccountCheck();
+  scopeGuard(valid,account,epoch,true,method,lateWrites);
+}
+async function request(url,method,data,timeoutMs,{expected=null,valid=()=>true,epoch=null,lateWrites=false,binary=false}={}) {
+  method=String(method).toUpperCase();
+  const target=ownURL(url),modern=target.pathname.startsWith("/api/"),
+    account=accountIdPattern.test(expected||"")?expected:null;
+  scopeGuard(valid,account,epoch,false,method,lateWrites);
+  if(expected && !modern)throw contextError("account_context_required");
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const result = await fetch(url, {
+    const result = await fetch(target.href, {
       method,
       credentials: "same-origin",
       headers: {
         "X-RL-Language": locale(),
-        ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
+        ...(modern?{"X-RL-Context":"1"}:{}),
+        ...(expected?{"X-RL-Expected-Account":expected}:{}),
+        ...(["GET","HEAD"].includes(method) ? {} : { "Content-Type": "application/json" }),
       },
-      body: method === "GET" ? undefined : JSON.stringify(data ?? {}),
+      body: ["GET","HEAD"].includes(method)?undefined:JSON.stringify(data??{}),
       cache: "no-store",
       signal: controller.signal,
     });
+    const tag=result.headers.get("X-RL-Account");
+    if(result.ok && expected && (expected==="observe"
+      ? tag!=="none" && !accountIdPattern.test(tag||"")
+      : tag!==(expected==="visitor"?"none":expected))) {
+      if(account)reportContextMismatch(account,epoch);
+      throw contextError();
+    }
     let payload;
     try {
-      payload = await result.json();
+      if(binary && result.ok) {
+        if(!/^text\/calendar(?:;|$)/i.test(result.headers.get("Content-Type")||""))
+          throw Error(t("没有收到日历文件。请重新打开后下载。","The calendar file was not received. Open the page and try downloading again."));
+        payload=await result.blob();
+      } else payload = await result.json();
     } catch (e) {
-      if (controller.signal.aborted) throw e;
+      if (controller.signal.aborted || binary) throw e;
       throw Error(
         t(
           "没有收到完整的数据。请重新打开后查看。",
@@ -395,16 +462,24 @@ export async function api(url, method = "GET", data, timeoutMs = 20000) {
       );
     }
     if (!result.ok) {
+      if(account && (payload?.code==="account_context_changed" || result.status===401))
+        reportContextMismatch(account,epoch);
       const e = Error(
         payload?.error ||
           t("操作失败，请重试。", "The action failed. Please try again."),
       );
       e.status = result.status;
       e.code = payload?.code;
+      // Do not display an obsolete request's error in a newly opened account.
+      await scopeAfter(valid,account,epoch,method,lateWrites);
       throw e;
     }
-    return payload;
+    await scopeAfter(valid,account,epoch,method,lateWrites);
+    return expected==="observe"?{data:payload,account:tag==="none"?null:tag}:payload;
   } catch (e) {
+    // This check applies to network failures too: old requests cannot expose
+    // a result (successful or failed) after their account scope is gone.
+    await scopeAfter(valid,account,epoch,method,lateWrites);
     if (controller.signal.aborted)
       throw Error(
         method === "GET"
@@ -433,6 +508,144 @@ export async function api(url, method = "GET", data, timeoutMs = 20000) {
   } finally {
     clearTimeout(timer);
   }
+}
+export async function api(url,method="GET",data,timeoutMs=20000) {
+  const path=ownURL(url).pathname;
+  if(!((method==="GET" && (path==="/api/me"||path==="/demo-data.json")) ||
+    (method==="POST" && /^\/api\/auth\/(login|register|recover)$/.test(path))))
+    throw contextError("account_context_required");
+  return request(url,method,data,timeoutMs);
+}
+// Only responses that have already arrived may share a verification request
+// that has not started. Never use an earlier identity read or time-based cache
+// to expose private data after another browser tab may have changed cookies.
+const verificationQueue=new Map();
+function freshAccountCheck(account,epoch,coalesce) {
+  if(!coalesce)return api("/api/me","GET",undefined,8000);
+  const key=account+":"+epoch;
+  if(verificationQueue.has(key))return verificationQueue.get(key);
+  const pending=Promise.resolve().then(()=>{
+    verificationQueue.delete(key);
+    return api("/api/me","GET",undefined,8000);
+  });
+  verificationQueue.set(key,pending);
+  return pending;
+}
+function sessionMutationPath(url,method) {
+  const path=ownURL(url).pathname;
+  return method==="POST" && /^\/api\/auth\/(logout|password)$/.test(path) ||
+    method==="DELETE" && (path==="/api/auth/account" || /^\/api\/account\/sessions\/[a-f0-9]{32}$/.test(path));
+}
+function scopedRequest(expected,valid,{lateWrites=false,binary=false,sessionMutation=false,deferCredentialDelivery=false}={}) {
+  const epoch=state.accountEpoch, account=accountIdPattern.test(expected||"")?expected:null;
+  const verify=async (method="GET",coalesce=false) => {
+    if(!account)throw contextError("account_context_required");
+    await scopeAfter(valid,account,epoch,method,coalesce&&lateWrites);
+    let user;
+    try {({user}=await freshAccountCheck(account,epoch,coalesce));}
+    catch {
+      reportContextMismatch(account,epoch);
+      throw Object.assign(contextError("account_context_required"),{message:method==="GET"
+        ?t("暂时无法核对当前账户，请重新核对后查看。","Could not check your current account. Check your account again to continue.")
+        :t("操作已处理，暂时无法核对当前账户。请核对账户后查看结果。","The request completed, but your current account could not be checked. Check your account to see the result.")});
+    }
+    if(user?.id!==account){reportContextMismatch(account,epoch);throw contextError();}
+    await scopeAfter(valid,account,epoch,method,coalesce&&lateWrites);
+  };
+  const scoped=async (url,method="GET",data,timeoutMs=20000) => {
+    method=String(method).toUpperCase();
+    if(expected!=="visitor" && !account)throw contextError("account_context_required");
+    if(sessionMutation && (!account || binary || !sessionMutationPath(url,method)))
+      throw contextError("account_context_required");
+    if(deferCredentialDelivery && (!account || binary || sessionMutation || method!=="POST" || ownURL(url).pathname!=="/api/auth/recovery-code"))
+      throw contextError("account_context_required");
+    const payload=await request(url,method,data,timeoutMs,{expected,valid,epoch,lateWrites,binary});
+    // Cookie-changing auth actions are followed by their own lock-protected
+    // account check, which can legitimately identify a signed-out browser.
+    // A generated recovery code cannot be reconstructed after a transient
+    // connection failure. Keep it solely in the receipt's in-memory closure;
+    // that receipt performs its own actual account check before drawing it.
+    if(account&&!sessionMutation&&!deferCredentialDelivery)await verify(method,true);
+    return payload;
+  };
+  scoped.verify=()=>verify();
+  return scoped;
+}
+export function accountApi(valid=()=>true,account=state.user?.id,options={}) {
+  return scopedRequest(account,valid,options);
+}
+export function visitorApi(valid=()=>true,options={}) {
+  return scopedRequest("visitor",valid,options);
+}
+export function accountDownload(valid=()=>true,account=state.user?.id) {
+  return scopedRequest(account,valid,{binary:true});
+}
+export function visitorDownload(valid=()=>true) {
+  return scopedRequest("visitor",valid,{binary:true});
+}
+export function saveFileBlob(blob,filename) {
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download=filename;
+  document.body.append(link);link.click();link.remove();
+  // Let the browser begin consuming the file before releasing its URL.
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+export function observeInvitation(url,valid=()=>true) {
+  if(!/^\/api\/(polls|series)\/[A-Za-z0-9_-]{16,64}$/.test(ownURL(url).pathname))
+    throw contextError("account_context_required");
+  return request(url,"GET",undefined,20000,{expected:"observe",valid});
+}
+// Initial public invitation and account lookup run in parallel. A response
+// tagged with a different account cannot be used to draw management data.
+export async function waitForAccountCheck() {
+  // A fresh cross-tab signal may supersede an earlier in-flight /me read.
+  let timer;
+  const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(false),10000);});
+  try {
+    for (;;) {
+      const pending=state.authReady;
+      if(!pending)return;
+      if(await Promise.race([pending.then(()=>true),timeout])===false)return;
+      if(pending===state.authReady)return;
+    }
+  } finally {clearTimeout(timer);}
+}
+export async function invitationScope(url, valid=()=>true) {
+  const visitor=visitorApi(valid);
+  const asGuest=async (data,review=false)=>({data:data||await visitor(url),read:visitor,host:null,visitor,account:null,review});
+  const bound=async (id,data=null)=>{
+    const host=accountApi(valid,id);
+    try {
+      // Observe may have arrived after the first identity request. Confirm
+      // again before exposing an already received management payload.
+      if(data)await host.verify();
+      const current=data||await host(url);
+      if(!valid())throw contextError("stale_context");
+      if(state.identityKnown && state.user?.id===id) {
+        // Read-only team members may see their private workspace metadata.
+        // Preserve that legitimate view under the same account guard, while
+        // keeping the browser's anonymous response and transfer independent.
+        if(current.isOwner || current.workspace)
+          return {data:current,read:host,host:current.isOwner?host:null,visitor,account:id};
+        return asGuest(current);
+      }
+    } catch(e) {
+      if(e.code!=="account_context_changed")throw e;
+    }
+    // The public invitation and its genuine browser capability are still
+    // usable even when an authenticated account was changed elsewhere.
+    return asGuest(null,true);
+  };
+  if(state.identityKnown) return state.user?.id?bound(state.user.id):asGuest();
+  if(!state.authLoading) return asGuest();
+  const observed=await observeInvitation(url,valid);
+  await waitForAccountCheck();
+  if(!valid())throw contextError("stale_context");
+  const id=state.identityKnown?state.user?.id:null;
+  if(id)return bound(id,observed.account===id?observed.data:null);
+  // No private data is needed for a guest. Re-read with explicit visitor
+  // scope when the observation was made as any authenticated account.
+  return asGuest(observed.account===null?observed.data:null);
 }
 export function animatePanel(element, duration = 220) {
   return reveal(element, { kind: "panel", duration });
@@ -546,10 +759,14 @@ export function bindForm(f, fn) {
   });
 }
 export async function copy(text) {
+  const bound=state.accountBoundView,epoch=state.accountEpoch,generation=state.generation;
+  const ready=()=>!bound||(state.accountEpoch===epoch&&state.generation===generation&&viewDialogReady());
+  if(!ready())return;
   try {
     await navigator.clipboard.writeText(text);
-    toast(t("已复制", "Copied"));
+    if(ready())toast(t("已复制", "Copied"));
   } catch {
+    if(!ready())return;
     const d = document.createElement("dialog");
     d.setAttribute("aria-label", t("复制内容", "Copy text"));
     d.innerHTML =
@@ -574,6 +791,7 @@ export async function confirmAction(
   action = t("确认", "Confirm"),
   cancel = t("取消", "Cancel"),
 ) {
+  if(state.accountBoundView&&!viewDialogReady())return false;
   return new Promise((resolve) => {
     const d = document.createElement("dialog");
     d.setAttribute("aria-label", title);
@@ -697,6 +915,9 @@ export async function shareInvitation(
   platform = navigator,
   copyText = copy,
 ) {
+  const bound=state.accountBoundView,epoch=state.accountEpoch,generation=state.generation;
+  const ready=()=>!bound||(state.accountEpoch===epoch&&state.generation===generation&&viewDialogReady());
+  if(!ready())return "cancelled";
   if (canShareInvitation(info, platform)) {
     try {
       await platform.share(info);
@@ -705,6 +926,7 @@ export async function shareInvitation(
       if (e?.name === "AbortError") return "cancelled";
     }
   }
+  if(!ready())return "cancelled";
   await copyText(info.url);
   return "copied";
 }

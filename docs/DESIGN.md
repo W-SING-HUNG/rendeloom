@@ -38,6 +38,10 @@ A participant who saves a response on one device may need to answer additional c
 
 References: [Doodle response editing](https://help.doodle.com/en/articles/9457214-how-do-i-change-my-votes-in-a-group-poll), [Rallly responses across browsers](https://support.rallly.co/guide/multiple-responses), [WCAG redundant entry](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html), [WAI-ARIA native dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Verify the response identity, original link, required-attendee status and saved choices through actual changes, concurrent tabs and an interrupted request.
 
+### Account continuity
+
+A page belongs to the account that opened it, even when another tab changes the shared session cookie. Account-specific controls and downloads retain that identity; the server checks its session and the page's identity before completing an operation. Independent invitations and private guest links keep their own scopes. Verify session-change notifications before exposing data or resetting a draft. A temporary session-check failure preserves the old account's unsent entries without presenting them to an unverified account; returning to the same verified identity keeps the form available. If the account changes, discard the previous account's page state before opening the new account's view.
+
 ## 设计约定
 
 - 触控区域按真实可点击范围衡量，不把图标本体尺寸误认为触控区。电脑的精细指针与手机、平板的粗指针采用适合的密度。
@@ -64,6 +68,11 @@ python scripts/check-calendar-navigation.py
 python scripts/check-candidate-errors.py
 python scripts/check-calendar-candidates.py
 python scripts/check-candidate-batch.py
+python scripts/check-invitation-account-scope.py
+python scripts/check-private-account-scope.py
+python scripts/check-scoped-downloads.py
+python scripts/check-sensitive-account-delivery.py
+python scripts/check-session-races.py
 python scripts/check-bilingual.py
 python scripts/check-tablet.py
 python scripts/check-accessibility.py

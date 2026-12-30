@@ -230,18 +230,22 @@ def permission_and_identity(browser,origin,series):
         owner_page=owner.new_page()
         owner_page.route("**/api/me",lambda route:route.abort(),times=2)
         owner_page.goto(origin+("/s/" if series else "/p/")+id+"?lang=en",wait_until="networkidle")
-        # A draft created while identity is unknown must not be assigned to
-        # the recovered account, even if the same invitation remains open.
-        owner_page.locator("[data-mode=vote]" if series else "[data-tab=vote]").click()
+        # A failed identity read may leave the invitation usable as a guest,
+        # but must not expose any manager controls or private data.
         ambiguous=owner_page.locator("#series-vote" if series else "#vote")
+        expect(ambiguous).to_be_visible()
+        assert not owner_page.locator("#edit-candidates").count()
         ambiguous.locator("input[name=name]").fill("Unverified account choices")
         ambiguous.locator("input[value=maybe]").first.check()
-        owner_page.locator("[data-mode=manage]" if series else "[data-tab=results]").click()
+        check=owner_page.locator("#check-invitation-account")
+        expect(check).to_be_visible();check.click()
+        expect(owner_page.locator("#toast")).to_contain_text("Could not check your account")
+        assert not owner_page.locator("#edit-candidates").count()
+        expect(ambiguous.locator("input[name=name]")).to_have_value("Unverified account choices")
+        check.click()
+        expect(owner_page.locator("#edit-candidates")).to_be_visible()
         owner_page.locator("#edit-candidates").click()
         owner_modal=owner_page.locator("dialog.candidate-editor")
-        expect(owner_page.locator("#toast")).to_contain_text("Could not confirm your account")
-        assert not owner_modal.count()
-        owner_page.locator("#edit-candidates").click()
         expect(owner_modal.locator("[data-calendar-check-status]")).to_contain_text("No conflicts found")
         owner_modal.locator("#candidate-cancel").click();expect(owner_modal).to_have_count(0)
         # The recovered account must also bind subsequent participant drafts
@@ -271,9 +275,13 @@ def permission_and_identity(browser,origin,series):
         previous=access[kind]["slots"]
         with owner_page.expect_response(lambda r:r.url.endswith("/candidates") and r.status==409) as rejected:
             owner_modal.locator("[type=submit]").click()
-        assert rejected.value.json()["code"]=="calendar_account_changed"
-        expect(owner_modal.locator("[data-error]")).to_be_visible()
-        expect(owner_modal.locator("input[type=date]").first).to_have_value(future.strftime("%Y-%m-%d"))
+        assert rejected.value.json()["code"]=="account_context_changed"
+        expect(owner_modal).to_have_count(0)
+        # The new account has its own edit permissions, not the old owner's draft.
+        expect(owner_page.locator("#edit-candidates")).to_be_visible()
+        owner_page.locator("#edit-candidates").click();expect(owner_modal).to_be_visible()
+        assert future.strftime("%Y-%m-%d") not in owner_modal.locator("input[type=date]").evaluate_all("es=>es.map(e=>e.value)")
+        owner_modal.locator("#candidate-cancel").click()
         assert owner.request.get(origin+endpoint+"/"+id).json()[kind]["slots"]==previous
         owner_page.close()
         # A different account takes over this browser's session while a draft
@@ -285,22 +293,26 @@ def permission_and_identity(browser,origin,series):
         send(editor,origin,"/api/auth/logout",{})
         register(editor,origin,"Another user")
         cstart=start+timedelta(days=10);block(editor,origin,cstart)
-        form.locator("input[type=date]").first.fill(cstart.strftime("%Y-%m-%d"))
-        expect(summary).to_contain_text("account has changed")
-        assert not form.locator(".candidate-calendar-conflict").count()
-        writes=[];page.on("request",lambda r:writes.append(r.url) if r.url.endswith(endpoint) and r.method=="POST" else None)
-        form.locator("[type=submit]").click()
-        expect(form.locator("[data-error]")).to_contain_text("account has changed")
-        assert not writes
-        # Simulate unavailable calendar again: this time the actual guarded
-        # create request must detect the changed account even without preview.
+        with page.expect_response(lambda r:r.url.endswith("/api/calendar/conflicts") and r.status==409) as changed:
+            form.locator("input[type=date]").first.fill(cstart.strftime("%Y-%m-%d"))
+        assert changed.value.json()["code"]=="account_context_changed"
+        expect(form.locator("input[name=title]")).to_have_value("")
+        assert "Previous account draft" not in page.locator("#main").inner_text()
+        assert not any(x["title"]=="Previous account draft" for x in editor.request.get(origin+endpoint).json()["series" if series else "polls"])
+        # Simulate a new account change with the optional calendar unavailable:
+        # the actual guarded create must refuse even without a preview.
+        form.locator("input[name=title]").fill("Another unsent account draft")
         page.route("**/api/calendar/conflicts",lambda route:route.abort())
+        send(editor,origin,"/api/auth/logout",{})
+        register(editor,origin,"Third user")
+        writes=[];page.on("request",lambda r:writes.append(r.url) if r.url.endswith(endpoint) and r.method=="POST" else None)
         with page.expect_response(lambda r:r.url.endswith(endpoint) and r.request.method=="POST" and r.status==409) as refused:
             form.locator("[type=submit]").click()
-        assert refused.value.json()["code"]=="calendar_account_changed"
-        expect(form.locator("input[name=title]")).to_have_value("Previous account draft")
-        expect(form.locator("[data-error]")).to_be_visible()
+        assert refused.value.json()["code"]=="account_context_changed"
+        expect(form.locator("input[name=title]")).to_have_value("")
+        assert "Another unsent account draft" not in page.locator("#main").inner_text()
         assert len(writes)==1
+        assert not any(x["title"]=="Another unsent account draft" for x in editor.request.get(origin+endpoint).json()["series" if series else "polls"])
         print(kind+": delegated editor never queries calendar; changed account cannot read another calendar or write a stale create/edit form, even with preview offline.",flush=True)
     finally:owner.close();editor.close()
 

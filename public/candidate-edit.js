@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import { $, $$, api, state, dt, esc, ic, bindForm, errbox, confirmAction, localDate, clock, wallToISO, durationLabel, toast, formError, copy } from "./ui.js";
+import { $, $$, state, dt, esc, ic, bindForm, errbox, confirmAction, localDate, clock, wallToISO, durationLabel, toast, formError, copy } from "./ui.js";
 import { focusVisible } from "./mobile-flow.js";
 import { candidateList, bindCandidateBatch, candidateRowValues, candidateInstant } from "./candidate-list.js";
 import { isFutureCandidate } from "./candidate-ui.js";
@@ -9,9 +9,9 @@ const full = (slot, zone) => dt(slot.start, zone, {
   year: "numeric", month: "short", day: "numeric", weekday: "short",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "shortOffset",
 });
-export function openEditor({event: original, zone, base, kind, refresh, valid, invitation, getLatest, canCheckCalendar, trigger}) {
+export function openEditor({event: original, zone, base, kind, refresh, valid, invitation, getLatest, canCheckCalendar, trigger, account, request:api}) {
   let event = original, submitted = false, lock = false, finishMessage = "", pending = new Set(), calendarCheck, list;
-  const expectedAccount=state.user?.id;
+  const expectedAccount=account;
   const maximum = kind === "series" ? 18 : 32;
   const minimum = kind === "series" ? Math.max(3, event.sessionCount) : 2;
   const d = document.createElement("dialog");
@@ -262,7 +262,7 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
   });
   buildExisting(); d.showModal();
   if(canCheckCalendar?.())calendarCheck=mountCandidateCalendarCheck({
-    form,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind,action:"edit",valid:()=>valid()&&d.open,allowed:()=>state.user?.id===expectedAccount&&canCheckCalendar?.(),
+    form,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind,action:"edit",valid:()=>valid()&&d.open,account:expectedAccount,request:api,allowed:()=>state.user?.id===expectedAccount&&canCheckCalendar?.(),
     read:()=>({duration:event.duration,sessions:kind==="series"?event.sessionCount:1,
       entries:[...candidateCalendarRows(rows,zone),...event.slots.filter(s=>!pending.has(s.id)&&isFutureCandidate(event,s))
         .map(s=>({start:s.start,element:$$("#candidate-existing-items input",d).find(input=>input.value===s.id)?.closest("label")}))]})

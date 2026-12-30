@@ -1,5 +1,5 @@
 import { t as rlText, localizedValues } from "./i18n.js";
-import { $, $$, put, esc, kicker, ic, api, dt, toast, state } from "./ui.js";
+import { $, $$, put, esc, kicker, ic, accountApi, dt, toast, state } from "./ui.js";
 
 const kinds = localizedValues(() => ({
   poll: [rlText("多人邀约", "Group poll"), "group"],
@@ -93,6 +93,7 @@ function row(item) {
   );
 }
 export async function renderInbox(valid = () => true) {
+  const api = accountApi(valid);
   const userId = state.user?.id,
     alive = () => valid() && state.user?.id === userId;
   let items = [],

@@ -1,4 +1,4 @@
-import { $, $$, esc, ic, dt, wallToISO, toast } from "./ui.js";
+import { $, $$, esc, ic, dt, wallToISO, toast, viewDialogReady } from "./ui.js";
 import { t } from "./i18n.js";
 import { focusVisible } from "./mobile-flow.js";
 
@@ -137,7 +137,7 @@ let retries=0;
 export function bindCandidateBatch(trigger,options){
   trigger.onclick=async()=>{
     const config=typeof options==="function"?options():options;
-    if(!config.valid())return;
+    if(!config.valid()||!viewDialogReady(trigger))return;
     const hadFocus=document.activeElement===trigger;
     let timeout,failed=false;
     trigger.disabled=true;trigger.setAttribute("aria-busy","true");
@@ -145,15 +145,15 @@ export function bindCandidateBatch(trigger,options){
       const imported=retries?import("./candidate-batch.js?retry="+retries):import("./candidate-batch.js");
       const module=await Promise.race([imported,new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),3000);})]);
       if(!module)throw Error();
-      if(trigger.isConnected&&config.valid())module.openCandidateBatch({...config,trigger});
+      if(config.valid()&&viewDialogReady(trigger))module.openCandidateBatch({...config,trigger});
     }catch{
       failed=true;retries++;
-      if(trigger.isConnected&&config.valid())toast(t("暂时无法打开批量添加，请重试。","Could not open multiple dates. Try again."));
+      if(config.valid()&&viewDialogReady(trigger))toast(t("暂时无法打开批量添加，请重试。","Could not open multiple dates. Try again."));
     }finally{
       clearTimeout(timeout);
       if(trigger.isConnected){
         trigger.disabled=false;trigger.removeAttribute("aria-busy");
-        if(failed&&hadFocus&&config.valid()&&[document.body,trigger].includes(document.activeElement))focusVisible(trigger);
+        if(failed&&hadFocus&&config.valid()&&viewDialogReady(trigger)&&[document.body,trigger].includes(document.activeElement))focusVisible(trigger);
       }
     }
   };

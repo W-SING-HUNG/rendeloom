@@ -1,5 +1,5 @@
 import {
-  $, $$, put, api, ic, esc, kicker, linkButton, TZ, zones, localDate, clock,
+  $, $$, put, accountApi, accountDownload, saveFileBlob, ic, esc, kicker, linkButton, TZ, zones, localDate, clock,
   dt, toast, copy, confirmAction,
 } from "./ui.js";
 import { t, locale } from "./i18n.js";
@@ -53,7 +53,7 @@ function calendarRequest(snapshot,dayOnly=false){
  const [year,m]=snapshot.month.split("-").map(Number);
  return {from:dayOnly?snapshot.selected:snapshot.month+"-01",to:dayOnly?plusDay(snapshot.selected,1):addMonth(year,m,1)+"-01",timezone:snapshot.zone,lang:locale()==="en"?"en":"zh"};
 }
-async function fetchCalendar(snapshot,preferDay=false){
+async function fetchCalendar(api,snapshot,preferDay=false){
  let query=new URLSearchParams(calendarRequest(snapshot,preferDay)).toString(),data,dayOnly=preferDay;
  try{data=await api("/api/calendar?"+query);}
  catch(e){if(e.status!==413||preferDay)throw e;dayOnly=true;query=new URLSearchParams(calendarRequest(snapshot,true)).toString();data=await api("/api/calendar?"+query);}
@@ -90,13 +90,15 @@ function subscriptionPanel({subscription,draft,raw,error,loading,loaded,disclosu
  end;
 }
 export async function renderCalendar(valid=()=>true){
+ const api=accountApi(valid),download=accountDownload(valid);
+ let downloading=false;
  const initialZone=TZ,initialDay=localDate(Date.now(),initialZone);
  let state={month:monthOf(initialDay),selected:initialDay,zone:initialZone,index:new Map(),url:"",dayOnly:false},serial=0,navBusy=false,limit=100;
  let dateOpen=false,dateDraft=initialDay;
  let subscription=null,subDraft=defaultDraft(),raw=null,subError="",subBusy=false,subLoaded=false;
  const actionDisclosure={compactOpen:false}, subscriptionDisclosure={compactOpen:false};
  const subscribed=api(subscriptionEndpoint).then(value=>({value}),reason=>({reason}));
- const initial=await fetchCalendar(state);
+ const initial=await fetchCalendar(api,state);
  if(!valid())return;
  state={...state,...initial};
  const controlsBusy=busy=>{
@@ -110,7 +112,7 @@ export async function renderCalendar(valid=()=>true){
    const previous=document.activeElement,restore=previous?.closest("#cal-date-form")?"#cal-specific-date":previous?.dataset?.day?'[data-day="'+previous.dataset.day+'"]':previous?.id?"#"+previous.id:null;
    navBusy=true;controlsBusy(true);const generation=++serial,snapshot={month,selected,zone};
    try{
-     const result=await fetchCalendar(snapshot,state.dayOnly&&month===state.month&&zone===state.zone);
+     const result=await fetchCalendar(api,snapshot,state.dayOnly&&month===state.month&&zone===state.zone);
      if(!valid()||generation!==serial)return;
      state={...snapshot,...result};dateOpen=false;dateDraft=selected;limit=100;navBusy=false;draw();focusVisible($(focus));
      const marks=$(".calendar-selected .calendar-marks");if(marks?.childElementCount)reveal(marks,{kind:"selection"});
@@ -134,8 +136,12 @@ export async function renderCalendar(valid=()=>true){
      }else{
        const result=await api(subscriptionEndpoint,subscription?"PUT":"POST",{...value,...(subscription?{revision:subscription.revision}:{})});
        if(!valid())return;
-       subscription=result.subscription;subDraft=fromSubscription(subscription);
        if(!feedPath(result.path))throw Error(t("没有收到完整链接，请重新轮换。","An incomplete URL was returned. Rotate again."));
+       // A generated feed URL is a long-lived capability. Confirm the live
+       // account before displaying it, even if the original write succeeded.
+       await api.verify();
+       if(!valid())return;
+       subscription=result.subscription;subDraft=fromSubscription(subscription);
        raw=location.origin+result.path;
      }
      subBusy=false;draw({openSubscription:true});
@@ -170,14 +176,38 @@ export async function renderCalendar(valid=()=>true){
    }
    const revoke=$("#revoke-subscription");
    if(revoke)revoke.onclick=async()=>{if(subBusy||!valid())return;if(await confirmAction(t("撤销订阅？","Revoke subscription?"),t("旧地址将无法再次读取日历，已保存的副本不会自动从外部应用删除。","The old URL will no longer read your calendar. Existing external copies are not automatically erased."),t("撤销订阅","Revoke subscription")))if(valid())await updateSubscription(null,true);};
-   const cb=$("#copy-subscription");if(cb)cb.onclick=()=>{if(raw)copy(raw);};
+   const cb=$("#copy-subscription");if(cb)cb.onclick=async()=>{
+     const url=raw;if(!url||!valid())return;
+     try{
+       await api.verify();
+       if(valid()&&raw===url)await copy(url);
+     }catch(e){if(valid())toast(e.message);}
+   };
+ }
+ async function downloadCalendar(){
+   if(downloading||!valid())return;
+   const endpoint="/api/calendar.ics?"+state.url;
+   downloading=true;
+   const action=$("#download-calendar");
+   action?.setAttribute("aria-busy","true");action?.setAttribute("aria-disabled","true");
+   try{
+     const blob=await download(endpoint);
+     if(valid())saveFileBlob(blob,"rendeloom-calendar.ics");
+   }catch(e){if(valid())toast(e.message);}
+   finally{
+     downloading=false;
+     if(valid()){
+       const current=$("#download-calendar");
+       current?.removeAttribute("aria-busy");current?.removeAttribute("aria-disabled");
+     }
+   }
  }
  function draw({openSubscription=false}={}){
    if(!valid())return;
    rememberCompactDisclosure($("#calendar-actions"),actionDisclosure);
    rememberCompactDisclosure($("#calendar-subscription"),subscriptionDisclosure);
    if(openSubscription)subscriptionDisclosure.compactOpen=true;
-   const {month,selected,zone,index,dayOnly,url}=state,q=calendarRequest(state),[year,m]=month.split("-").map(Number),number=Math.round((Date.parse(q.to)-Date.parse(q.from))/86400000),
+   const {month,selected,zone,index,dayOnly}=state,q=calendarRequest(state),[year,m]=month.split("-").map(Number),number=Math.round((Date.parse(q.to)-Date.parse(q.from))/86400000),
      before=(new Date(q.from+"T00:00:00Z").getUTCDay()+6)%7,total=Math.ceil((number+before)/7)*7,today=localDate(Date.now(),zone);
    const cells=Array.from({length:total},(_,i)=>plusDay(q.from,i-before)),active=index.get(selected)||[],kinds=labels(),shown=active.slice(0,limit);
    const monthName=new Intl.DateTimeFormat(locale(),{year:"numeric",month:"long",timeZone:"UTC"}).format(new Date(month+"-01T00:00:00Z"));
@@ -193,8 +223,8 @@ export async function renderCalendar(valid=()=>true){
    put('<section class="wrap page calendar-page"><div class="page-heading"><div>'+kicker(t("个人日程","Personal schedule"))+
      '<h1>'+t("我的日历","My calendar")+'</h1><p>'+t("已确定的邀约、系列场次、个人预约与私人忙时，在同一个日历里。","Confirmed group plans, series sessions, appointments and private busy time in one calendar.")+
      '</p></div><details class="calendar-actions compact-disclosure" id="calendar-actions"'+(compactDisclosureOpen(actionDisclosure)?" open":"")+'><summary><span>'+t("日历操作","Calendar actions")+'</span></summary><div class="actions compact-disclosure-body">'+linkButton("/busy",t("私人忙时","Private busy"),"lock","quiet")+
-     '<a class="btn quiet" href="/api/calendar.ics?'+esc(url)+'" download>'+ic("save")+
-     (dayOnly?t(" 下载当天日历"," Download day"):t(" 下载本月日历"," Download month"))+'</a></div></details></div>'+
+     '<button class="btn quiet" id="download-calendar" type="button"'+(downloading?' aria-busy="true" aria-disabled="true"':'')+'>'+ic("save")+
+     (dayOnly?t(" 下载当天日历"," Download day"):t(" 下载本月日历"," Download month"))+'</button></div></details></div>'+
      '<div class="panel calendar-panel"><div class="calendar-toolbar"><div class="actions"><button id="cal-prev" '+(month===monthOf(firstDay)?'data-unavailable disabled ':'')+'class="icon-btn" aria-label="'+esc(t("上个月","Previous month"))+'">'+ic("back")+'</button><h2>'+monthButton+
      '</h2><button id="cal-next" '+(month===monthOf(lastDay)?'data-unavailable disabled ':'')+'class="icon-btn" aria-label="'+esc(t("下个月","Next month"))+'">'+ic("right")+'</button><button id="cal-today" class="btn quiet small">'+t("今天","Today")+
      '</button></div><label class="calendar-zone"><span class="sr">'+t("日历时区","Calendar time zone")+'</span><select id="cal-zone">'+zones(zone)+'</select></label></div>'+
@@ -250,6 +280,7 @@ export async function renderCalendar(valid=()=>true){
      };
    });
    const more=$("#more-calendar");if(more)more.onclick=()=>{limit+=100;draw();$("#more-calendar")?.focus({preventScroll:true});};
+   $("#download-calendar").onclick=downloadCalendar;
    bindSubscription();controlsBusy(navBusy);
  }
  draw();

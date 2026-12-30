@@ -8,7 +8,7 @@ import {
   ic,
   kicker,
   esc,
-  api,
+  accountApi,
   state,
   go,
   bindForm,
@@ -76,6 +76,7 @@ function pollRow(p) {
 }
 
 export async function dashboard(valid = () => true) {
+  const api = accountApi(valid);
   const { polls } = await api("/api/polls");
   if (!valid()) return;
   put(
@@ -135,6 +136,7 @@ export async function dashboard(valid = () => true) {
 }
 export async function compose(valid = () => true) {
   const navigation=state.navigationDraft,expectedAccount=state.user?.id;
+  const api=accountApi(valid,expectedAccount,{lateWrites:true});
   const [{workspaces=[]},{candidateFields}]=await Promise.all([
     api("/api/workspaces"),import("./candidate-fields.js")
   ]);
@@ -227,7 +229,7 @@ export async function compose(valid = () => true) {
     addButton: $("#addslot"), min: 2, max: 32, initial: [1, 2], increment: 1, base, draftRows:draft?.rows,draftState:draft?.candidateState,valid,
   });
   restoreCompose(f,draft);
-  calendarCheck=mountCandidateCalendarCheck({form:f,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind:"poll",action:"create",valid,allowed:()=>state.user?.id===expectedAccount,
+  calendarCheck=mountCandidateCalendarCheck({form:f,rows,before:rows.previousElementSibling?.classList.contains("candidate-compact")?rows.previousElementSibling:rows,kind:"poll",action:"create",valid,account:expectedAccount,request:accountApi(valid,expectedAccount),allowed:()=>state.user?.id===expectedAccount,
     read:()=>({entries:candidateCalendarRows(rows,f.elements.timezone.value),duration:Number(f.elements.duration.value),sessions:1})});
   if(!baseline && !draft)baseline=captureCompose(f,rows);
   if(recovered)f.insertAdjacentHTML("beforebegin",restoredMessage());

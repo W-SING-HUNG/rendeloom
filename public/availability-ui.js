@@ -2,7 +2,7 @@ import { t as rlText, localizedValues } from "./i18n.js";
 import {
   $,
   $$,
-  api,
+  accountApi,
   put,
   esc,
   ic,
@@ -188,6 +188,7 @@ function editorHTML(draft, type, index) {
 }
 
 export async function renderAvailability(valid = () => true) {
+  const api = accountApi(valid);
   const { schedule } = await api("/api/availability");
   if (!valid()) return;
   let draft = structuredClone(schedule);
@@ -385,7 +386,7 @@ export async function renderAvailability(valid = () => true) {
       $("#availability-draft-status").textContent=rlText("已保存","Saved");
       toast(rlText("可用时间已保存","Availability saved"));
     } catch(e){
-      if(e.status===409)throw Error(rlText("其他设备已经改过可用时间。请重新加载，核对后再编辑。","Availability changed on another device. Reload and review it before editing."));
+      if(e.status===409&&e.code!=="account_context_changed")throw Error(rlText("其他设备已经改过可用时间。请重新加载，核对后再编辑。","Availability changed on another device. Reload and review it before editing."));
       throw e;
     } finally { for(const [control,wasDisabled] of prior) if(control.isConnected)control.disabled=wasDisabled; }
   });

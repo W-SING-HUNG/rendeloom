@@ -9,12 +9,13 @@ import {
   localDate,
   wallToISO,
   bindForm,
-  api,
+  accountApi,
   errbox,
   go,
   toast,
   copy,
   confirmAction,
+  viewDialogReady,
 } from "./ui.js";
 
 export const repliesOpen = (e) =>
@@ -277,7 +278,7 @@ export function lifecyclePanel(e) {
     )
   );
 }
-export async function duplicateDialog(e, base, urlPrefix, workspace, valid) {
+export async function duplicateDialog(e, base, urlPrefix, workspace, valid, api=accountApi(valid)) {
   let spaces;
   try {
     spaces = (await api("/api/workspaces")).workspaces.filter((x) =>
@@ -287,7 +288,7 @@ export async function duplicateDialog(e, base, urlPrefix, workspace, valid) {
     toast(error.message);
     return;
   }
-  if (!valid()) return;
+  if (!valid() || !viewDialogReady()) return;
   const d = document.createElement("dialog");
   d.className = "duplicate-dialog";
   d.setAttribute("aria-label", rlText("复制安排", "Duplicate activity"));
@@ -382,7 +383,9 @@ export function bindLifecycle({
   workspace,
   refresh,
   valid,
+  request,
 }) {
+  const api=request||accountApi(valid);
   const f = $("#event-lifecycle");
   const payload = (patch = {}) => ({
     replyDeadline: e.replyDeadline || null,
@@ -406,7 +409,7 @@ export function bindLifecycle({
         payload({ replyDeadline: deadline, paused: fd.has("paused") }),
       );
       await refresh();
-      toast(rlText("回应设置已保存", "Response settings saved"));
+      if(valid())toast(rlText("回应设置已保存", "Response settings saved"));
     });
   const archive = $("#lifecycle-archive");
   if (archive)
@@ -437,7 +440,7 @@ export function bindLifecycle({
           payload({ archived: !e.archived }),
         );
         await refresh();
-        toast(
+        if(valid())toast(
           e.archived
             ? rlText("已恢复", "Restored")
             : rlText("已归档", "Archived"),
@@ -449,7 +452,7 @@ export function bindLifecycle({
     };
   const clone = $("#lifecycle-duplicate");
   if (clone)
-    clone.onclick = () => duplicateDialog(e, base, urlPrefix, workspace, valid);
+    clone.onclick = () => duplicateDialog(e, base, urlPrefix, workspace, valid, api);
   const share = $("#lifecycle-share");
   if (share)
     share.onclick = () =>
