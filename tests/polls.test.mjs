@@ -39,7 +39,7 @@ test('排序优先照顾必到成员、其次冲突与确定性；同分按实�
  const s=['A','B','C'].map((id,i)=>({id,start:starts[i]}));
  const v=[{required:true,choices:{A:'maybe',B:'yes',C:'no'}},{required:false,choices:{A:'yes',B:'no',C:'yes'}}];
  const result=rankSlots(s,v);assert.deepEqual(result.map(x=>x.slotId),['B','A','C']);
- assert.deepEqual(result[0],{slotId:'B',yes:1,maybe:0,no:1,requiredNo:0,requiredMaybe:0});
+ assert.deepEqual(result[0],{slotId:'B',yes:1,maybe:0,no:1,unanswered:0,requiredNo:0,requiredMaybe:0,requiredUnanswered:0});
  assert.deepEqual(rankSlots([...s].reverse(),[]).map(x=>x.slotId),['A','B','C']);
 });
 test('日历转义、中文 UTF-8 折行、时长跨日、稳定 UID 和修订号',async()=>{

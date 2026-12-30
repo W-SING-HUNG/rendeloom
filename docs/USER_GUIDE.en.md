@@ -26,7 +26,9 @@ To organize actual events, create an account. Keep the recovery code displayed a
 
 A response belongs to the browser that submitted it. Reopen the link in that browser to edit or withdraw while replies are open. Other people see aggregate preferences, not your complete named ballot.
 
-## 3. Run recurring events without starting from scratch
+## 3. Adjust an invitation or organize the next activity
+
+If the proposed dates do not work, edit the candidate list on the existing invitation. Add future dates or withdraw times that have not started. Guests reopen the same link and choose their availability for new times; their previously saved choices and required-attendee settings stay in place. New times count as unanswered, not as a No, Maybe or Yes. Review the fully answered future candidates before making a decision. Once a time begins, its saved response is kept for reference; guests do not have to answer or edit elapsed times. A closed or paused invitation stays closed when its dates are edited; reopen it separately when you are ready to collect answers. A confirmed invitation must be reopened before changing candidates. Each activity retains up to 256 withdrawn times. For a fresh round of scheduling after a gathering is over, duplicate the activity instead.
 
 Use a reply deadline when the group needs a decision by a particular date. You can also pause replies yourself. Closing replies does not finalize the event. Once no future candidate remains, or a series can no longer select enough non-overlapping future sessions, responses are closed automatically and previous responses and links remain available. Reopen replies by changing the relevant settings or reopening the confirmed event.
 

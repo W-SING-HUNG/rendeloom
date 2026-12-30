@@ -125,8 +125,8 @@ export function replyNotice(e, zone) {
     );
   else if (e.replyClosedReason === "expired")
     detail = rlText(
-      "剩余候选时间不足，组织者可以复制活动安排新日期。",
-      "Not enough candidate times remain. The organizer can duplicate this activity with new dates.",
+      "剩余候选时间不足，组织者可以添加新时间并恢复收集。",
+      "Not enough candidate times remain. The organizer can add new times and resume collecting responses.",
     );
   else if (e.repliesOpen === false)
     detail = rlText("回应截止时间已过。", "The response deadline has passed.");

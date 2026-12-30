@@ -1,5 +1,6 @@
 import { details } from "./details.mjs";
 import { lifecycle } from "./lifecycle.mjs";
+import { candidates } from "./candidates.mjs";
 import { busy } from "./busy.mjs";
 import { inbox } from "./inbox.mjs";
 import { series } from "./series.mjs";
@@ -112,7 +113,7 @@ export function createWorker(assets) {
         if (u.pathname === "/healthz" && ["GET", "HEAD"].includes(req.method)) {
           try {
             await env.DB.prepare(
-              "SELECT (SELECT id FROM users LIMIT 1) AS u, (SELECT id FROM polls LIMIT 1) AS p, (SELECT id FROM ballots LIMIT 1) AS b, (SELECT token_hash FROM auth_sessions LIMIT 1) AS s, (SELECT bucket FROM auth_limits LIMIT 1) AS l, (SELECT name FROM auth_settings LIMIT 1) AS a, (SELECT id FROM series LIMIT 1) AS series, (SELECT id FROM workspaces LIMIT 1) AS workspaces, (SELECT id FROM bookings LIMIT 1) AS bookings, (SELECT id FROM busy_blocks LIMIT 1) AS busy, (SELECT id FROM inbox_items LIMIT 1) AS inbox, (SELECT user_id FROM workspace_members LIMIT 1) AS members, (SELECT id FROM workspace_invites LIMIT 1) AS invites, (SELECT id FROM series_ballots LIMIT 1) AS series_ballots, (SELECT owner_id FROM availability_profiles LIMIT 1) AS availability, (SELECT id FROM appointment_types LIMIT 1) AS appointment_types, (SELECT block_id FROM busy_intervals LIMIT 1) AS busy_intervals, (SELECT owner_id FROM calendar_subscriptions LIMIT 1) AS calendar_subscriptions",
+              "SELECT (SELECT id FROM users LIMIT 1) AS u, (SELECT id FROM polls LIMIT 1) AS p, (SELECT candidate_revision FROM polls LIMIT 1) AS poll_revision, (SELECT withdrawn_slots FROM polls LIMIT 1) AS poll_history, (SELECT id FROM ballots LIMIT 1) AS b, (SELECT token_hash FROM auth_sessions LIMIT 1) AS s, (SELECT bucket FROM auth_limits LIMIT 1) AS l, (SELECT name FROM auth_settings LIMIT 1) AS a, (SELECT id FROM series LIMIT 1) AS series, (SELECT candidate_revision FROM series LIMIT 1) AS series_revision, (SELECT withdrawn_slots FROM series LIMIT 1) AS series_history, (SELECT id FROM workspaces LIMIT 1) AS workspaces, (SELECT id FROM bookings LIMIT 1) AS bookings, (SELECT id FROM busy_blocks LIMIT 1) AS busy, (SELECT id FROM inbox_items LIMIT 1) AS inbox, (SELECT user_id FROM workspace_members LIMIT 1) AS members, (SELECT id FROM workspace_invites LIMIT 1) AS invites, (SELECT id FROM series_ballots LIMIT 1) AS series_ballots, (SELECT owner_id FROM availability_profiles LIMIT 1) AS availability, (SELECT id FROM appointment_types LIMIT 1) AS appointment_types, (SELECT block_id FROM busy_intervals LIMIT 1) AS busy_intervals, (SELECT owner_id FROM calendar_subscriptions LIMIT 1) AS calendar_subscriptions",
             ).first();
             return json({ status: "ok" });
           } catch {
@@ -144,6 +145,7 @@ export function createWorker(assets) {
             (await account(req, env, ctx)) ||
             (await details(req, env, ctx)) ||
             (await lifecycle(req, env, ctx)) ||
+            (await candidates(req, env, ctx)) ||
             (await polls(req, env, ctx)) ||
             (await series(req, env, ctx)) ||
             (await bookings(req, env, ctx)) ||

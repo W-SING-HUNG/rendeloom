@@ -39,6 +39,7 @@ import {
 } from "./lifecycle-ui.js";
 import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
 import { voteMatrixRows } from "./vote-matrix.js";
+import { bindCandidateEditor, candidateAction, candidateCounts, candidateRisk, pendingSlots, responseHeading, responseGroups, candidateProfile, bindCandidateProfile, respondableSlots, pastResponses, activeDraft, isFutureCandidate } from "./candidate-ui.js";
 async function workspacesForWrite() {
   const r = await api("/api/workspaces");
   return (r.workspaces || []).filter((x) =>
@@ -270,14 +271,14 @@ export async function renderSeriesDetail(id, valid) {
     zone = TZ,
     selected = new Set(),
     values = {},
-    draftName = "";
+    draftName = "", answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false;
   if (!valid()) return;
   const guestShareState = { compactOpen: false };
   const restore = () => {
     selected = new Set(
       data.series.status === "final"
         ? data.series.finalSlots
-        : data.result?.slotIds || [],
+        : trustedRecommendation() ? data.result.slotIds : [],
     );
     values = { ...(data.mine?.choices || {}) };
     draftName = data.mine?.name || "";
@@ -287,13 +288,17 @@ export async function renderSeriesDetail(id, valid) {
     data = await api(url);
     if (valid()) {
       if (!data.isOwner) mode = "vote";
-      restore();
+      restore(); candidateDraftStale = false;
       draw();
     }
   }
   async function action(p, m, b) {
     await api(url + p, m, b);
     await refresh();
+  }
+  function trustedRecommendation() {
+    return data.result && data.result.totalYes > 0 && !data.result.requiredNo && !data.result.requiredMaybe &&
+      !data.result.requiredUnanswered && !data.result.totalUnanswered;
   }
   const returnToResponse = () => !data.isOwner && data.mine && repliesOpen(data.series)
     ? '<button type="button" class="btn quiet small series-result-jump" id="series-back-response">' + rlText("返回我的回应", "Return to my response") + "</button>" : "";
@@ -302,7 +307,10 @@ export async function renderSeriesDetail(id, valid) {
       s = data.series;
     if (!r)
       return '<section class="panel series-results">' + (data.series.responseCount
-        ? rlText('<div class="empty"><h3 id="series-results-heading">当前没有可行组合</h3><p>部分候选已过或与既有安排冲突，剩余时间不足以排完全部场次。</p></div>', "<div class=\"empty\"><h3 id=\"series-results-heading\">No feasible combination right now</h3><p>Some candidates are in the past or conflict with existing commitments, leaving too few times for all sessions.</p></div>")
+        ? (s.pendingResponseCount > 0
+          ? rlText('<div class="empty"><h3 id="series-results-heading">还需补充回应</h3><p>需要足够已获完整回应且互不重叠的时间，才能给出组合。</p></div>',
+            '<div class="empty"><h3 id="series-results-heading">Waiting for more responses</h3><p>A combination needs enough non-overlapping times with complete responses.</p></div>')
+          : rlText('<div class="empty"><h3 id="series-results-heading">当前没有可行组合</h3><p>部分候选已过或与既有安排冲突，剩余时间不足以排完全部场次。</p></div>', '<div class="empty"><h3 id="series-results-heading">No feasible combination right now</h3><p>Some candidates are in the past or conflict with existing commitments, leaving too few times for all sessions.</p></div>'))
         : rlText('<div class="empty"><h3 id="series-results-heading">等待第一份回应</h3><p>收集后将显示多场组合与参与覆盖情况。</p></div>', "<div class=\"empty\"><h3 id=\"series-results-heading\">Waiting for the first response</h3><p>Recommended session combinations and attendance coverage appear after participants respond.</p></div>")) + returnToResponse() + "</section>";
     const chosen = r.slotIds
       .map((sid, i) => {
@@ -319,7 +327,9 @@ export async function renderSeriesDetail(id, valid) {
           a.maybe +
           rlText(" 待定</span><span>", " maybe</span><span>") +
           a.no +
-          rlText(" 不便</span></div></li>", " no</span></div></li>")
+          rlText(" 不便</span>", " no</span>") +
+          (a.unanswered ? '<span class="pill candidate-unknown">' + a.unanswered + rlText(" 未回应"," unanswered") + "</span>" : "") +
+          "</div></li>"
         );
       })
       .join("");
@@ -339,7 +349,10 @@ export async function renderSeriesDetail(id, valid) {
       '<section class="panel series-results"><div class="panel-heading">' +
       ic("calendar", 25) +
       '<div><h2 id="series-results-heading">' +
-      (s.status === "final" ? rlText("系列已定档", "Series confirmed") : rlText("推荐组合", "Recommended combination")) +
+      (s.status === "final" ? rlText("系列已定档", "Series confirmed") :
+        trustedRecommendation()
+          ? (r.totalYes === s.responseCount*s.sessionCount ? rlText("所有人可参加的组合", "Everyone can attend") : rlText("当前优选组合", "Best available combination"))
+          : rlText("当前组合 · 尚需协调", "Current combination · coordination needed")) +
       '</h2><p class="hint">' +
       (s.status === "final"
         ? rlText("以下时间已确定。", "These times have been confirmed.")
@@ -352,7 +365,10 @@ export async function renderSeriesDetail(id, valid) {
       r.totalYes +
       rlText("</strong> 人次确认可以</span><span><strong>", (r.totalYes === 1 ? "</strong> confirmed attendance</span><span><strong>" : "</strong> confirmed attendances</span><span><strong>")) +
       r.requiredNo +
-      rlText("</strong> 必到人次冲突</span></div>", (r.requiredNo === 1 ? "</strong> conflict for required attendees</span></div>" : "</strong> conflicts for required attendees</span></div>")) +
+      rlText("</strong> 必到人次冲突</span>", (r.requiredNo === 1 ? "</strong> conflict for required attendees</span>" : "</strong> conflicts for required attendees</span>")) +
+      (r.totalUnanswered ? '<span><strong>' + r.totalUnanswered + rlText("</strong> 人次未回应</span>", "</strong> unanswered responses</span>") : "") +
+      "</div>" +
+      (r.requiredUnanswered || r.requiredMaybe ? '<p class="hint">' + esc(rlText("其中必要成员 " + (r.requiredMaybe||0) + " 人次待定，" + (r.requiredUnanswered||0) + " 人次未回应。", "Required attendees: " + (r.requiredMaybe||0) + " maybe, " + (r.requiredUnanswered||0) + " unanswered.")) + "</p>" : "") +
       (r.mine
         ? rlText('<p class="notice">按你的回应，你能确定参加 ', "<p class=\"notice\">Based on your response, you can attend ") +
           r.mine.yes +
@@ -371,7 +387,8 @@ export async function renderSeriesDetail(id, valid) {
                 p.yes +
                 rlText(" 场可以 · ", " yes · ") +
                 (p.possible - p.yes) +
-                rlText(" 场待定</span></li>", " maybe</span></li>"),
+                rlText(" 场待定", " maybe") +
+                (p.unanswered ? rlText(" · ", " · ") + p.unanswered + rlText(" 场未回应", " unanswered") : "") + "</span></li>",
             )
             .join("") +
           "</ul></details>"
@@ -399,23 +416,27 @@ export async function renderSeriesDetail(id, valid) {
     return (
       '<section class="panel"><div class="panel-heading">' +
       ic("group", 24) +
-      rlText('<div><h2 id="series-response-heading">你的时间意向</h2><p class="hint">选出每个候选时段的真实情况；不确定就选待定。</p></div></div><form id="series-vote"><label>你的称呼<input name="name" required maxlength="60" aria-describedby="series-name-help" value="', "<div><h2 id=\"series-response-heading\">Your availability</h2><p class=\"hint\">Choose your availability for every time. Select Maybe if you are unsure.</p></div></div><form id=\"series-vote\"><label>Your name<input name=\"name\" required maxlength=\"60\" aria-describedby=\"series-name-help\" value=\"") +
-      esc(draftName) +
-      rlText('"></label><p class="hint" id="series-name-help">管理者可见你的称呼与参与场次统计；其他参与者只能看自己的回应、参与场次及汇总。</p><div id="series-busy-check"></div>', "\"></label><p class=\"hint\" id=\"series-name-help\">People who manage this plan can see your name and your attendance totals. Other participants see their own responses, their attendance totals, and the group results.</p><div id=\"series-busy-check\"></div>") +
-      (data.mine ? recordedResponse({editable:true}) + (!data.isOwner ? '<button type="button" class="btn quiet small series-result-jump" id="series-view-results">' + rlText("查看组合结果", "View results") + " " + ic("right",16) + "</button>" : "") : "") +
-      responseProgress(s.slots, values) +
-      '<div class="series-ballot vote-matrix">' +
-      voteMatrixRows(s.slots, zone, {
-        labels: choices(), symbols: { yes: "check", maybe: "maybe", no: "no" },
-        values, nameForSlot: id => "choice-" + slug(id), kind: "series", duration: s.duration,
-      }) +
-      "</div>" +
+      rlText('<div><h2 id="series-response-heading">你的时间意向</h2><p class="hint">选出每个候选时段的真实情况；不确定就选待定。</p></div></div>', '<div><h2 id="series-response-heading">Your availability</h2><p class="hint">Choose your availability for every time. Select Maybe if you are unsure.</p></div></div>') +
+      '<form id="series-vote">' +
+      ((pendingSlots(s,data.mine).length || candidateDraftStale) ? responseHeading(s,data.mine,candidateDraftStale) : data.mine ? recordedResponse({editable:true}) : "") +
+      candidateProfile(s,data.mine,draftName,
+        rlText('<label>你的称呼<input name="name" required maxlength="60" aria-describedby="series-name-help" value="', '<label>Your name<input name="name" required maxlength="60" aria-describedby="series-name-help" value="') +
+        esc(draftName) + rlText('"></label><p class="hint" id="series-name-help">管理者可见你的称呼与参与场次统计；其他参与者只能看自己的回应、参与场次及汇总。</p><div id="series-busy-check"></div>', '"></label><p class="hint" id="series-name-help">People who manage this plan can see your name and your attendance totals. Other participants see their own responses, their attendance totals, and the group results.</p><div id="series-busy-check"></div>'), profileExpanded) +
+      (data.mine && !data.isOwner && !pendingSlots(s,data.mine).length ? '<button type="button" class="btn quiet small series-result-jump" id="series-view-results">' + rlText("查看组合结果", "View results") + " " + ic("right",16) + "</button>" : "") +
+      responseProgress(respondableSlots(s), values) +
+      responseGroups(s, data.mine, slots => '<div class="series-ballot vote-matrix">' +
+        voteMatrixRows(slots, zone, {
+          labels: choices(), symbols: { yes: "check", maybe: "maybe", no: "no" },
+          values, nameForSlot: id => "choice-" + slug(id), kind: "series", duration: s.duration,
+        }) + "</div>", answeredExpanded) +
+      pastResponses(s,data.mine,zone,pastExpanded) +
       errbox +
       '<div class="actions"><button class="btn primary" type="submit">' +
-      (data.mine ? rlText("更新回应", "Update response") : rlText("提交回应", "Submit response")) +
+      (data.mine ? (pendingSlots(s,data.mine).length ? rlText("提交更新","Submit updated response") : rlText("更新回应", "Update response")) : rlText("提交回应", "Submit response")) +
       ic("check") +
       "</button>" +
       (data.mine ? button(rlText("撤回回应", "Withdraw response"), "withdraw") : "") +
+      (data.mine && !data.isOwner && pendingSlots(s,data.mine).length ? '<button type="button" class="btn quiet small series-result-jump" id="series-view-results">' + rlText("查看组合结果", "View results") + " " + ic("right",16) + "</button>" : "") +
       "</div></form></section>" +
       resultHTML()
     );
@@ -430,12 +451,14 @@ export async function renderSeriesDetail(id, valid) {
       rlText(' 场活动</h2><p class="hint">', " sessions</h2><p class=\"hint\">") +
       (s.status === "final"
         ? rlText("如需更换日期，可重新开放已有回应。", "Reopen responses if you need to change the dates.")
-        : rlText("选择推荐组合，或自行选择符合场次要求的时段。", "Use the recommended combination or choose times that fit the number of sessions.")) +
+        : rlText("选择符合场次要求的时段，有合适的组合也可直接采用。", "Choose dates for the required number of sessions, or adopt a suitable combination when available.")) +
       "</p></div></div>" +
       (s.status === "final"
         ? button(rlText("重新开放", "Reopen responses"), "reopen")
-        : '<div class="actions">' +
-          button(rlText("采用推荐", "Use recommendation"), "recommend") +
+        : '<div class="candidate-result-actions">' + candidateAction(s) +
+          (trustedRecommendation() ? button(rlText("采用优选", "Use best combination"), "recommend") :
+            (data.result && data.result.totalYes ? '<p class="hint">' + esc(rlText("当前组合仍有不便或未确认的必要成员，请先协调。","The current combination has required attendees who are unavailable or have not confirmed. Coordinate before choosing.")) + "</p>" : "")) +
+          '<div id="candidate-update-result"></div>' +
           rlText('</div><form id="series-finalize"><fieldset><legend class="sr">选择系列日期</legend><div class="series-final-choices">', "</div><form id=\"series-finalize\"><fieldset><legend class=\"sr\">Select series dates</legend><div class=\"series-final-choices\">") +
           s.slots
             .map(
@@ -445,17 +468,23 @@ export async function renderSeriesDetail(id, valid) {
                 '" ' +
                 (selected.has(x.id) ? "checked" : "") +
                 (data.blockedSlots?.includes(x.id) ||
-                Date.parse(x.start) <= Date.now()
+                !isFutureCandidate(s,x)
                   ? " disabled"
                   : "") +
                 "><span>" +
                 esc(fmt(x, zone)) +
-                (Date.parse(x.start) <= Date.now()
+                (!isFutureCandidate(s,x)
                   ? rlText(" · 时间已过", " · Past time")
                   : data.blockedSlots?.includes(x.id)
                     ? rlText(" · 已有安排", " · Already busy")
                     : "") +
-                "</span></label>",
+                (data.ranking?.length ? '<small class="series-candidate-counts">' + (()=> {
+                  const row = data.ranking.find(r=>r.slotId===x.id);
+                  if (!row) return "";
+                  return esc(rlText("可以 ", "Yes ") + row.yes + rlText(" · 待定 ", " · Maybe ") + row.maybe +
+                    rlText(" · 不便 ", " · No ") + row.no +
+                    (row.unanswered ? rlText(" · 未回应 ", " · Unanswered ") + row.unanswered : ""));
+                })() + "</small>" : "") + "</span></label>",
             )
             .join("") +
           '</div></fieldset><p id="selected-count" role="status" class="hint"></p>' +
@@ -518,6 +547,9 @@ export async function renderSeriesDetail(id, valid) {
   function draw() {
     if (!valid()) return;
     rememberCompactDisclosure($("#series-guest-share"), guestShareState);
+    if ($("#candidate-answered")) answeredExpanded = $("#candidate-answered").open;
+    if ($("#candidate-profile")) profileExpanded = $("#candidate-profile").open;
+    if ($("#candidate-past")) pastExpanded = $("#candidate-past").open;
     const s = data.series, guest = !data.isOwner;
     put(
       '<section class="wrap page series-page' + (guest ? " guest-poll-page" : "") + '"><div class="page-heading' + (guest ? " series-guest-header" : "") + '"><div>' +
@@ -531,6 +563,7 @@ export async function renderSeriesDetail(id, valid) {
         rlText("/场 · ", " per session · ") +
         s.responseCount +
         rlText(" 人已回应", " responded") +
+        (candidateCounts(s) ? " · " + candidateCounts(s) : "") +
         (data.workspace ? " · " + esc(data.workspace.name) : "") +
         "</p>" +
         (s.location
@@ -566,6 +599,9 @@ export async function renderSeriesDetail(id, valid) {
       s.title,
     );
     state.translateVote = guest ? draw : null;
+    if (data.isOwner && mode === "manage")
+      bindCandidateEditor({event:s,zone,base:url,kind:"series",refresh,valid,
+        invitation:publicLink("/s/"+slug(id)),getLatest:()=>data.isOwner ? data.series : null});
     if (data.isOwner && mode === "manage")
       bindLifecycle({
         event: s,
@@ -621,7 +657,8 @@ export async function renderSeriesDetail(id, valid) {
     };
     const vote = $("#series-vote");
     if (vote) {
-      bindResponseProgress(vote, s.slots, (id) => "choice-" + slug(id));
+      bindResponseProgress(vote, respondableSlots(s), (id) => "choice-" + slug(id));
+      bindCandidateProfile(vote);
       vote.oninput = (e) => {
         if (e.target.name === "name") draftName = e.target.value;
       };
@@ -635,19 +672,29 @@ export async function renderSeriesDetail(id, valid) {
           .then((x) => {
             if (busy.isConnected)
               x.mountBusyCheck(busy, {
-                slots: s.slots,
+                slots: respondableSlots(s),
                 duration: s.duration,
                 timezone: zone,
               });
           })
           .catch(() => {});
       bindForm(vote, async (f) => {
-        await action("/ballot", "PUT", {
-          name: f.get("name"),
-          choices: Object.fromEntries(
-            s.slots.map((x) => [x.id, f.get("choice-" + x.id)]),
-          ),
-        });
+        const name = f.get("name"), choices = Object.fromEntries(respondableSlots(s).map((x) => [x.id, f.get("choice-" + x.id)]));
+        try { await action("/ballot", "PUT", { name, choices, candidateRevision:s.candidateRevision }); }
+        catch (error) {
+          if (error.code !== "candidates_changed") throw error;
+          data = await api(url);
+          if (!valid()) return;
+          mode = "vote";
+          restore(); candidateDraftStale = true;
+          draftName = name;
+          values = activeDraft(data.series,values,choices);
+          draw();
+          focusVisible($(".candidate-response-notice") || $("#series-response-heading"));
+          if (!repliesOpen(data.series))
+            toast(rlText("候选时间已更新，当前回应已关闭。","Candidate times changed; responses are currently closed."));
+          return;
+        }
         if (valid() && data.mine) {
           revealRecordedResponse();
           toast(rlText("回应已保存", "Response saved"));
@@ -684,25 +731,32 @@ export async function renderSeriesDetail(id, valid) {
         sync();
       };
       sync();
-      $("#recommend").disabled = !data.result;
-      $("#recommend").onclick = () => {
-        selected = new Set(data.result.slotIds);
-        draw();
-        $("#recommend").focus();
-      };
+      const recommend = $("#recommend");
+      if (recommend) {
+        recommend.disabled = !trustedRecommendation();
+        recommend.onclick = () => { selected = new Set(data.result.slotIds); draw(); focusVisible($("#recommend")); };
+      }
       bindForm(finalize, async (f) => {
         if (
           await confirmAction(
             rlText("确定这组时间？", "Confirm these times?"),
-            rlText("参与者可以下载包含全部活动的日历。", "Participants can download a calendar containing every session."),
+            rlText("参与者可以下载包含全部活动的日历。", "Participants can download a calendar containing every session.") +
+              candidateRisk(f.getAll("slot").map(sid=>data.ranking?.find(r=>r.slotId===sid)), "sessions"),
             rlText("确定", "Confirm"),
           )
         ) {
-          await action("/finalize", "POST", {
-            slotIds: f.getAll("slot"),
-            revision: s.revision,
-          });
-          toast(rlText("系列日期已确定", "Series dates confirmed"));
+          try {
+            await action("/finalize", "POST", { slotIds: f.getAll("slot"), revision:s.revision, candidateRevision:s.candidateRevision });
+            toast(rlText("系列日期已确定", "Series dates confirmed"));
+          } catch (error) {
+            if (error.code !== "candidates_changed") throw error;
+            await refresh();
+            if (valid()) {
+              selected = new Set(); draw();
+              focusVisible($("#edit-candidates"));
+              toast(rlText("候选时间已更新，请重新核对后确定。","Candidate times changed. Review the current results before confirming."));
+            }
+          }
         }
       });
     }

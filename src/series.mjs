@@ -1,6 +1,7 @@
 import { json, fail, readJSON, randomId, cookie } from "./http.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
 import { field } from "./polls.mjs";
+import { candidateConflict, candidateView, voteSummary, activeVote, assertCandidateRevision, parseActiveChoices, slotTotals, futureVoteSQL, assertFutureVote, activeBallotScopeSQL, activeBallotChoicesSQL } from "./candidates.mjs";
 import {
   eventAccess,
   eventPermission,
@@ -103,17 +104,6 @@ function visitor(req, id) {
         (new URL(req.url).protocol === "https:" ? "; Secure" : ""),
     },
   };
-}
-function ballotChoices(data, slots) {
-  if (
-    !data ||
-    typeof data !== "object" ||
-    Array.isArray(data) ||
-    Object.keys(data).length !== slots.length ||
-    slots.some((s) => !["yes", "maybe", "no"].includes(data[s.id]))
-  )
-    fail(400, "请回答每一个候选时段。");
-  return Object.fromEntries(slots.map((s) => [s.id, data[s.id]]));
 }
 function publicStats(result, manage, mine) {
   if (!result) return null;
@@ -279,13 +269,15 @@ export async function series(req, env, ctx) {
     const [a, b] = await db.batch([
       q("SELECT * FROM series WHERE id=?", id),
       q(
-        "SELECT id,name,choices,required,editor_key=? AS mine FROM series_ballots WHERE series_id=? ORDER BY rowid",
+        `${activeBallotScopeSQL("series")} SELECT b.id,b.name,${activeBallotChoicesSQL("series","b")} AS choices,b.required,b.editor_key=? AS mine FROM series_ballots b WHERE b.series_id=? ORDER BY b.rowid`,
+        id,
         key,
         id,
       ),
     ]);
     const p = list(a)[0];
     if (!p) missing();
+    const slots = JSON.parse(p.slots);
     const people = list(b).map((x) => ({
         ...x,
         choices: JSON.parse(x.choices),
@@ -315,13 +307,15 @@ export async function series(req, env, ctx) {
           ...(liveAccess.manage ? replyMetadata(p) : publicLifecycle(p)),
           workspaceId: liveAccess.view ? p.workspace_id : null,
           responseCount: people.length,
+          ...candidateView(p, liveAccess.manage),
+          ...voteSummary(p, slots, people),
           slots,
         },
         isOwner: liveAccess.manage,
         canMove: liveAccess.manage && p.owner_id === u?.id,
         workspace: liveAccess.workspace,
         mine: mine
-          ? { id: mine.id, name: mine.name, choices: mine.choices }
+          ? { id: mine.id, name: mine.name, choices: activeVote(mine.choices, slots) }
           : null,
         ...(liveAccess.manage ? { blockedSlots } : {}),
         people: liveAccess.manage
@@ -331,6 +325,7 @@ export async function series(req, env, ctx) {
               required: x.required,
             }))
           : undefined,
+        ranking: slotTotals(slots, people),
         result: publicStats(result, liveAccess.manage, mine),
       },
       200,
@@ -412,9 +407,12 @@ export async function series(req, env, ctx) {
       requireReplies(live);
       return json({ ok: true }, 200, v.headers);
     }
-    const a = await readJSON(req),
-      name = field(a.name, { label: "称呼", max: 60, required: true }),
-      choices = JSON.stringify(ballotChoices(a.choices, slots));
+    const a = await readJSON(req);
+    assertCandidateRevision(a, s);
+    const name = field(a.name, { label: "称呼", max: 60, required: true }),
+      newChoices = parseActiveChoices(a.choices, slots, s, a.candidateRevision),
+      choices = JSON.stringify(newChoices),
+      futureIds = JSON.stringify(Object.keys(newChoices));
     if (!old)
       await rateLimit(env, [
         {
@@ -432,23 +430,27 @@ export async function series(req, env, ctx) {
       ]);
     const r = old
       ? await q(
-          `UPDATE series_ballots SET name=?,choices=? WHERE series_id=? AND editor_key=? AND EXISTS(SELECT 1 FROM series WHERE id=? AND ${replyOpenSQL("series")})`,
+          `UPDATE series_ballots SET name=?,choices=json_patch(choices,?) WHERE series_id=? AND editor_key=? AND EXISTS(SELECT 1 FROM series WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("series")} AND ${replyOpenSQL("series")})`,
           name,
           choices,
           id,
           key,
           id,
+          s.candidate_revision,
+          futureIds,
         ).run()
       : await q(
           `INSERT INTO series_ballots(id,series_id,editor_key,name,choices)
-     SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM series WHERE id=? AND ${replyOpenSQL("series")}) AND ((SELECT COUNT(*) FROM series_ballots WHERE series_id=?)<80 OR EXISTS(SELECT 1 FROM series_ballots WHERE series_id=? AND editor_key=?))
-     ON CONFLICT(series_id,editor_key) DO UPDATE SET name=excluded.name,choices=excluded.choices`,
+     SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM series WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("series")} AND ${replyOpenSQL("series")}) AND ((SELECT COUNT(*) FROM series_ballots WHERE series_id=?)<80 OR EXISTS(SELECT 1 FROM series_ballots WHERE series_id=? AND editor_key=?))
+     ON CONFLICT(series_id,editor_key) DO UPDATE SET name=excluded.name,choices=json_patch(series_ballots.choices,excluded.choices)`,
           randomId(16),
           id,
           key,
           name,
           choices,
           id,
+          s.candidate_revision,
+          futureIds,
           id,
           id,
           key,
@@ -456,6 +458,8 @@ export async function series(req, env, ctx) {
     if (!changed(r)) {
       const live = await q("SELECT * FROM series WHERE id=?", id).first();
       if (!live) missing();
+      if (live.candidate_revision !== s.candidate_revision) candidateConflict();
+      await assertFutureVote(db,"series",id,futureIds);
       requireReplies(live);
       fail(409, "回复已改变或达到参与人数上限。");
     }
@@ -515,7 +519,9 @@ export async function series(req, env, ctx) {
     return json({ ok: true });
   }
   if (action === "finalize" && method === "POST") {
-    const { slotIds, revision } = await readJSON(req);
+    const decision = await readJSON(req);
+    assertCandidateRevision(decision, s, true);
+    const { slotIds, revision } = decision;
     if (
       !Number.isInteger(revision) ||
       !Array.isArray(slotIds) ||
@@ -539,11 +545,12 @@ export async function series(req, env, ctx) {
     )
       fail(400, "选中的日期不能相互重叠，也不能早于现在。");
     const r = await q(
-      `UPDATE series SET status='final',final_slots=?,finalized_at=?,generation=generation+1,revision=revision+1 WHERE id=? AND status='open' AND revision=? AND ${guard} AND NOT EXISTS(SELECT 1 FROM json_each(series.slots) c JOIN json_each(?) chosen ON chosen.value=json_extract(c.value,'$.id') WHERE julianday(json_extract(c.value,'$.start'))<=julianday('now')) AND ${seriesConflictFree()}`,
+      `UPDATE series SET status='final',final_slots=?,finalized_at=?,generation=generation+1,revision=revision+1 WHERE id=? AND status='open' AND revision=? AND candidate_revision=? AND ${guard} AND NOT EXISTS(SELECT 1 FROM json_each(series.slots) c JOIN json_each(?) chosen ON chosen.value=json_extract(c.value,'$.id') WHERE julianday(json_extract(c.value,'$.start'))<=julianday('now')) AND ${seriesConflictFree()}`,
       JSON.stringify(stat.slotIds),
       current(),
       id,
       revision,
+      s.candidate_revision,
       ...accessArgs(u),
       JSON.stringify(stat.slotIds),
       JSON.stringify(stat.slotIds),
@@ -553,6 +560,7 @@ export async function series(req, env, ctx) {
       if (!latest) missing();
       assertManage(await eventAccess(db, latest, u), u);
       if (sameDecision(latest)) return json({ ok: true });
+      if (latest.candidate_revision !== s.candidate_revision) candidateConflict();
       if (latest.status === "open" && latest.revision === revision)
         fail(
           409,

@@ -113,6 +113,17 @@ const messages=new Map(`
 请添加 2 至 32 个候选时间|Add 2 to 32 candidate times.
 请输入有效内容|Enter valid content.
 请选择不重复的未来候选时段|Choose distinct future candidate times.
+候选时间已经更新，请按新的时间重新核对。|Candidate times have changed. Review the updated times.
+候选时间版本不正确。|The candidate revision is invalid.
+请填写有效的候选时间调整。|Enter valid candidate changes.
+请选择本活动当前的候选时间。|Choose current candidate times from this event.
+已开始的候选时间不能撤回。|Candidate times that have started cannot be withdrawn.
+请先重新开放活动，再调整候选时间。|Reopen the event before adjusting its candidate times.
+请保留 3 至 18 个候选时间，并满足场次数量。|Keep 3 to 18 candidate times and enough for all sessions.
+请保留 2 至 32 个候选时间。|Keep 2 to 32 candidate times.
+撤回记录已达上限，请复制活动重新选择时间。|The withdrawn-candidate limit has been reached. Duplicate the event for new candidate times.
+请保留足够不重叠的未来时段，以安排全部场次。|Keep enough non-overlapping future times for every session.
+请至少保留一个未来候选时间。|Keep at least one future candidate time.
 请选择是否为必要参与者|Choose whether this is a required participant.
 请选择本活动的候选时间|Choose one of this event's candidate times.
 这个网络提交的新回复较多，请稍后再试。|Too many new responses from this network. Please try again later.

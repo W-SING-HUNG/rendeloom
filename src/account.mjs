@@ -8,7 +8,7 @@ import {
   throttle,
   secureMutation,
 } from "./auth.mjs";
-import { canViewSQL } from "./workspaces.mjs";
+import { canManageSQL, canViewSQL } from "./workspaces.mjs";
 import { exportInbox } from "./inbox.mjs";
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -131,6 +131,8 @@ function eventView(r, series = false) {
     workspaceId: r.workspace_id,
     status: r.status,
     slots: JSON.parse(r.slots),
+    candidateRevision: Number(r.candidate_revision),
+    ...(r.withdrawn_slots!==null?{withdrawnSlots:JSON.parse(r.withdrawn_slots)}:{}),
     replyDeadline: r.reply_deadline,
     repliesPaused: !!r.replies_paused,
     archived: !!r.archived,
@@ -219,14 +221,18 @@ export async function account(req, env, ctx) {
       await db.batch([
         stmt(
           db,
-          `SELECT id,title,description,location,timezone,duration,created_at,workspace_id,status,slots,final_slot_id,finalized_at,reply_deadline,replies_paused,archived FROM polls WHERE owner_id=? AND ${canViewSQL("polls")} ORDER BY created_at,id`,
+          `SELECT id,title,description,location,timezone,duration,created_at,workspace_id,status,slots,candidate_revision,CASE WHEN ${canManageSQL("polls")} THEN withdrawn_slots ELSE NULL END AS withdrawn_slots,final_slot_id,finalized_at,reply_deadline,replies_paused,archived FROM polls WHERE owner_id=? AND ${canViewSQL("polls")} ORDER BY created_at,id`,
+          id,
+          id,
           id,
           id,
           id,
         ),
         stmt(
           db,
-          `SELECT id,title,description,location,timezone,duration,created_at,workspace_id,status,slots,session_count,final_slots,finalized_at,reply_deadline,replies_paused,archived FROM series WHERE owner_id=? AND ${canViewSQL("series")} ORDER BY created_at,id`,
+          `SELECT id,title,description,location,timezone,duration,created_at,workspace_id,status,slots,candidate_revision,CASE WHEN ${canManageSQL("series")} THEN withdrawn_slots ELSE NULL END AS withdrawn_slots,session_count,final_slots,finalized_at,reply_deadline,replies_paused,archived FROM series WHERE owner_id=? AND ${canViewSQL("series")} ORDER BY created_at,id`,
+          id,
+          id,
           id,
           id,
           id,

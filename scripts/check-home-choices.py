@@ -17,7 +17,7 @@ if not CHROME:
 
 def check_entry_loading(browser, origin):
     # Each entry should function without loading unrelated product routes.
-    group = {"home.js", "auth-ui.js", "organizer.js", "poll-ui.js", "series-ui.js", "candidate-fields.js"}
+    group = {"home.js", "auth-ui.js", "organizer.js", "poll-ui.js", "series-ui.js", "candidate-fields.js", "candidate-edit.js"}
     for path, selector, expected in [
         ("/", "#hero-start", "home.js"),
         ("/login", 'input[type="password"]', "auth-ui.js"),

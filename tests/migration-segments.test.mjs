@@ -25,7 +25,14 @@ test("hosting migration segments apply in order and preserve existing rows and f
     db.prepare("INSERT INTO polls(id,owner_id,title,timezone,duration,slots,created_at) VALUES (?,?,?,?,?,?,?)").run("old-poll","old","Existing event","UTC",30,JSON.stringify([{id:"a",start:"2028-12-26T09:00:00Z"},{id:"b",start:"2028-12-26T10:00:00Z"}]),"2026-01-01T00:00:00Z");
     db.prepare("INSERT INTO ballots(id,poll_id,editor_key,name,choices) VALUES (?,?,?,?,?)").run("old-ballot","old-poll","key","Existing voter",'{"a":"yes","b":"no"}');
     files.slice(2).forEach(apply);
-    assert.equal(db.prepare("SELECT workspace_id FROM polls WHERE id='old-poll'").get().workspace_id,null);
+    const previous=db.prepare("SELECT candidate_revision,withdrawn_slots,workspace_id,slots FROM polls WHERE id='old-poll'").get();
+    assert.equal(previous.workspace_id,null);
+    assert.equal(previous.candidate_revision,1);
+    assert.deepEqual(JSON.parse(previous.withdrawn_slots),[]);
+    assert.deepEqual(JSON.parse(previous.slots).map(x=>x.id),["a","b"]);
+    assert.equal(db.prepare("SELECT choices FROM ballots WHERE id='old-ballot'").get().choices,'{"a":"yes","b":"no"}');
+    assert.throws(()=>db.exec("UPDATE polls SET candidate_revision=0 WHERE id='old-poll'"),/CHECK constraint/);
+    assert.throws(()=>db.exec("UPDATE polls SET withdrawn_slots='{}' WHERE id='old-poll'"),/CHECK constraint/);
     assert.equal(db.prepare("SELECT name FROM ballots WHERE id='old-ballot'").get().name,"Existing voter");
     assert.match(db.prepare("SELECT session_id FROM auth_sessions WHERE token_hash='old-session'").get().session_id,/^[a-f0-9]{32}$/);
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check,"ok");

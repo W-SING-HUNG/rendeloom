@@ -4,13 +4,13 @@
 
 **Find a time together.** Share one invitation and let each guest mark availability in their own time zone. RendeLoom compares the options, shows which required guests can attend, and gives everyone a calendar file when you confirm. Group plans and personal bookings share one schedule so confirmed time is no longer offered for appointments.
 
-[Try a poll without signing up](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en) · [User guide](https://rendeloom.aurora-starl-7757.chatgpt.site/en/guide) · [Source downloads](https://rendeloom.aurora-starl-7757.chatgpt.site/en/opensource)
+[Try a poll without signing up](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en) · [User guide](https://rendeloom.aurora-starl-7757.chatgpt.site/en/guide) · [Latest source downloads](https://github.com/W-SING-HUNG/rendeloom/releases/latest)
 
 ![RendeLoom — Group plans and personal bookings](docs/cover.svg)
 
 ## Run it on your computer
 
-Install [Node.js 24](https://nodejs.org/en/download), then extract the [source ZIP](https://rendeloom.aurora-starl-7757.chatgpt.site/en/opensource). From the folder containing `package.json`, run:
+Install [Node.js 24](https://nodejs.org/en/download), then extract the [named source ZIP](https://github.com/W-SING-HUNG/rendeloom/releases/latest). From the folder containing `package.json`, run:
 
 ```sh
 npm start
@@ -51,6 +51,7 @@ A single responsive site works across phones, portrait and landscape tablets, an
 | --- | --- |
 | Find time together | Share candidate times and collect yes, maybe or no. Rank options around required attendees and confirm the result. |
 | Plan recurring gatherings | Select 2–5 sessions in one invitation. Prefer fewer conflicts for required members and a more equitable distribution of confirmed attendance. Reuse event settings for new dates without reusing participants or private credentials. |
+| Adapt an open invitation | Add or withdraw future candidate times without replacing the invitation or existing responses. New times remain unanswered until each guest chooses. |
 | Manage recurring work | Set a response deadline, pause or reopen replies, and archive or restore a completed or ongoing plan without changing its invitation or calendar. |
 | Collaborate | Create team spaces with separate owner, editor and viewer roles. Invite colleagues using one-use links and organize both group events and series. |
 | Offer appointments | Set weekly availability, date exceptions, meeting lengths, booking limits and buffers. Private busy blocks and your confirmed commitments also reserve time. |

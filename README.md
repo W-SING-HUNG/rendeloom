@@ -4,13 +4,13 @@
 
 **一起，找个好时间。** 发起人给大家一条链接，参与者按各自时区标出空闲。RendeLoom 把可行时间排在一起，显示哪些必要成员能到场；选定后，每个人都能把安排加入自己的日历。个人预约和多人邀约共用一份日程，已占用的时间不再开放预约。
 
-[试填一份邀约，无需注册](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=zh) · [使用指南](https://rendeloom.aurora-starl-7757.chatgpt.site/guide) · [源码与下载](https://rendeloom.aurora-starl-7757.chatgpt.site/opensource)
+[试填一份邀约，无需注册](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=zh) · [使用指南](https://rendeloom.aurora-starl-7757.chatgpt.site/guide) · [最新源码与下载](https://github.com/W-SING-HUNG/rendeloom/releases/latest)
 
 ![RendeLoom — 多人邀约与个人预约](docs/cover.svg)
 
 ## 在自己的电脑上运行
 
-装好 [Node.js 24](https://nodejs.org/en/download) 后，下载并解压[源码 ZIP](https://rendeloom.aurora-starl-7757.chatgpt.site/opensource)。在含有 `package.json` 的目录运行：
+装好 [Node.js 24](https://nodejs.org/en/download) 后，下载并解压[发布版源码 ZIP](https://github.com/W-SING-HUNG/rendeloom/releases/latest)。在含有 `package.json` 的目录运行：
 
 ```sh
 npm start
@@ -57,6 +57,7 @@ npm start
 | 场景 | 功能 |
 | --- | --- |
 | 固定小组 | 创建团队空间，发邀请链接，分配所有者、编辑者和查看者角色，共享空间活动管理。 |
+| 调整邀约 | 发出后可在原链接补充或撤回尚未开始的候选时间，已有回应不丢失；新增时段由参与者补充选择。 |
 | 重复组织 | 设置回应截止、暂停或恢复回应；归档只整理工作台，原链接和定档日历不变。复制活动到新日期，生成全新链接，不带旧回应及凭据。 |
 | 多次活动 | 一次征集 2–5 场活动的安排；从 3–18 个候选时间里找出互不重叠的组合。先减少必要成员缺席与不确定，再尽量照顾参加机会最少的人。组织者保留最终选择权，可下载包含多场日程的 `.ics` 文件。 |
 | 长期可用时间 | 按周设置可用时段和日期例外；添加单次或每周重复的私人忙时段，标题仅本人可见。预约类型设置时长、间隔、前后留白、提前量、开放天数和每日上限。 |

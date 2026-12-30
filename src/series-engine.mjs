@@ -4,7 +4,10 @@
  * All time intervals are half-open; touching sessions do not overlap.
  */
 export function chooseSeries(slots, people, count, duration) {
-  const ordered = [...slots].sort(
+  // An unanswered option is not a vote against or for a session.
+  // Compare recommendations only when every existing respondent has chosen.
+  const valid = new Set(["yes", "maybe", "no"]);
+  const ordered = slots.filter(slot => people.every(person => valid.has(person.choices[slot.id]))).sort(
     (a, b) =>
       Date.parse(a.start) - Date.parse(b.start) || a.id.localeCompare(b.id),
   );
@@ -12,7 +15,7 @@ export function chooseSeries(slots, people, count, duration) {
     !Number.isInteger(count) ||
     count < 2 ||
     count > 5 ||
-    ordered.length > 18 ||
+    slots.length > 18 ||
     people.length > 80
   )
     return null;
@@ -107,35 +110,44 @@ export function seriesStats(slots, people, ids, duration) {
   let totalYes = 0,
     totalNo = 0,
     requiredNo = 0,
-    requiredMaybe = 0;
+    requiredMaybe = 0,
+    totalUnanswered = 0,
+    requiredUnanswered = 0;
   const perSession = ordered.map((s) => {
     let yes = 0,
       no = 0,
       maybe = 0,
       rn = 0,
-      rm = 0;
+      rm = 0,
+      unanswered = 0, ru = 0;
     for (const b of people) {
       const v = b.choices[s.id];
       if (v === "yes") yes++;
       else if (v === "maybe") {
         maybe++;
         if (b.required) rm++;
-      } else {
+      } else if (v === "no") {
         no++;
         if (b.required) rn++;
+      } else {
+        unanswered++;
+        if (b.required) ru++;
       }
     }
     totalYes += yes;
     totalNo += no;
     requiredNo += rn;
     requiredMaybe += rm;
-    return { id: s.id, yes, maybe, no, requiredNo: rn, requiredMaybe: rm };
+    totalUnanswered += unanswered;
+    requiredUnanswered += ru;
+    return { id: s.id, yes, maybe, no, unanswered, requiredNo: rn, requiredMaybe: rm, requiredUnanswered: ru };
   });
   const coverage = people.map((b) => {
     const yes = ids.filter((id) => b.choices[id] === "yes").length;
-    const possible = ids.filter((id) => b.choices[id] !== "no").length;
+    const possible = ids.filter(id => b.choices[id] === "yes" || b.choices[id] === "maybe").length;
+    const unanswered = ids.filter(id => !["yes", "maybe", "no"].includes(b.choices[id])).length;
     histogram[yes]++;
-    return { id: b.id, yes, possible };
+    return { id: b.id, yes, possible, unanswered };
   });
   return {
     slotIds: ordered.map((s) => s.id),
@@ -146,6 +158,8 @@ export function seriesStats(slots, people, ids, duration) {
     totalNo,
     requiredNo,
     requiredMaybe,
+    totalUnanswered,
+    requiredUnanswered,
     allCovered: histogram[0] === 0,
     nonOverlapping: ordered.every(
       (s, i) =>

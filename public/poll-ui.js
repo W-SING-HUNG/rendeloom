@@ -1,5 +1,5 @@
 import { t as rlText, locale, publicLink } from "./i18n.js";
-import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, revealRecordedResponse } from "./mobile-flow.js";
+import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, revealRecordedResponse, focusVisible } from "./mobile-flow.js";
 import {
   $,
   $$,
@@ -37,6 +37,7 @@ import {
 } from "./lifecycle-ui.js";
 import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
 import { voteMatrixRows } from "./vote-matrix.js";
+import { bindCandidateEditor, candidateAction, candidateCounts, candidateRisk, pendingSlots, responseHeading, responseGroups, candidateProfile, bindCandidateProfile, respondableSlots, pastResponses, activeDraft, isFutureCandidate } from "./candidate-ui.js";
 const symbols = { yes: "check", maybe: "maybe", no: "no" };
 let demoBallot = null;
 function tallyDemo(original) {
@@ -89,9 +90,10 @@ export async function pollPage(id, valid = () => true) {
     tab =
       current.isOwner || current.poll.status === "final" ? "results" : "vote",
     draft = null,
-    detailsDraft = null;
+    detailsDraft = null, answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false;
   const reload = async () => {
     current = demo ? tallyDemo(original) : await api(base);
+    if (draft) draft = { ...draft, choices:activeDraft(current.poll,current.mine?.choices,draft.choices) };
     if (valid()) {
       const active = document.activeElement,
         within = active?.closest("#main") || active === document.body;
@@ -106,7 +108,7 @@ export async function pollPage(id, valid = () => true) {
     draft = {
       name: fd.get("name") || "",
       choices: Object.fromEntries(
-        current.poll.slots
+        respondableSlots(current.poll)
           .filter((s) => fd.has("s:" + s.id))
           .map((s) => [s.id, fd.get("s:" + s.id)]),
       ),
@@ -115,6 +117,9 @@ export async function pollPage(id, valid = () => true) {
   function draw() {
     if (!valid()) return;
     rememberCompactDisclosure($("#guest-share"), guestShareState);
+    if ($("#candidate-answered")) answeredExpanded = $("#candidate-answered").open;
+    if ($("#candidate-profile")) profileExpanded = $("#candidate-profile").open;
+    if ($("#candidate-past")) pastExpanded = $("#candidate-past").open;
     const val = { yes: rlText("可以", "Yes"), maybe: rlText("待定", "Maybe"), no: rlText("不方便", "No") };
     let { poll: p, isOwner: host, ranking, mine, people = [] } = current,
       final = p.status === "final";
@@ -130,9 +135,9 @@ export async function pollPage(id, valid = () => true) {
       selected = draft || mine || { name: state.user?.name || "", choices: {} };
     const best = rows.find(
       (r) =>
-        demo ||
-        (Date.parse(r.slot.start) > Date.now() &&
-          (!host || !current.blockedSlots?.includes(r.slotId))),
+        (demo || isFutureCandidate(p,r.slot)) &&
+        (!host || !current.blockedSlots?.includes(r.slotId)) &&
+        r.yes > 0 && !r.requiredNo && !r.requiredMaybe && !r.requiredUnanswered && !r.unanswered,
     );
     let invitation = {
       title: p.title + " · RendeLoom",
@@ -176,7 +181,9 @@ export async function pollPage(id, valid = () => true) {
       "<span>" +
       ic("group") +
       Number(p.responseCount) +
-      rlText(' 人已回应</span></div></div><div class="head-action">', " responded</span></div></div><div class=\"head-action\">") +
+      rlText(" 人已回应</span>", " responded</span>") +
+      (candidateCounts(p) ? "<span>" + candidateCounts(p) + "</span>" : "") +
+      '</div></div><div class="head-action">' +
       (guest ? '<details id="guest-share" class="compact-disclosure guest-share"' + (compactDisclosureOpen(guestShareState) ? " open" : "") + '><summary><span>' + ic("link",16) + " " + rlText("分享邀请", "Share invitation") + '</span></summary><div class="compact-disclosure-body">' : "") +
       (demo
         ? linkButton("/new", rlText("发起自己的邀约", "Create your own group poll"), "plus")
@@ -237,19 +244,22 @@ export async function pollPage(id, valid = () => true) {
       return (
         '<section class="panel ballot"><div class="panel-heading"><div><h2>' +
         (mine ? rlText("修改我的回应", "Edit my response") : rlText("你的时间合适吗？", "Which times work for you?")) +
-        rlText('</h2><p>为每个时段选一个意向；尚不确定能否参加时，选待定。</p></div></div><form id="vote"><label class="voter-name">你的称呼<input name="name" required maxlength="60" autocomplete="nickname" aria-describedby="voter-name-help" value="', "</h2><p>Choose your availability for each time. Select Maybe if you are not sure you can attend.</p></div></div><form id=\"vote\"><label class=\"voter-name\">Your name<input name=\"name\" required maxlength=\"60\" autocomplete=\"nickname\" aria-describedby=\"voter-name-help\" value=\"") +
+        rlText('</h2><p>为每个时段选一个意向；尚不确定能否参加时，选待定。</p></div></div>', "</h2><p>Choose your availability for each time. Select Maybe if you are not sure you can attend.</p></div></div>") +
+        '<form id="vote">' + responseHeading(p,mine,candidateDraftStale) +
+        candidateProfile(p,mine,selected.name,
+        rlText('<label class="voter-name">你的称呼<input name="name" required maxlength="60" autocomplete="nickname" aria-describedby="voter-name-help" value="', "<label class=\"voter-name\">Your name<input name=\"name\" required maxlength=\"60\" autocomplete=\"nickname\" aria-describedby=\"voter-name-help\" value=\"") +
         esc(selected.name) +
-        rlText('" placeholder="大家怎么称呼你？"></label><p class="hint" id="voter-name-help">管理者可见你的称呼；其他参与者只看自己的回应与时段汇总。</p><div id="busy-check"></div>', "\" placeholder=\"How should the organizer address you?\"></label><p class=\"hint\" id=\"voter-name-help\">People who manage this poll can see your name. Other participants see their own responses and the time-slot totals.</p><div id=\"busy-check\"></div>") +
-        responseProgress(p.slots, selected.choices) +
-        '<div class="ballot-slots vote-matrix">' +
-        voteMatrixRows(p.slots, zone, {
-          labels: val, symbols, values: selected.choices, nameForSlot: id => "s:" + id,
-          kind: "poll", duration: p.duration,
-        }) +
-        "</div>" +
+        rlText('" placeholder="大家怎么称呼你？"></label><p class="hint" id="voter-name-help">管理者可见你的称呼；其他参与者只看自己的回应与时段汇总。</p><div id="busy-check"></div>', "\" placeholder=\"How should the organizer address you?\"></label><p class=\"hint\" id=\"voter-name-help\">People who manage this poll can see your name. Other participants see their own responses and the time-slot totals.</p><div id=\"busy-check\"></div>"),profileExpanded) +
+        responseProgress(respondableSlots(p), selected.choices) +
+        responseGroups(p, mine, slots => '<div class="ballot-slots vote-matrix">' +
+          voteMatrixRows(slots, zone, {
+            labels: val, symbols, values: selected.choices, nameForSlot: id => "s:" + id,
+            kind: "poll", duration: p.duration,
+          }) + "</div>", answeredExpanded) +
+        pastResponses(p,mine,zone,pastExpanded) +
         errbox +
         '<div class="actions"><button type="submit" class="btn primary">' +
-        (mine ? rlText("保存更改", "Save changes") : rlText("保存回应", "Save response")) +
+        (mine ? (pendingSlots(p,mine).length ? rlText("提交更新","Submit updated response") : rlText("保存更改", "Save changes")) : rlText("保存回应", "Save response")) +
         ic("check") +
         "</button>" +
         (mine
@@ -272,7 +282,16 @@ export async function pollPage(id, valid = () => true) {
         (demo
           ? ""
           : rlText('<button class="btn quiet small" id="refresh">刷新</button>', "<button class=\"btn quiet small\" id=\"refresh\">Refresh</button>")) +
-        "</div>" + (mine ? recordedResponse({demo}) : "") +
+        "</div>" +
+        (host && !demo && !final
+          ? '<div class="candidate-result-actions">' + candidateAction(p) +
+            (!best && p.responseCount ? '<p class="hint">' + esc(
+              rows.some(r => r.unanswered) ? rlText("还有候选时间尚未获得完整回应。", "Some candidate times still need responses.") :
+              rlText("目前没有符合优选条件的候选，建议协调后再定时间。", "No time currently meets the recommendation criteria. Coordinate before confirming.")) + "</p>" : "") +
+            '</div><div id="candidate-update-result"></div>' : "") +
+        (mine ? (pendingSlots(p,mine).length && repliesOpen(p) ? responseHeading(p,mine) +
+          '<button type="button" class="btn quiet small" id="review-new-times">' + esc(rlText("补充回应","Review new times")) + "</button>" :
+          (!pendingSlots(p,mine).length ? recordedResponse({demo}) : "")) : "") +
         '<div class="rank-list">' +
         rows
           .map(
@@ -287,16 +306,18 @@ export async function pollPage(id, valid = () => true) {
               (p.finalSlotId === r.slotId
                 ? rlText('<span class="tag">已选定</span>', "<span class=\"tag\">Selected</span>")
                 : r.slotId === best?.slotId && !final && p.responseCount
-                  ? rlText('<span class="tag">优先考虑</span>', "<span class=\"tag\">Recommended</span>")
+                  ? (r.yes === p.responseCount
+                    ? rlText('<span class="tag">所有人可参加</span>', '<span class="tag">Everyone available</span>')
+                    : rlText('<span class="tag">当前优选</span>', '<span class="tag">Best available</span>'))
                   : "") +
               '</div><div class="stack" aria-hidden="true">' +
-              Object.keys(val)
+              [...Object.keys(val), "unanswered"]
                 .map(
                   (k) =>
                     '<i class="' +
                     k +
                     '" style="flex:' +
-                    Number(r[k]) +
+                    Number(r[k] || 0) +
                     '"></i>',
                 )
                 .join("") +
@@ -306,17 +327,18 @@ export async function pollPage(id, valid = () => true) {
               Number(r.maybe) +
               rlText('</span><span class="n">不方便 ', "</span><span class=\"n\">No ") +
               Number(r.no) +
-              "</span></div>" +
-              (r.requiredNo || r.requiredMaybe
+              "</span>" + (r.unanswered ? '<span class="u">' + esc(rlText("未回应 ", "Unanswered ")) + Number(r.unanswered) + "</span>" : "") + "</div>" +
+              (r.requiredNo || r.requiredMaybe || r.requiredUnanswered
                 ? rlText('<p class="hint">必要成员：', "<p class=\"hint\">Required attendees: ") +
                   Number(r.requiredNo) +
                   rlText(" 人不方便，", " unavailable, ") +
                   Number(r.requiredMaybe) +
-                  rlText(" 人待定</p>", " uncertain</p>")
+                  rlText(" 人待定", " uncertain") +
+                  (r.requiredUnanswered ? rlText("，", ", ") + Number(r.requiredUnanswered) + rlText(" 人未回应", " unanswered") : "") + "</p>"
                 : "") +
               "</div>" +
               (host && !final
-                ? Date.parse(r.slot.start) <= Date.now()
+                ? !isFutureCandidate(p,r.slot)
                   ? rlText('<span class="pill">时间已过</span>', "<span class=\"pill\">Past time</span>")
                   : current.blockedSlots?.includes(r.slotId)
                     ? rlText('<span class="pill">已有安排</span>', "<span class=\"pill\">Already busy</span>")
@@ -333,6 +355,8 @@ export async function pollPage(id, valid = () => true) {
     function management() {
       const fields = detailsDraft?.fields || detailValues(p);
       return (
+        (p.status === "open" ? '<section class="panel"><div class="candidate-result-actions">' + candidateAction(p) +
+          '</div><div id="candidate-update-result"></div></section>' : "") +
         '<details class="panel edit-details" id="event-details" ' +
         (detailsDraft?.expanded ? "open" : "") +
         rlText("><summary>编辑活动信息</summary>", "><summary>Edit event details</summary>") +
@@ -414,6 +438,10 @@ export async function pollPage(id, valid = () => true) {
         "</section>",
       p.title,
     );
+    if (host && !demo && (tab === "results" || tab === "host"))
+      bindCandidateEditor({ event:p, zone, base, kind:"poll", refresh:reload, valid, invitation:invitation.url,
+        getLatest:()=>current.isOwner ? current.poll : null });
+    $("#review-new-times")?.addEventListener("click",()=>{ tab="vote"; draw(); focusVisible($(".candidate-response-notice")); });
     if (!demo && host && tab === "host")
       bindLifecycle({
         event: p,
@@ -502,13 +530,14 @@ export async function pollPage(id, valid = () => true) {
       };
     let f = $("#vote");
     if (f) {
-      bindResponseProgress(f, p.slots, (id) => "s:" + id);
+      bindResponseProgress(f, respondableSlots(p), (id) => "s:" + id);
+      bindCandidateProfile(f);
       const mount = $("#busy-check");
       import("./busy-calendar.js")
         .then((x) => {
           if (mount.isConnected)
             x.mountBusyCheck(mount, {
-              slots: p.slots,
+              slots: respondableSlots(p),
               duration: p.duration,
               timezone: zone,
             });
@@ -517,12 +546,29 @@ export async function pollPage(id, valid = () => true) {
       bindForm(f, async (fd) => {
         const name = fd.get("name").trim(),
           choices = Object.fromEntries(
-            p.slots.map((s) => [s.id, fd.get("s:" + s.id)]),
+            respondableSlots(p).map((s) => [s.id, fd.get("s:" + s.id)]),
           );
         if (!name) throw Error(rlText("请填写称呼。", "Enter your name."));
         if (demo) demoBallot = { id: "self", name, choices };
-        else await api(base + "/ballot", "PUT", { name, choices });
-        draft = null;
+        else {
+          try {
+            await api(base + "/ballot", "PUT", { name, choices, candidateRevision:p.candidateRevision });
+          } catch (error) {
+            if (error.code !== "candidates_changed") throw error;
+            draft = { name, choices };
+            candidateDraftStale = true;
+            tab = "vote";
+            await reload();
+            if (valid()) {
+              const notice = $(".candidate-response-notice") || $(".ballot h2") || $("[data-tab=vote]");
+              if (notice) focusVisible(notice);
+              if (!repliesOpen(current.poll))
+                toast(rlText("候选时间已更新，当前回应已关闭。","Candidate times changed; responses are currently closed."));
+            }
+            return;
+          }
+        }
+        draft = null; candidateDraftStale = false;
         tab = "results";
         await reload();
         if (valid() && current.mine) {
@@ -544,7 +590,7 @@ export async function pollPage(id, valid = () => true) {
           try {
             if (demo) demoBallot = null;
             else await api(base + "/ballot", "DELETE");
-            draft = null;
+            draft = null; candidateDraftStale = false;
             await reload();
             toast(rlText("回应已撤回", "Response withdrawn"));
           } catch (e) {
@@ -559,18 +605,21 @@ export async function pollPage(id, valid = () => true) {
           if (
             !(await confirmAction(
               rlText("定在这个时间？", "Confirm this time?"),
-              dt(slot.start, zone) + rlText("。定下后将关闭回应，并开放日历下载。", ". Confirming closes responses and makes the calendar download available."),
+              dt(slot.start, zone) + rlText("。定下后将关闭回应，并开放日历下载。", ". Confirming closes responses and makes the calendar download available.") + candidateRisk([ranking.find(r=>r.slotId===slot.id)]),
               rlText("定下时间", "Confirm time"),
             ))
           )
             return;
           b.disabled = true;
           try {
-            await api(base + "/finalize", "POST", { slotId: slot.id });
+            await api(base + "/finalize", "POST", { slotId: slot.id, candidateRevision:p.candidateRevision });
             await reload();
             toast(rlText("时间已定好", "Time confirmed"));
           } catch (e) {
-            toast(e.message);
+            if (e.code === "candidates_changed") {
+              try { await reload(); toast(rlText("候选时间已更新，请重新核对后确定。","Candidate times changed. Review the current results before confirming.")); }
+              catch (error) { toast(error.message); }
+            } else toast(e.message);
           } finally {
             b.disabled = false;
           }

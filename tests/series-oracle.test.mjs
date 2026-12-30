@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chooseSeries} from '../src/series-engine.mjs';
+import {chooseSeries,seriesStats} from '../src/series-engine.mjs';
 
 const base=Date.parse('2031-03-09T06:00:00Z');
 const mkSlot=(id,mins)=>({id,start:new Date(base+mins*60_000).toISOString()});
@@ -85,4 +85,19 @@ test('maximum supported input is deterministic and returns valid aggregate accou
  assert.ok(first.evaluated>0);
  assert.equal(chooseSeries([...slots,mkSlot('too-many',10000)],people,5,60),null);
  assert.equal(chooseSeries(slots,[...people,people[0]],5,60),null);
+});
+
+test('partially answered new times cannot outrank reviewed series combinations',()=>{
+ const slots=[mkSlot('a',0),mkSlot('b',60),mkSlot('new',120),mkSlot('also-new',180)];
+ const people=[
+  {id:'required',required:true,choices:{a:'yes',b:'maybe'}},
+  {id:'friend',choices:{a:'no',b:'yes',new:'yes'}}
+ ];
+ assert.deepEqual(chooseSeries(slots,people,2,60).slotIds,['a','b']);
+ assert.equal(chooseSeries(slots,people,3,60),null);
+ const chosen=seriesStats(slots,people,['new','also-new'],60);
+ assert.deepEqual(chosen.perSession.map(s=>[s.yes,s.no,s.maybe,s.unanswered]),[[1,0,0,1],[0,0,0,2]]);
+ assert.equal(chosen.totalNo,0);assert.equal(chosen.totalUnanswered,3);assert.equal(chosen.requiredNo,0);
+ assert.equal(chosen.requiredUnanswered,2);
+ assert.deepEqual(chosen.coverage.map(s=>[s.yes,s.possible,s.unanswered]),[[0,0,2],[1,1,1]]);
 });

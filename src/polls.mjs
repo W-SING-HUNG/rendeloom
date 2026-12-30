@@ -2,6 +2,11 @@ import { json, fail, readJSON, randomId, cookie } from "./http.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
 import { pollConflictFree, blockedEventSlots } from "./event-occupancy.mjs";
 import {
+  activeVote, assertCandidateRevision, candidateConflict, candidateView,
+  parseActiveChoices, slotTotals, voteSummary, futureVoteSQL, assertFutureVote,
+  activeBallotScopeSQL, activeBallotChoicesSQL,
+} from "./candidates.mjs";
+import {
   replyMetadata,
   publicLifecycle,
   requireReplies,
@@ -81,32 +86,15 @@ function utc(s) {
   return new Date(s).toISOString();
 }
 export function rankSlots(slots, ballots) {
-  const scores = Object.fromEntries(
-    slots.map((s) => [
-      s.id,
-      {
-        slotId: s.id,
-        yes: 0,
-        maybe: 0,
-        no: 0,
-        requiredNo: 0,
-        requiredMaybe: 0,
-      },
-    ]),
-  );
-  for (const person of ballots)
-    for (const slot of slots) {
-      const rank = scores[slot.id],
-        val = person.choices[slot.id];
-      if (val === "yes" || val === "maybe" || val === "no") rank[val]++;
-      if (person.required && val === "no") rank.requiredNo++;
-      if (person.required && val === "maybe") rank.requiredMaybe++;
-    }
+  const scores = slotTotals(slots, ballots);
   const time = Object.fromEntries(slots.map((s) => [s.id, s.start]));
-  return Object.values(scores).sort(
+  return scores.sort(
     (a, b) =>
+      Number(a.unanswered > 0) - Number(b.unanswered > 0) ||
       a.requiredNo - b.requiredNo ||
+      a.requiredUnanswered - b.requiredUnanswered ||
       a.requiredMaybe - b.requiredMaybe ||
+      a.unanswered - b.unanswered ||
       a.no - b.no ||
       b.yes - a.yes ||
       time[a.slotId].localeCompare(time[b.slotId]) ||
@@ -202,6 +190,7 @@ function summary(p) {
     status: p.status,
     finalSlotId: p.final_slot_id,
     responseCount: Number(p.response_count ?? 0),
+    candidateRevision: Number(p.candidate_revision ?? 1),
   };
 }
 function options(p) {
@@ -209,25 +198,6 @@ function options(p) {
 }
 function ballotData(x) {
   return { id: x.id, name: x.name, choices: JSON.parse(x.choices) };
-}
-function parseChoices(input, slots) {
-  if (
-    !input ||
-    Array.isArray(input) ||
-    typeof input !== "object" ||
-    Object.keys(input).length !== slots.length
-  )
-    fail(400, "请回答每个候选时间");
-  return Object.fromEntries(
-    slots.map((s) => {
-      if (
-        !Object.hasOwn(input, s.id) ||
-        !["yes", "maybe", "no"].includes(input[s.id])
-      )
-        fail(400, "请回答每个候选时间");
-      return [s.id, input[s.id]];
-    }),
-  );
 }
 const body = async (req) => {
   const data = await readJSON(req);
@@ -325,7 +295,7 @@ export async function polls(req, env, ctx) {
     if (!ch(result))
       fail(429, "活动数量已达上限（含归档），请删除不再需要的活动");
     return json(
-      { poll: { ...summary(row), ...replyMetadata(row), slots } },
+      { poll: { ...summary(row), ...replyMetadata(row), ...voteSummary(row, slots, []), ...candidateView(row,true), slots } },
       201,
     );
   }
@@ -347,13 +317,15 @@ export async function polls(req, env, ctx) {
     const [pr, br] = await db.batch([
       query("SELECT * FROM polls WHERE id=?", id),
       query(
-        "SELECT id,name,choices,required,editor_key=? AS mine FROM ballots WHERE poll_id=? ORDER BY rowid",
+        `${activeBallotScopeSQL("polls")} SELECT b.id,b.name,${activeBallotChoicesSQL("polls","b")} AS choices,b.required,b.editor_key=? AS mine FROM ballots b WHERE b.poll_id=? ORDER BY b.rowid`,
+        id,
         ek,
         id,
       ),
     ]);
     const live = allEntries(pr)[0];
     if (!live) missing();
+    const slots = options(live);
     const list = allEntries(br).map((r) => ({
         ...ballotData(r),
         required: !!r.required,
@@ -372,13 +344,15 @@ export async function polls(req, env, ctx) {
           ...(liveAccess.manage ? replyMetadata(live) : publicLifecycle(live)),
           slots,
           responseCount: list.length,
+          ...voteSummary(live, slots, list),
+          ...candidateView(live, liveAccess.manage),
         },
         isOwner: liveAccess.manage,
         canMove: liveAccess.manage && live.owner_id === user?.id,
         workspace: liveAccess.workspace,
         ranking: rankSlots(slots, list),
         mine: mine
-          ? { id: mine.id, name: mine.name, choices: mine.choices }
+          ? { id: mine.id, name: mine.name, choices: activeVote(mine.choices, slots) }
           : null,
         ...(liveAccess.manage
           ? {
@@ -436,9 +410,12 @@ export async function polls(req, env, ctx) {
       }
       return json({ ok: true }, 200, v.headers);
     }
-    const a = await body(req),
-      name = field(a.name, { label: "称呼", max: 60, required: true }),
-      choices = parseChoices(a.choices, slots);
+    const a = await body(req);
+    assertCandidateRevision(a,p);
+    const name = field(a.name, { label: "称呼", max: 60, required: true }),
+      choices = parseActiveChoices(a.choices, slots, p, a.candidateRevision),
+      candidateRevision = Number(p.candidate_revision ?? 1),
+      futureIds=JSON.stringify(Object.keys(choices));
     const prior = await query(
       "SELECT id FROM ballots WHERE poll_id=? AND editor_key=?",
       id,
@@ -452,16 +429,20 @@ export async function polls(req, env, ctx) {
       );
       // Do not turn a concurrently deleted vote into a new vote on the editing path.
       const r = await query(
-        `UPDATE ballots SET name=?,choices=? WHERE poll_id=? AND editor_key=? AND EXISTS(SELECT 1 FROM polls WHERE id=? AND ${replyOpenSQL("polls")})`,
+        `UPDATE ballots SET name=?,choices=json_patch(choices,?) WHERE poll_id=? AND editor_key=? AND EXISTS(SELECT 1 FROM polls WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("polls")} AND ${replyOpenSQL("polls")})`,
         name,
         JSON.stringify(choices),
         id,
         ek,
         id,
+        candidateRevision,
+        futureIds,
       ).run();
       if (!ch(r)) {
         const live = await query("SELECT * FROM polls WHERE id=?", id).first();
         if (!live) missing();
+        if(Number(live.candidate_revision??1)!==candidateRevision)candidateConflict();
+        await assertFutureVote(db,"polls",id,futureIds);
         requireReplies(live);
         fail(409, "这份回复已被移除，请重新打开邀约后提交。");
       }
@@ -488,15 +469,17 @@ export async function polls(req, env, ctx) {
     );
     const r = await query(
       `INSERT INTO ballots(id,poll_id,editor_key,name,choices)
-       SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM polls WHERE id=? AND ${replyOpenSQL("polls")})
+       SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM polls WHERE id=? AND candidate_revision=? AND ${futureVoteSQL("polls")} AND ${replyOpenSQL("polls")})
        AND (EXISTS(SELECT 1 FROM ballots WHERE poll_id=? AND editor_key=?) OR (SELECT count(*) FROM ballots WHERE poll_id=?)<?)
-       ON CONFLICT(poll_id,editor_key) DO UPDATE SET name=excluded.name,choices=excluded.choices`,
+       ON CONFLICT(poll_id,editor_key) DO UPDATE SET name=excluded.name,choices=json_patch(ballots.choices,excluded.choices)`,
       randomId(16),
       id,
       ek,
       name,
       JSON.stringify(choices),
       id,
+      candidateRevision,
+      futureIds,
       id,
       ek,
       id,
@@ -505,6 +488,8 @@ export async function polls(req, env, ctx) {
     if (!ch(r)) {
       const l = await query("SELECT * FROM polls WHERE id=?", id).first();
       if (!l) missing();
+      if(Number(l.candidate_revision??1)!==candidateRevision)candidateConflict();
+      await assertFutureVote(db,"polls",id,futureIds);
       requireReplies(l);
       fail(409, "此活动的参与人数已满");
     }
@@ -552,8 +537,11 @@ export async function polls(req, env, ctx) {
   }
   if (action === "finalize" && method === "POST") {
     assertManage(access, user);
-    const { slotId } = await body(req);
+    const data = await body(req);
+    assertCandidateRevision(data,p,true);
+    const {slotId}=data, candidateRevision=Number(p.candidate_revision??1);
     const chosen = slots.find((s) => s.id === slotId);
+    if(!chosen&&JSON.parse(p.withdrawn_slots??"[]").some(s=>s.id===slotId))candidateConflict();
     if (!chosen) fail(400, "请选择本活动的候选时间");
     if (p.status === "open" && Date.parse(chosen.start) <= Date.now())
       fail(
@@ -562,18 +550,23 @@ export async function polls(req, env, ctx) {
         "past_time",
       );
     const res = await query(
-      `UPDATE polls SET status='final',final_slot_id=?,sequence=sequence+1,finalized_at=? WHERE id=? AND ${guard} AND status='open' AND julianday(?)>julianday('now') AND ${pollConflictFree()}`,
+      `UPDATE polls SET status='final',final_slot_id=?,sequence=sequence+1,finalized_at=? WHERE id=? AND ${guard}
+       AND status='open' AND candidate_revision=?
+       AND EXISTS(SELECT 1 FROM json_each(polls.slots) c WHERE json_extract(c.value,'$.id')=? AND julianday(json_extract(c.value,'$.start'))>julianday('now'))
+       AND ${pollConflictFree()}`,
       slotId,
       now(),
       id,
       ...accessArgs(user),
-      chosen.start,
+      candidateRevision,
+      slotId,
       slotId,
     ).run();
     if (!ch(res)) {
       const live = await query("SELECT * FROM polls WHERE id=?", id).first();
       if (!live) missing();
       assertManage(await eventAccess(db, live, user), user);
+      if(Number(live.candidate_revision??1)!==candidateRevision)candidateConflict();
       if (live.status === "open" && Date.parse(chosen.start) <= Date.now())
         fail(
           400,

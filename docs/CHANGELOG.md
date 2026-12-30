@@ -1,5 +1,17 @@
 # 版本说明 / Release notes
 
+## 1.8.0
+
+- 邀约发出后，组织者可以补充未来的候选时间，也可以撤回尚未开始的候选。邀请链接、未撤回候选的回应和必要成员设置保持不变；撤回的候选保留历史。已确定的活动需要先重新开放。
+- 参与者打开原邀请即可补选新增时间。新候选未被选择时显示「未回应」，不计入可以、待定或不方便。已经开始的时段保留原回应，不要求事后补答。已答完整的候选才参与推荐；结果明确区分真正合适的时段和仅供比较的排序结果。
+- 候选调整与回应使用版本保护。旧页面无法覆盖更新后的候选；暂停、截止和已经结束的征集不因调整而自动开放。
+
+### English
+
+- Organizers can add future candidates and withdraw candidates that have not started. Invitation links, choices for unchanged times and required-attendee settings stay in place; withdrawn times remain in the event history. Reopen confirmed events before editing candidates.
+- Guests use the original link to answer additional times. Unanswered candidates remain distinct from Yes, Maybe and No. Times that have started retain saved responses and never require a late answer. Only fully answered candidates enter recommendations; comparative rankings do not imply that everyone can attend.
+- Candidate revision checks protect against conflicting edits and stale responses. Editing times does not silently reopen paused, ended or deadline-closed responses.
+
 ## 1.7.2
 
 - 发起系列邀约时，重复、已过或因夏令时而不存在的候选时间，会在出错的输入框旁显示原因。删掉一个时段后，可以接着用键盘编辑下一项；如果候选时段不足以排出所需场次，页面会说明还需要改什么。

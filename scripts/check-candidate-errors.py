@@ -90,3 +90,9 @@ if __name__=="__main__":
             go(browser,base,*profile)
             go(browser,base,*profile,series=True)
         browser.close()
+
+# Candidate editing shares the creation form's correction and scheduling rules.
+# Run the published-invitation workflows as part of the same CI entry point.
+if __name__ == "__main__":
+    for scenario in ("check-candidate-revisions.py", "check-candidate-expiry.py"):
+        runpy.run_path(str(Path(__file__).with_name(scenario)), run_name="__main__")

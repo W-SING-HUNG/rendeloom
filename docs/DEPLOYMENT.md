@@ -91,13 +91,14 @@ npm run release:source
 npm run build
 ```
 
-The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.7.2.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, and 1.7.1, keep all four original distributions available:
+The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.8.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1 and 1.7.2, keep all five original distributions available:
 
 ```sh
 RENDELOOM_LEGACY_160=/path/to/rendeloom-1.6.0.zip \
 RENDELOOM_LEGACY_161=/path/to/rendeloom-1.6.1.zip \
 RENDELOOM_LEGACY_170=/path/to/rendeloom-1.7.0.zip \
-RENDELOOM_LEGACY_171=/path/to/rendeloom-1.7.1.zip npm run release:source
+RENDELOOM_LEGACY_171=/path/to/rendeloom-1.7.1.zip \
+RENDELOOM_LEGACY_172=/path/to/rendeloom-1.7.2.zip npm run release:source
 npm run build
 ```
 
@@ -105,33 +106,14 @@ Before publishing over an existing installation with historical downloads, run `
 
 Each supplied file must match its published digest. Subsequent builds in the same directory reuse the verified copies in `public/downloads/`. When 1.6.0 is retained, its original `/downloads/SHA256SUMS.txt` stays unchanged. The Worker shares identical compressed data between releases and streams each requested archive in its original byte order. Source distributions never include databases or other release archives.
 
-### Updating from 1.7.1
+### Updating from 1.7.2
 
-Version 1.7.2 uses the same database schema as 1.7.1. There is no new migration; existing users, reservations, sessions, and calendar links retain their identifiers. Create and verify an ordinary backup before upgrading and test the application against a separate copy. The 1.7.1 application can run against the unchanged schema if you need to revert the application version. Keep the same database binding when switching service versions.
+Version 1.8.0 adds candidate revision and withdrawal history columns to existing polls and series. The new columns start at revision 1 with an empty history. Existing invitations, responses, accounts, bookings, sessions and calendar identities remain intact. The numbered migration runs under a single write transaction on SQLite.
 
-Using Cloudflare Wrangler from an account you control, create a dedicated database with `wrangler d1 create rendeloom-prod`. In the repository root, create a deployment-local `wrangler.toml`. Replace the database ID with the UUID returned for that database, and choose your own Worker name.
-
-```toml
-name = "rendeloom"
-main = "dist/server/index.js"
-compatibility_date = "2025-09-01"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "rendeloom-prod"
-database_id = "YOUR_DATABASE_UUID"
-migrations_dir = "drizzle"
-```
-
-Apply the same release's migrations and deploy:
-
-```sh
-wrangler d1 migrations list rendeloom-prod --remote
-wrangler d1 migrations apply rendeloom-prod --remote
-wrangler deploy
-```
-
-Keep preview and production databases separate. Open the HTTPS URL returned by the provider and verify health, registration, a guest ballot, team setup, a series plan, an appointment and calendar download, followed by the source ZIP. See the [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/), [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/) and [plan limits](https://developers.cloudflare.com/d1/platform/limits/).
+1. Verify a private backup using the previous release. In staging, start the new release on a separate copy and check health, existing invitations, permissions, responses, calendar downloads and candidate editing.
+2. Put the live installation into maintenance mode (stop or block requests). Take and verify a new snapshot at the maintenance boundary, keeping the original release and data snapshot available.
+3. Apply migration 0011 and start the new release. On Workers use the host's authorized [migration](https://developers.cloudflare.com/d1/reference/migrations/) and [point-in-time recovery](https://developers.cloudflare.com/d1/reference/time-travel/) procedures. Verify health and the upgrade before reopening traffic. Do not change the existing database binding.
+4. If the upgrade fails before reopening to writes, restore the verified maintenance snapshot with its matching application. An older self-hosted release rejects an unfamiliar migration ledger. Once users make new changes in 1.8.0, retain the current schema and deploy a compatible corrective release: old Workers cannot correctly interpret unanswered new candidates or their withdrawn history. A point-in-time restore after reopening would discard subsequent writes; use it only as a deliberate recovery procedure with a fresh snapshot and an explicit reconciliation plan.
 
 ## Capacity and deployment sizing
 

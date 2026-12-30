@@ -144,3 +144,39 @@ test('account sessions and export: password-gated, scoped to owner and excludes 
  const ended=await a('/api/account/sessions/'+now.id,'DELETE');assert.match(ended.headers.get('set-cookie'),/Max-Age=0/);
  assert.equal((await a('/api/me')).data.user,null);
 });
+
+test('a downgraded team creator can export active event data but not organizer-only withdrawal history',async t=>{
+ const {client}=harness(t),owner=client(),editor=client(),guest=client();
+ await signup(owner,'history-owner');
+ const member=await signup(editor,'history-editor');
+ const team=(await owner('/api/workspaces','POST',{name:'Candidate history'})).data.workspace;
+ const path='/api/workspaces/'+team.id;
+ await accept(editor,(await invites(owner,path,'editor')).token);
+ const p=await makePoll(editor,team.id),s=await makeSeries(editor,team.id);
+ const entries=[['polls','poll',p],['series','series',s]];
+ for(const [plural,singular,item] of entries){
+  const eventPath='/api/'+plural+'/'+item.id;
+  const detail=(await editor(eventPath)).data[singular];
+  const removed=detail.slots.at(-1);
+  await guest(eventPath);
+  await guest(eventPath+'/ballot','PUT',{name:'PRIVATE_WITHDRAWAL_GUEST',choices:Object.fromEntries(detail.slots.map(x=>[x.id,'yes']))});
+  const newStart=new Date(Date.parse(removed.start)+3*86400000).toISOString();
+  await owner(eventPath+'/candidates','PUT',{revision:detail.candidateRevision,add:[newStart],remove:[removed.id]});
+  const allowed=(await editor(eventPath)).data;
+  assert.equal(allowed[singular].withdrawnSlots[0].id,removed.id);
+  const before=(await editor('/api/account/export','POST',{password})).data[plural].find(x=>x.id===item.id);
+  assert.deepEqual(before.withdrawnSlots,allowed[singular].withdrawnSlots);
+  assert.ok(!JSON.stringify(before).includes('PRIVATE_WITHDRAWAL_GUEST'));
+ }
+ await owner(path+'/members/'+member.id,'PUT',{role:'viewer'});
+ const after=(await editor('/api/account/export','POST',{password})).data;
+ for(const [plural,singular,item] of entries){
+  const active=(await editor('/api/'+plural+'/'+item.id)).data;
+  const exported=after[plural].find(x=>x.id===item.id);
+  assert.ok(exported);assert.equal(active.isOwner,false);
+  assert.ok(!Object.hasOwn(active[singular],'withdrawnSlots'));
+  assert.ok(!Object.hasOwn(exported,'withdrawnSlots'));
+  assert.deepEqual(exported.slots,active[singular].slots);
+  assert.ok(!JSON.stringify(exported).includes('PRIVATE_WITHDRAWAL_GUEST'));
+ }
+});

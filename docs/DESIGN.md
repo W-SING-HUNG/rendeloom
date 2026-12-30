@@ -20,7 +20,11 @@ RendeLoom is designed around the same scheduling tasks on phones, tablets and co
 
 The month grid has one Tab stop. Arrow keys move by day or week, Home and End move to the ends of the week, and Page Up/Down changes the month. Hold Shift with Page Up/Down to change the year. Selecting the month title opens a native date field for a direct jump. The selected day remains available in the agenda independently of viewport size. See the [WAI-ARIA grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/).
 
-A new group poll can contain up to 32 candidate times. On submission, an invalid time is identified next to the relevant input, including duplicate candidates or a local time that does not exist. The other values stay in place. Removing a candidate returns keyboard focus to an adjacent row. See [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html).
+A new group poll can contain up to 32 candidate times. A multi-session plan can contain up to 18. On submission, an invalid time is identified next to the relevant input, including duplicate candidates or a local time that does not exist. The other values stay in place. Removing a candidate returns keyboard focus to an adjacent row. See [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html).
+
+### Candidate revisions
+
+Keep a shared invitation stable when the organizer changes possible times. An unanswered time represents missing information, not availability or unavailability. Preserve saved answers for unchanged times, make only still-future unanswered choices easy to find, and give precise feedback when a saved page encounters a newer candidate list. Keep a withdrawn time distinct from a newly proposed time even if their start times match. References: [WCAG 2.2 redundant entry](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html) and [Doodle candidate editing](https://help.doodle.com/en/articles/9457348-how-do-i-edit-my-group-poll).
 
 ## 设计约定
 
