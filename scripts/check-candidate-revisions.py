@@ -51,7 +51,10 @@ def run(browser, origin, width, height, language, series):
         guest_page.locator(vote+" input[value=yes]").first.check()
         stale=host.new_page();stale.goto(address,wait_until="networkidle")
         host_page.goto(address,wait_until="networkidle")
-        if series:assert host_page.locator("#recommend").count()==0
+        if series:
+            assert host_page.locator("#recommend").count()==0
+            label="Distribution of confirmed attendance" if language=="en" else "参与场次人数分布"
+            expect(host_page.get_by_role("group",name=label)).to_be_visible()
         else:assert host_page.locator(".rank-title .tag").count()==0
         opener=host_page.locator("#edit-candidates")
         assert not host_page.evaluate("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname.endsWith('/candidate-edit.js'))")

@@ -359,7 +359,7 @@ export async function renderSeriesDetail(id, valid) {
         : rlText("优先必到成员，尽量让更多人有确认可参与的场次。", "Prioritize required attendees and give more participants a chance to attend.")) +
       '</p></div></div>' + returnToResponse() + '<ol class="series-sessions">' +
       chosen +
-      rlText('</ol><h3>每个人能确认参与几场</h3><div class="series-bars" aria-label="参与场次人数分布">', "</ol><h3>Number of sessions each participant can attend</h3><div class=\"series-bars\" aria-label=\"Distribution of confirmed attendance\">") +
+      rlText('</ol><h3>每个人能确认参与几场</h3><div class="series-bars" role="group" aria-label="参与场次人数分布">', "</ol><h3>Number of sessions each participant can attend</h3><div class=\"series-bars\" role=\"group\" aria-label=\"Distribution of confirmed attendance\">") +
       hist +
       '</div><div class="series-outcome"><span><strong>' +
       r.totalYes +
