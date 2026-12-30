@@ -38,8 +38,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Exercise persisted sessions, appointments, and online backups
-        run: node --test tests/restart.test.mjs tests/backup-command.test.mjs tests/deployment-path.test.mjs
+      - name: Exercise persisted sessions, backups, private paths, and calendar conflicts
+        run: node --test tests/restart.test.mjs tests/backup-command.test.mjs tests/deployment-path.test.mjs tests/owner-calendar-conflicts.test.mjs
       - run: npm run release:source
       - run: npm run build
       - run: npm run verify:downloads

@@ -1,5 +1,5 @@
 import { fail, json, randomId, readJSON } from "./http.mjs";
-import { accessArgs, assertManage, eventAccess, eventPermission } from "./event-access.mjs";
+import { accessArgs, assertManage, assertExpectedAccount, eventAccess, eventPermission } from "./event-access.mjs";
 import { enoughFutureSlots, futureScheduleSQL, instant } from "./lifecycle.mjs";
 
 const replyValues=new Set(["yes","maybe","no"]);
@@ -152,6 +152,7 @@ export async function candidates(req,env,ctx){
   if(row.status!=="open")fail(409,"请先重新开放活动，再调整候选时间。","candidates_closed");
   const data=await readJSON(req);
   requireRecord(data);
+  assertExpectedAccount(data,u);
   const {revision,add,remove}=data,max=isSeries?18:32,min=isSeries?Math.max(3,row.session_count):2;
   if(!Number.isSafeInteger(revision)||revision<1||!Array.isArray(add)||!Array.isArray(remove)||add.length>max||remove.length>max)
     fail(400,"请填写有效的候选时间调整。","invalid_candidates");

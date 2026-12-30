@@ -19,6 +19,7 @@ import {
   eventPermission,
   accessArgs,
   assertManage,
+  assertExpectedAccount,
   workspaceField,
   destinationPermission,
   destinationArgs,
@@ -246,8 +247,9 @@ export async function polls(req, env, ctx) {
       });
     }
     if (method !== "POST") fail(405, "不支持此操作");
-    const a = await body(req),
-      id = randomId(16),
+    const a = await body(req);
+    assertExpectedAccount(a,user);
+    const id = randomId(16),
       title = field(a.title, { label: "活动名称", max: 120, required: true }),
       description = field(a.description, {
         label: "活动说明",

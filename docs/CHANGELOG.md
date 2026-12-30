@@ -1,5 +1,17 @@
 # 版本说明 / Release notes
 
+## 1.10.0
+
+- 创建单次或系列邀约时，可以直接核对本人在 RendeLoom 日历里的已有安排，包括预约及前后留白、已定档活动和私人忙时段；本人编辑候选时间时也可使用。冲突标注与候选输入对应，组织者可调整或继续计划。最终确认仍按最新日程检查。
+- 系列安排显示当前候选中最多有几场可以不与本人已有安排或其他所选场次重叠，便于发出邀请前补充合适的时间。
+- 新建与候选调整表单核对打开表单时的登录账号，避免多标签切换账号后把未提交内容保存到其他账号。本次升级无需新增数据库迁移。
+
+### English
+
+- Check your RendeLoom calendar while creating group or series plans, or editing the candidates for a plan you created. Existing bookings and buffers, confirmed activities and private busy blocks are included. Conflicts are shown beside the relevant times; you can adjust or continue planning. Confirmation checks the current calendar again.
+- Series plans show the maximum number of candidate sessions that fit without overlapping each other or the commitments currently recorded in your own calendar.
+- Creating and editing candidate times checks the account that opened the form, preventing an unfinished plan from being saved to another account after a session change in a different tab. This release introduces no database migration.
+
 ## 1.9.0
 
 - 单次和系列邀约支持私人回应转移。已保存的回应可通过 15 分钟有效的一次性链接转移到另一设备；不新增回应，原选择与必要成员标记保留。接收设备确认后，原浏览器不再持有编辑权限。取消接收可保留本机未提交的回应；不会覆盖另一份已保存的回应。旧版页面需要刷新后才能提交或撤回回应。

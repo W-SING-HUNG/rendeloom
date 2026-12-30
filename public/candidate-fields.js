@@ -1,7 +1,7 @@
 import { t as rlText } from "./i18n.js";
 import { $, $$, ic, localDate, wallToISO } from "./ui.js";
 import { focusVisible } from "./mobile-flow.js";
-import { dateShift } from "./lifecycle-ui.js";
+import { dateShift, nonOverlappingCount } from "./lifecycle-ui.js";
 
 // Both creation flows use the same editing and correction behavior.
 export function candidateFields(form, rows, { addButton, min, max, initial, increment, base, draftRows }) {
@@ -12,7 +12,9 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
     if (!issueNode) return;
     if (issueField) {
       issueField.removeAttribute("aria-invalid");
-      issueField.removeAttribute("aria-describedby");
+      const remaining=(issueField.getAttribute("aria-describedby")||"").split(/\s+/).filter(id=>id&&id!==issueNode.id);
+      if(remaining.length)issueField.setAttribute("aria-describedby",remaining.join(" "));
+      else issueField.removeAttribute("aria-describedby");
     }
     issueNode.remove();
     issueNode = issueField = undefined;
@@ -33,7 +35,7 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
     if (field) {
       issueField = field;
       if (!group) field.setAttribute("aria-invalid", "true");
-      field.setAttribute("aria-describedby", issueNode.id);
+      field.setAttribute("aria-describedby", [field.getAttribute("aria-describedby"),issueNode.id].filter(Boolean).join(" "));
     }
     focusVisible(field || issueNode);
   }
@@ -115,11 +117,7 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
       return reject(addButton, null, rlText("要安排 " + count + " 场，还需添加 " + needed + " 个候选时段。",
         "Add " + needed + " more candidate " + (needed === 1 ? "time" : "times") + " for " + count + " sessions."), true);
     }
-    // With equal session lengths, earliest finish yields the maximum number of non-overlapping meetings.
-    let available = 0, end = -Infinity;
-    for (const start of checked.map(Date.parse).sort((a, b) => a - b)) {
-      if (start >= end) { available++; end = start + minutes * 60000; }
-    }
+    const available=nonOverlappingCount(checked,minutes);
     if (available < count) {
       return reject(null, null, rlText("按每场 " + minutes + " 分钟，这些时段最多能安排 " + available + " 场。请错开开始时间或缩短每场时长。",
         "At " + minutes + " minutes each, only " + available + (available === 1 ? " session fits." : " sessions fit.") +

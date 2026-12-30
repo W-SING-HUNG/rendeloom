@@ -115,12 +115,20 @@ export async function pollPage(id, valid = () => true) {
       ? rlText("这份回应已不在此设备。请在持有它的设备修改；如需另行参与，可重新填写。","This response is no longer on this device. Edit it on the device that holds it, or start a new response.")
       : rlText("此设备上的回应已变更。请核对当前回应再操作。","The response on this device has changed. Review the current response before editing.");
   };
-  const reload = async () => {
+  const reload = async (options={}) => {
     const previousId=responseId();
     current = demo ? tallyDemo(original) : await api(base);
     const identityChanged=previousId!==responseId();
-    if(identityChanged && draft)markResponseChanged(previousId);
-    if (draft) draft = { ...draft, choices:activeDraft(current.poll,current.mine?.choices,draft.choices) };
+    if(options.accountRecovered&&valid()){
+      // Choices entered before the account could be identified cannot be
+      // attributed to the now verified account.
+      draft=null;recoveredDraft=false;candidateDraftStale=false;navigation?.forget();
+      if(state.captureDraft)state.captureDraft.owner=state.user?.id||null;
+      if(options.hadUnverifiedDraft)responseChangedNotice=rlText("先前未确认账户时填写的回应未保留，请重新填写。","Choices entered before your account was confirmed were not retained. Please review your response.");
+    }else{
+      if(identityChanged && draft)markResponseChanged(previousId);
+      if (draft) draft = { ...draft, choices:activeDraft(current.poll,current.mine?.choices,draft.choices) };
+    }
     if (valid()) {
       const active = document.activeElement,
         within = active?.closest("#main") || active === document.body;
@@ -496,7 +504,7 @@ export async function pollPage(id, valid = () => true) {
       }});
     if (host && !demo && (tab === "results" || tab === "host"))
       bindCandidateEditor({ event:p, zone, base, kind:"poll", refresh:reload, valid, invitation:invitation.url,
-        getLatest:()=>current.isOwner ? current.poll : null });
+        getLatest:()=>current.isOwner ? current.poll : null,canCheckCalendar:()=>!!current.canMove });
     $("#review-new-times")?.addEventListener("click",()=>{ tab="vote"; draw(); focusVisible($(".candidate-response-notice")); });
     if (!demo && host && tab === "host")
       bindLifecycle({

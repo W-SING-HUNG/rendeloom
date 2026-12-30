@@ -11,6 +11,16 @@ export function eventPermission(alias, edit = true) {
       (w.owner_id=? OR EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id=w.id AND m.user_id=? ${members}))))`;
 }
 export const accessArgs = (user) => [user.id, user.id, user.id];
+// New planning forms bind writes to the account that opened the form. This
+// guards a shared browser whose session changes in another tab; it never
+// grants access to the account specified by the caller.
+export function assertExpectedAccount(data,user){
+  if(!Object.hasOwn(data,"expectedAccount"))return;
+  if(typeof data.expectedAccount!=="string"||!/^[a-f0-9]{32}$/.test(data.expectedAccount))
+    fail(400,"当前账号标识不正确。","invalid_expected_account");
+  if(!user||data.expectedAccount!==user.id)
+    fail(409,"当前登录账号已改变，请刷新页面。","calendar_account_changed");
+}
 export async function eventAccess(db, event, user) {
   if (!user) return { manage: false, view: false, workspace: null };
   if (!event.workspace_id)

@@ -8,6 +8,7 @@ import {
   eventPermission,
   accessArgs,
   assertManage,
+  assertExpectedAccount,
   workspaceField,
   destinationPermission,
   destinationArgs,
@@ -197,8 +198,9 @@ export async function series(req, env, ctx) {
         })),
       });
     if (method !== "POST") fail(405, "不支持此操作。");
-    const a = await readJSON(req),
-      id = randomId(16),
+    const a = await readJSON(req);
+    assertExpectedAccount(a,u);
+    const id = randomId(16),
       title = field(a.title, { label: "系列名称", max: 120, required: true }),
       location = field(a.location, { label: "地点", max: 180 }),
       description = field(a.description, {

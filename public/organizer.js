@@ -27,6 +27,7 @@ import {
   repliesOpen,
   newDeadlineFields,
   deadlineFromForm,
+  mountCandidateCalendarCheck, candidateCalendarRows,
 } from "./lifecycle-ui.js";
 import {
   activityMode,
@@ -134,15 +135,16 @@ export async function dashboard(valid = () => true) {
   draw();
 }
 export async function compose(valid = () => true) {
-  const navigation=state.navigationDraft;
-  const { workspaces = [] } = await api("/api/workspaces");
+  const navigation=state.navigationDraft,expectedAccount=state.user?.id;
+  const {workspaces=[]}=await api("/api/workspaces");
   if (!valid()) return;
   const wid = new URL(location.href).searchParams.get("workspace");
   const base=localDate(Date.now(),TZ), optionalState={compactOpen:false};
   const restored=navigation?.take("compose-poll");
-  let baseline=null, completed=false;
+  let baseline=null, completed=false, calendarCheck;
   function render(draft=null,recovered=false){
     if(!valid())return;
+    calendarCheck?.dispose();
     optionalState.compactOpen=!!draft?.extraOpen;
   const spaceChoices =
     rlText(
@@ -224,6 +226,8 @@ export async function compose(valid = () => true) {
     addButton: $("#addslot"), min: 2, max: 32, initial: [1, 2], increment: 1, base, draftRows:draft?.rows,
   });
   restoreCompose(f,draft);
+  calendarCheck=mountCandidateCalendarCheck({form:f,rows,before:rows,kind:"poll",action:"create",valid,allowed:()=>state.user?.id===expectedAccount,
+    read:()=>({entries:candidateCalendarRows(rows,f.elements.timezone.value),duration:Number(f.elements.duration.value),sessions:1})});
   if(!baseline && !draft)baseline=captureCompose(f,rows);
   if(recovered)f.insertAdjacentHTML("beforebegin",restoredMessage());
   state.captureDraft={owner:state.user?.id||null,read:()=>{
@@ -236,15 +240,22 @@ export async function compose(valid = () => true) {
     const timezone=fd.get("timezone"),slots=getSlots();
     if (!String(fd.get("title")).trim())
       throw Error(rlText("请填写邀约标题。", "Enter a poll title."));
-    const organizer = state.user?.id;
+    const organizer=expectedAccount;
+    if(state.user?.id!==organizer)return;
+    const duration=Number(fd.get("duration")), deadline=deadlineFromForm(fd,timezone);
+    if(calendarCheck && !(await calendarCheck.allowSave(slots,duration)))return;
+    if(!valid()||!f.isConnected||state.user?.id!==organizer)return;
+    if(JSON.stringify([...fd])!==JSON.stringify([...new FormData(f)]))
+      throw Error(rlText("填写内容已变更，请检查后重新提交。","Your entries changed. Review them before submitting again."));
     let { poll } = await api("/api/polls", "POST", {
+      expectedAccount,
       title: fd.get("title").trim(),
       workspaceId: fd.get("workspaceId") || null,
-      replyDeadline: deadlineFromForm(fd, timezone),
+      replyDeadline: deadline,
       location: fd.get("location").trim(),
       description: fd.get("description").trim(),
       timezone,
-      duration: Number(fd.get("duration")),
+      duration,
       slots,
     });
     completed=true; navigation?.forget();

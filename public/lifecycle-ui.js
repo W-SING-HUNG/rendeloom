@@ -455,3 +455,84 @@ export function bindLifecycle({
     share.onclick = () =>
       copy(shareText(e, publicLink(urlPrefix + encodeURIComponent(e.id))));
 }
+
+// Equal lengths mean choosing the earliest finish is optimal.
+export function nonOverlappingCount(starts, duration) {
+  let count=0,end=-Infinity;
+  for(const start of starts.map(Date.parse).sort((a,b)=>a-b)){
+    if(start>=end){count++;end=start+duration*60000;}
+  }
+  return count;
+}
+
+export function candidateCalendarRows(rows, zone) {
+  return [...rows.children].flatMap(row=>{
+    const date=$("input[type=date]",row),time=$("input[type=time]",row);
+    if(!date?.value || !time?.value)return [];
+    try{return [{start:wallToISO(date.value,time.value,zone),element:row}];}
+    catch{return [];}
+  });
+}
+
+export function candidateCalendarShell(before){
+  const region=document.createElement("div");
+  region.className="candidate-calendar-check";
+  region.innerHTML='<div class="candidate-calendar-heading"><strong>'+ic("calendar",16)+
+    esc(rlText("我的 RendeLoom 日历","My RendeLoom calendar"))+'</strong>'+
+    '<button type="button" class="calendar-check-again" hidden>'+esc(rlText("重新查看","Recheck"))+'</button></div>'+
+    '<p class="candidate-calendar-status" role="status" aria-live="polite" tabindex="-1" data-calendar-check-status></p>';
+  before.before(region);
+  return {region,status:$("[data-calendar-check-status]",region),again:$("button",region)};
+}
+
+// Optional account-calendar assistance must not stop the form from opening.
+let calendarModuleRetry=0;
+export function mountCandidateCalendarCheck(options){
+  if(!options.valid()||!options.allowed()||!options.form.isConnected)return null;
+  const {region,status,again}=candidateCalendarShell(options.before);
+  const active=()=>!disposed&&options.valid()&&options.allowed()&&options.form.isConnected;
+  let disposed=false,instance,loading=null;
+  function start(){
+    if(!active()||loading)return;
+    status.textContent=rlText("正在加载日历检查…","Loading calendar check…");
+    const wasFocused=document.activeElement===again;
+    if(wasFocused)status.focus({preventScroll:true});
+    again.hidden=true;
+    let timeout;
+    const imported=(calendarModuleRetry
+      ? import("./calendar-candidate-check.js?retry="+calendarModuleRetry)
+      : import("./calendar-candidate-check.js")).catch(()=>null);
+    const ready=Promise.race([imported,new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),1500);})]);
+    loading=ready.then(module=>{
+      clearTimeout(timeout);
+      if(!module)calendarModuleRetry++;
+      if(!active())return;
+      if(module){
+        try {
+          instance=module.candidateCalendarCheck({...options,shell:{region,status,again}});
+          if(instance)return;
+        }catch{
+          // Mounting an optional enhancement must not break the core form.
+          calendarModuleRetry++;
+          for(const block of $$(".candidate-calendar-check",options.form))
+            if(block!==region)block.remove();
+        }
+      }
+      status.textContent=rlText("暂时无法查看我的日历，仍可继续。","Your calendar could not be checked. You can continue.");
+      again.textContent=rlText("重试","Retry");
+      again.onclick=start;
+      again.hidden=false;
+      if(wasFocused&&document.activeElement===status)again.focus({preventScroll:true});
+    }).finally(()=>{loading=null;});
+  }
+  again.onclick=start;start();
+  return {
+    schedule(){instance?.schedule();},
+    dispose(){disposed=true;instance?.dispose();region.remove();},
+    async allowSave(...args){
+      if(loading)await loading;
+      if(disposed||!options.valid()||!options.form.isConnected)return false;
+      return instance ? instance.allowSave(...args) : true;
+    },
+  };
+}

@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import { $, esc, ic, toast, dt } from "./ui.js";
+import { $, esc, ic, toast, dt, api, state, chrome } from "./ui.js";
 
 const known = value => ["yes", "maybe", "no"].includes(value);
 // The server's request-time set determines which times may receive responses.
@@ -93,7 +93,7 @@ export function candidateAction(event) {
     ic("calendar", 18) + " " + esc(t("编辑候选时间", "Edit candidate times")) + "</button>";
 }
 let editorRetry = 0;
-export function bindCandidateEditor({ event, zone, base, kind, refresh, valid, invitation, getLatest }) {
+export function bindCandidateEditor({ event, zone, base, kind, refresh, valid, invitation, getLatest, canCheckCalendar }) {
   const trigger = $("#edit-candidates");
   if (!trigger) return;
   trigger.onclick = async () => {
@@ -101,6 +101,29 @@ export function bindCandidateEditor({ event, zone, base, kind, refresh, valid, i
     trigger.setAttribute("aria-busy", "true");
     let module;
     try {
+      // A public invitation still works when the first account check fails.
+      // Recover the account before opening a privileged editing form.
+      if(!state.user?.id){
+        try {
+          const {user}=await api("/api/me");
+          if(!valid()||!trigger.isConnected)return;
+          if(!user?.id)throw Error();
+          const previousUser=state.user,hadUnverifiedDraft=!!state.captureDraft?.read();
+          state.user=user;chrome();
+          try{await refresh({accountRecovered:true,hadUnverifiedDraft});}
+          catch(error){
+            if(valid()&&state.user===user){state.user=previousUser;chrome();}
+            throw error;
+          }
+          if(!valid())return;
+          const updated=$("#edit-candidates");
+          if(updated&&updated!==trigger&&getLatest())updated.click();
+          else toast(t("无法确认当前管理权限，请重新加载后再试。","Could not confirm management access. Reload and try again."));
+        } catch {
+          if(valid())toast(t("无法确认当前账户，请重试或重新加载。","Could not confirm your account. Retry or reload."));
+        }
+        return;
+      }
       module = await (editorRetry
         ? import("./candidate-edit.js?retry=" + editorRetry)
         : import("./candidate-edit.js"));
@@ -113,6 +136,6 @@ export function bindCandidateEditor({ event, zone, base, kind, refresh, valid, i
       if (trigger.isConnected) { trigger.disabled=false; trigger.removeAttribute("aria-busy"); }
     }
     if (valid() && trigger.isConnected)
-      module.openEditor({event,zone,base,kind,refresh,valid,invitation,getLatest,trigger});
+      module.openEditor({event,zone,base,kind,refresh,valid,invitation,getLatest,canCheckCalendar,trigger});
   };
 }

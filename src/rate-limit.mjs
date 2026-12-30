@@ -31,10 +31,22 @@ export function clientNetwork(req,env){
   // Node supplies the checked transport peer; a deployed Worker gets the hosting provider's connecting-IP.
   return networkKey(env.CLIENT_IP || req.headers.get('cf-connecting-ip') || '');
 }
-async function bucketSecret(db){
+function rateBusy(){
+  const error=new HttpError(503,'服务暂时繁忙，请稍后重试。','temporarily_busy');
+  error.headers={'Retry-After':'1'};
+  throw error;
+}
+async function nonblockingBudget(statement){
+  const result=await statement.tryRun();
+  if(result===null)rateBusy();
+  return result;
+}
+async function bucketSecret(db,deferOnBusy=false){
   let row=await db.prepare("SELECT value FROM auth_settings WHERE name='bucket-secret'").first();
   if(!row){
-    await q(db,"INSERT INTO auth_settings(name,value) VALUES ('bucket-secret',?) ON CONFLICT(name) DO NOTHING",randomId(32)).run();
+    const statement=q(db,"INSERT INTO auth_settings(name,value) VALUES ('bucket-secret',?) ON CONFLICT(name) DO NOTHING",randomId(32));
+    if(deferOnBusy&&typeof statement.tryRun==="function")await nonblockingBudget(statement);
+    else await statement.run();
     row=await db.prepare("SELECT value FROM auth_settings WHERE name='bucket-secret'").first();
   }
   return crypto.subtle.importKey('raw',unhex(row.value),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -42,14 +54,19 @@ async function bucketSecret(db){
 /**
  * Charge a series of independently scoped fixed-window budgets in order.
  * Callers charge the broadest bucket first; narrower failed operations still count against it.
+ * Optional read workflows can return a brief busy response instead of waiting
+ * for the local write lock. Their budgets remain mandatory.
  */
-export async function rateLimit(env,budgets,message='尝试次数过多，请稍后再试。'){
-  const db=env.DB,t=Math.floor(Date.now()/1000),key=await bucketSecret(db);
+export async function rateLimit(env,budgets,message='尝试次数过多，请稍后再试。',{deferOnBusy=false}={}){
+  const db=env.DB,t=Math.floor(Date.now()/1000),key=await bucketSecret(db,deferOnBusy);
   for(const b of budgets){
     const start=Math.floor(t/b.window)*b.window,expires=start+b.window;
     const bucket=hex(await crypto.subtle.sign('HMAC',key,encoder.encode(JSON.stringify([b.scope,start,b.identity]))));
-    const row=await q(db,`INSERT INTO auth_limits(bucket,count,expires_at) VALUES (?,1,?)
-      ON CONFLICT(bucket) DO UPDATE SET count=count+1 WHERE count<? RETURNING count`,bucket,expires,b.max).first();
+    const statement=q(db,`INSERT INTO auth_limits(bucket,count,expires_at) VALUES (?,1,?)
+      ON CONFLICT(bucket) DO UPDATE SET count=count+1 WHERE count<? RETURNING count`,bucket,expires,b.max);
+    const row=deferOnBusy&&typeof statement.tryRun==="function"
+      ? (await nonblockingBudget(statement)).results?.[0]
+      : await statement.first();
     if(!row){
       const error=new HttpError(429,message,'rate_limited');
       error.headers={'Retry-After':String(Math.max(1,expires-t))};
@@ -58,9 +75,14 @@ export async function rateLimit(env,budgets,message='尝试次数过多，请稍
   }
   if(crypto.getRandomValues(new Uint8Array(1))[0]<12){
     // Bound cleanup work per request so a large expiry window cannot delay sign-in or voting.
-    await db.batch([
+    const cleanup=[
       q(db,'DELETE FROM auth_limits WHERE bucket IN (SELECT bucket FROM auth_limits WHERE expires_at<=? LIMIT 500)',t),
       q(db,'DELETE FROM auth_sessions WHERE token_hash IN (SELECT token_hash FROM auth_sessions WHERE expires_at<=? LIMIT 500)',t)
-    ]);
+    ];
+    // Optional preview reads still reclaim expired records. On local SQLite,
+    // skip contended housekeeping after (never instead of) charging the budgets.
+    if(deferOnBusy&&cleanup.every(statement=>typeof statement.tryRun==="function")){
+      for(const statement of cleanup)if(await statement.tryRun()===null)break;
+    }else await db.batch(cleanup);
   }
 }

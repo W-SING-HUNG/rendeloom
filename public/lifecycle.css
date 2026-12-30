@@ -184,3 +184,44 @@
 .response-transfer-dialog #transfer-generated .actions { justify-content:flex-start; }
 .response-transfer-dialog #transfer-manual { width:100%; }
 @media(max-width:480px) { .response-transfer-dialog { padding:20px; } }
+
+.candidate-calendar-check {
+  padding:4px 0 9px;
+  margin:0 0 8px;
+  border-bottom:1px solid var(--border);
+  color:var(--muted);
+}
+.candidate-calendar-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:36px; }
+.candidate-calendar-heading strong { display:flex; align-items:center; gap:8px; color:var(--ink); font-weight:650; font-size:13px; min-width:0; }
+.candidate-calendar-heading .ico { flex:none; }
+.candidate-calendar-status { margin:0; padding-left:24px; font-size:13px; line-height:1.5; }
+.calendar-check-again {
+  flex:none; background:transparent; border:0; padding:4px 8px;
+  min-height:36px; color:var(--blue); font-weight:650; font-size:13px; cursor:pointer;
+}
+.calendar-check-again[hidden] { display:none; }
+.candidate-calendar-conflict {
+  display:block; grid-column:1/-1; color:#884300; font-size:13px; line-height:1.5; font-weight:650;
+  margin:0; padding-left:2px;
+}
+.candidate-withdraw .candidate-calendar-conflict { flex:none; color:#884300; }
+@media (pointer:coarse) {
+  .calendar-check-again, .candidate-calendar-heading { min-height:44px; }
+}
+.candidate-calendar-check.has-conflicts .candidate-calendar-heading .ico { color:#884300; }
+
+/* Native date and time text needs more space than the three-column row
+   provides on the narrowest phone view. Other sizes keep the single row. */
+@media (max-width:340px) {
+  .compose .slot-input {
+    grid-template-columns:minmax(0,1fr) 44px;
+    gap:5px 8px;
+    padding:5px 0 9px;
+    border-bottom:1px solid var(--border);
+  }
+  .compose .slot-input label { grid-column:1; }
+  .compose .slot-input .remove { grid-column:2; grid-row:1 / 3; min-width:44px; min-height:44px; }
+  .compose .slot-input input { width:100%; min-width:0; min-height:44px; }
+  .compose .slot-input .slot-issue,
+  .compose .slot-input .candidate-calendar-conflict { grid-column:1 / -1; }
+}

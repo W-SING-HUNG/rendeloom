@@ -1,14 +1,16 @@
 import { t } from "./i18n.js";
-import { $, $$, api, dt, esc, ic, bindForm, errbox, confirmAction, localDate, wallToISO, durationLabel, toast, formError, copy } from "./ui.js";
+import { $, $$, api, state, dt, esc, ic, bindForm, errbox, confirmAction, localDate, wallToISO, durationLabel, toast, formError, copy } from "./ui.js";
 import { focusVisible } from "./mobile-flow.js";
 import { isFutureCandidate } from "./candidate-ui.js";
+import { mountCandidateCalendarCheck, candidateCalendarRows, nonOverlappingCount } from "./lifecycle-ui.js";
 
 const full = (slot, zone) => dt(slot.start, zone, {
   year: "numeric", month: "short", day: "numeric", weekday: "short",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "shortOffset",
 });
-export function openEditor({event: original, zone, base, kind, refresh, valid, invitation, getLatest, trigger}) {
-  let event = original, submitted = false, lock = false, finishMessage = "", pending = new Set();
+export function openEditor({event: original, zone, base, kind, refresh, valid, invitation, getLatest, canCheckCalendar, trigger}) {
+  let event = original, submitted = false, lock = false, finishMessage = "", pending = new Set(), calendarCheck;
+  const expectedAccount=state.user?.id;
   const maximum = kind === "series" ? 18 : 32;
   const minimum = kind === "series" ? Math.max(3, event.sessionCount) : 2;
   const d = document.createElement("dialog");
@@ -34,7 +36,13 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
     const issue = $(".slot-issue", rows);
     if (issue) {
       const field = $("[aria-invalid]", issue.parentElement);
-      field?.removeAttribute("aria-invalid"); field?.removeAttribute("aria-describedby"); issue.remove();
+      field?.removeAttribute("aria-invalid");
+      if(field){
+        const remaining=(field.getAttribute("aria-describedby")||"").split(/\s+/).filter(id=>id&&id!==issue.id);
+        if(remaining.length)field.setAttribute("aria-describedby",remaining.join(" "));
+        else field.removeAttribute("aria-describedby");
+      }
+      issue.remove();
     }
     formError(form, "");
   }
@@ -91,6 +99,7 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
       clearError(); status();
     });
     status();
+    calendarCheck?.schedule();
   }
   function setLocked(value) {
     lock = value;
@@ -105,7 +114,7 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
     issue.className = "form-error slot-issue"; issue.id = "edit-candidate-issue";
     issue.textContent = message;
     row.append(issue);
-    field.setAttribute("aria-invalid", "true"); field.setAttribute("aria-describedby", issue.id);
+    field.setAttribute("aria-invalid", "true"); field.setAttribute("aria-describedby",[field.getAttribute("aria-describedby"),issue.id].filter(Boolean).join(" "));
     focusVisible(field);
   }
   const beforeSave = (e) => {
@@ -134,21 +143,24 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
     if (!pending.size && !add.length) return reject(null,null,t("请添加或选择要撤回的时段。","Add a time or select times to withdraw."));
     const total = kept.length + add.length;
     if (total < minimum || total > maximum) return reject(null,null,t("请保留 " + minimum + " 至 " + maximum + " 个候选时间。","Keep between " + minimum + " and " + maximum + " candidate times."));
-    const starts = [...occupied].filter(x => x > Date.now()).sort((a,b) => a-b);
-    let fit = 0, end = -Infinity;
-    for (const start of starts) if (start >= end) { fit++; end = start + event.duration * 60000; }
+    const starts = [...occupied].filter(x => x > Date.now()).map(ms=>new Date(ms).toISOString());
+    const fit=nonOverlappingCount(starts,event.duration);
     if (fit < (kind === "series" ? event.sessionCount : 1)) return reject(null,null,t("请保留足够不重叠的未来时段。","Keep enough non-overlapping future times."));
-    form.payload = { revision:event.candidateRevision,add,remove:[...pending] };
+    form.payload = { revision:event.candidateRevision,add,remove:[...pending],expectedAccount };
+    form.calendarStarts=starts;
   };
   form.addEventListener("submit", beforeSave);
   bindForm(form, async () => {
     const payload = form.payload;
-    if (payload.remove.length && !(await confirmAction(t("撤回候选时间？","Withdraw candidate times?"),
-      t("你将撤回 " + payload.remove.length + " 个时间，其历史记录由管理者保留；其他时段的回应不受影响。",
-        "You are withdrawing " + payload.remove.length + " candidate times. Their history remains available to organizers, and other responses are unaffected."),
-      t("撤回并保存","Withdraw and save")))) return;
     setLocked(true);
     try {
+      if(calendarCheck && !(await calendarCheck.allowSave(form.calendarStarts,event.duration,kind==="series"?event.sessionCount:1)))return;
+      if(!valid() || !d.isConnected || !d.open || state.user?.id!==expectedAccount)return;
+      if (payload.remove.length && !(await confirmAction(t("撤回候选时间？","Withdraw candidate times?"),
+        t("你将撤回 " + payload.remove.length + " 个时间，其历史记录由管理者保留；其他时段的回应不受影响。",
+          "You are withdrawing " + payload.remove.length + " candidate times. Their history remains available to organizers, and other responses are unaffected."),
+        t("撤回并保存","Withdraw and save")))) return;
+      if(!valid() || !d.isConnected || !d.open || state.user?.id!==expectedAccount)return;
       await api(base + "/candidates","PUT",payload);
       submitted = true;
       finishMessage = t("候选已保存，原链接与已有回应保留。", "Times saved. Your invitation link and existing responses are retained.");
@@ -188,6 +200,7 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
   d.addEventListener("cancel", e=>{if(lock || form.dataset.busy)e.preventDefault();});
   $("#candidate-cancel",d).onclick=()=>d.close();
   d.addEventListener("close",()=>{
+    calendarCheck?.dispose();
     d.remove();
     if (!valid()) return;
     focusVisible($("#edit-candidates") || trigger);
@@ -204,5 +217,11 @@ export function openEditor({event: original, zone, base, kind, refresh, valid, i
     }
   });
   addRow(); buildExisting(); d.showModal();
+  if(canCheckCalendar?.())calendarCheck=mountCandidateCalendarCheck({
+    form,rows,before:rows,kind,action:"edit",valid:()=>valid()&&d.open,allowed:()=>state.user?.id===expectedAccount&&canCheckCalendar?.(),
+    read:()=>({duration:event.duration,sessions:kind==="series"?event.sessionCount:1,
+      entries:[...candidateCalendarRows(rows,zone),...event.slots.filter(s=>!pending.has(s.id)&&isFutureCandidate(event,s))
+        .map(s=>({start:s.start,element:$$("#candidate-existing-items input",d).find(input=>input.value===s.id)?.closest("label")}))]})
+  });
   focusVisible($("input", rows));
 }

@@ -1,6 +1,9 @@
-import { json, fail } from "./http.mjs";
+import { json, fail, readJSON } from "./http.mjs";
+import { instant } from "./lifecycle.mjs";
+import { previewConflicts } from "./event-occupancy.mjs";
+import { clientNetwork, rateLimit } from "./rate-limit.mjs";
 import {dateEpoch,plusDate,zoneName,createAvailability,defaultSchedule} from "./availability-engine.mjs";
-import {eventPermission,accessArgs} from "./event-access.mjs";
+import {eventPermission,accessArgs,assertExpectedAccount} from "./event-access.mjs";
 const dayMs=86400000,encoder=new TextEncoder();
 const iso=ms=>new Date(ms).toISOString();
 const stamp=ms=>iso(ms).replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
@@ -86,8 +89,35 @@ export function calendarContent(records,{calendarName="",locale="zh-CN"}={}){
 }
 export async function personalCalendar(req,env,ctx){
  const url=new URL(req.url),path=url.pathname;
- if(path!=="/api/calendar"&&path!=="/api/calendar.ics")return null;
+ if(path!=="/api/calendar"&&path!=="/api/calendar.ics"&&path!=="/api/calendar/conflicts")return null;
  if(!ctx.user)fail(401,"请先登录。");
+ if(path==="/api/calendar/conflicts"){
+   if(req.method!=="POST")fail(405,"不支持此操作。");
+   const data=await readJSON(req,{maxBytes:4096}), keys=Object.keys(data).sort();
+   if(keys.join(",")!=="duration,expectedAccount,slots" || typeof data.expectedAccount!=="string" ||
+      !/^[a-f0-9]{32}$/.test(data.expectedAccount) || !Number.isSafeInteger(data.duration) ||
+      data.duration<5 || data.duration>1440 || !Array.isArray(data.slots) ||
+      !data.slots.length || data.slots.length>32)
+     fail(400,"请选择有效的候选时间和活动时长。","invalid_conflict_preview");
+   // The expected account only protects an old browser view after another
+   // tab changes the session; it never selects whose calendar to inspect.
+   assertExpectedAccount(data,ctx.user);
+   const starts=data.slots.map(value=>Date.parse(instant(value)));
+   if(new Set(starts).size!==starts.length || starts.some(start=>start<=Date.now()))
+     fail(400,"请选择不重复的未来候选时段。","invalid_conflict_preview");
+   // The caller supplies no owner or event identifier. Only this account's
+   // occupied intervals are consulted, and the result carries booleans alone.
+   await rateLimit(env,[
+     {scope:"calendar:conflicts:network",identity:clientNetwork(req,env),window:300,max:600},
+     {scope:"calendar:conflicts:owner",identity:ctx.user.id,window:300,max:120}
+   ],"日程检查次数较多，请稍后再试。",{deferOnBusy:true});
+   const checkedAt=new Date().toISOString();
+   if(starts.some(start=>start<=Date.parse(checkedAt)))
+     fail(400,"请选择不重复的未来候选时段。","invalid_conflict_preview");
+   const conflicts=await previewConflicts(env.DB,ctx.user.id,starts.map(start=>({start,end:start+data.duration*60000})));
+   if(conflicts.length!==starts.length)fail(401,"请先登录。");
+   return json({conflicts,checkedAt});
+ }
  if(req.method!=="GET")fail(405,"不支持此操作。");
  const from=url.searchParams.get("from"),to=url.searchParams.get("to"),timezone=zoneName(url.searchParams.get("timezone")||"UTC"),
    {dates,ranges}=personalDateRanges(from,to,timezone),locale=(url.searchParams.get("lang")==="en"||(!url.searchParams.has("lang")&&req.headers.get("X-RL-Language")==="en"))?"en":"zh-CN",records=await readCalendarRecords(env,ctx.user,ranges,{locale});

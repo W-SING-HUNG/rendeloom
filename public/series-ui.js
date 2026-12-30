@@ -1,4 +1,5 @@
 import { candidateFields } from "./candidate-fields.js";
+import { mountCandidateCalendarCheck, candidateCalendarRows } from "./lifecycle-ui.js";
 import { captureCompose, composeChanged, restoreCompose, restoredMessage } from "./compose-draft.js";
 import { transferAction, bindResponseTransfer } from "./response-transfer-entry.js";
 import { t as rlText, publicLink } from "./i18n.js";
@@ -188,16 +189,17 @@ export async function renderSeriesHome(valid) {
   draw();
 }
 export async function renderSeriesNew(valid) {
-  const navigation=state.navigationDraft;
-  const spaces = await workspacesForWrite();
+  const navigation=state.navigationDraft,expectedAccount=state.user?.id;
+  const spaces=await workspacesForWrite();
   if (!valid()) return;
   const preferred = new URL(location.href).searchParams.get("workspace"),
     today = localDate(Date.now(), TZ);
   const optionalState = { compactOpen: false };
   const restored=navigation?.take("compose-series");
-  let baseline=null,completed=false;
+  let baseline=null,completed=false,calendarCheck;
   function render(draft=null,recovered=false) {
     if(!valid())return;
+    calendarCheck?.dispose();
     optionalState.compactOpen=!!draft?.extraOpen;
   put(
     rlText('<section class="wrap page series-page"><div class="crumb"><a href="/series">系列排程</a> / 新建系列</div><div class="page-heading"><div>', "<section class=\"wrap page series-page\"><div class=\"crumb\"><a href=\"/series\">Series plans</a> / New series</div><div class=\"page-heading\"><div>") +
@@ -248,6 +250,8 @@ export async function renderSeriesNew(valid) {
     addButton: $("#series-add"), min: 3, max: 18, initial: [1, 3, 5, 8], increment: 2, base: today,draftRows:draft?.rows,
   });
   restoreCompose(form,draft);
+  calendarCheck=mountCandidateCalendarCheck({form,rows,before:rows,kind:"series",action:"create",valid,allowed:()=>state.user?.id===expectedAccount,
+    read:()=>({entries:candidateCalendarRows(rows,form.elements.timezone.value),duration:Number(form.elements.duration.value),sessions:Number(form.elements.sessionCount.value)})});
   if(!baseline && !draft)baseline=captureCompose(form,rows);
   if(recovered)form.insertAdjacentHTML("beforebegin",restoredMessage());
   state.captureDraft={owner:state.user?.id||null,read:()=>{
@@ -257,17 +261,25 @@ export async function renderSeriesNew(valid) {
   }};
   state.translateVote=()=>render(captureCompose(form,rows),recovered);
   bindForm(form, async (f) => {
-    const organizer = state.user?.id;
+    const organizer=expectedAccount;
+    if(state.user?.id!==organizer)return;
+    const slots=getSlots(),duration=Number(f.get("duration")),sessions=Number(f.get("sessionCount"));
+    const deadline=deadlineFromForm(f,f.get("timezone"));
+    if(calendarCheck && !(await calendarCheck.allowSave(slots,duration,sessions)))return;
+    if(!valid()||!form.isConnected||state.user?.id!==organizer)return;
+    if(JSON.stringify([...f])!==JSON.stringify([...new FormData(form)]))
+      throw Error(rlText("填写内容已变更，请检查后重新提交。","Your entries changed. Review them before submitting again."));
     const { id } = await api("/api/series", "POST", {
+      expectedAccount,
       title: f.get("title"),
       location: f.get("location"),
       description: f.get("description"),
       workspaceId: f.get("workspaceId") || null,
       timezone: f.get("timezone"),
-      duration: Number(f.get("duration")),
-      sessionCount: Number(f.get("sessionCount")),
-      replyDeadline: deadlineFromForm(f, f.get("timezone")),
-      slots: getSlots(),
+      duration,
+      sessionCount: sessions,
+      replyDeadline: deadline,
+      slots,
     });
     completed=true; navigation?.forget();
     if (!valid() || state.user?.id !== organizer) {
@@ -343,11 +355,16 @@ export async function renderSeriesDetail(id, valid) {
     if(!data.isOwner)mode="vote";
     draw();
   }
-  async function refresh() {
+  async function refresh(options={}) {
     data = await api(url);
     if (valid()) {
       if (!data.isOwner) mode = "vote";
       restore(); candidateDraftStale = false;
+      if(options.accountRecovered){
+        recoveredDraft=false;navigation?.forget();
+        if(state.captureDraft)state.captureDraft.owner=state.user?.id||null;
+        if(options.hadUnverifiedDraft)responseChangedNotice=rlText("先前未确认账户时填写的回应未保留，请重新填写。","Choices entered before your account was confirmed were not retained. Please review your response.");
+      }
       draw();
     }
   }
@@ -671,7 +688,7 @@ export async function renderSeriesDetail(id, valid) {
       }});
     if (data.isOwner && mode === "manage")
       bindCandidateEditor({event:s,zone,base:url,kind:"series",refresh,valid,
-        invitation:publicLink("/s/"+slug(id)),getLatest:()=>data.isOwner ? data.series : null});
+        invitation:publicLink("/s/"+slug(id)),getLatest:()=>data.isOwner ? data.series : null,canCheckCalendar:()=>!!data.canMove});
     if (data.isOwner && mode === "manage")
       bindLifecycle({
         event: s,

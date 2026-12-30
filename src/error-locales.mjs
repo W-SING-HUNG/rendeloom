@@ -178,6 +178,12 @@ const messages=new Map(`
 订阅设置变更较多，请稍后再试。|Too many subscription changes. Please try again later.
 订阅设置已经改变，请刷新后再操作。|Subscription settings have changed. Refresh and try again.
 请选择有效的订阅隐私模式、日期范围和语言。|Choose a valid subscription privacy mode, date range and language.
+请选择有效的候选时间和活动时长。|Choose valid candidate times and an event duration.
+请选择不重复的未来候选时段。|Choose distinct candidate times in the future.
+日程检查次数较多，请稍后再试。|Too many calendar checks. Try again later.
+当前登录账号已改变，请刷新页面。|Your signed-in account has changed. Reload the page.
+当前账号标识不正确。|The account identifier is invalid.
+服务暂时繁忙，请稍后重试。|The service is busy. Try again shortly.
 `.trim().split('\n').map(line=>line.split('|')));
 const labels=new Map(`
 你的称呼|Your display name

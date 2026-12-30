@@ -574,6 +574,7 @@ export async function confirmAction(
   title,
   detail,
   action = t("确认", "Confirm"),
+  cancel = t("取消", "Cancel"),
 ) {
   return new Promise((resolve) => {
     const d = document.createElement("dialog");
@@ -584,7 +585,7 @@ export async function confirmAction(
       "</h2><p>" +
       esc(detail) +
       '</p><div class="actions"><button class="btn quiet" value="cancel" autofocus>' +
-      t("取消", "Cancel") +
+      esc(cancel) +
       '</button><button class="btn primary" value="ok">' +
       esc(action) +
       "</button></div></form>";
