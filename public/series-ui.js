@@ -1,3 +1,4 @@
+import { candidateFields } from "./candidate-fields.js";
 import { t as rlText, publicLink } from "./i18n.js";
 import { reveal } from "./motion.js";
 import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, focusVisible, revealRecordedResponse } from "./mobile-flow.js";
@@ -23,7 +24,6 @@ import {
   zones,
   TZ,
   localDate,
-  wallToISO,
   durationLabel,
 } from "./ui.js";
 import {
@@ -235,54 +235,9 @@ export async function renderSeriesNew(valid) {
   const rows = $("#series-dates"),
     form = $("#series-create");
   bindCompactDisclosure($(".compose-extra", form), optionalState);
-  function offset(d, n) {
-    const v = new Date(d + "T12:00:00Z");
-    v.setUTCDate(v.getUTCDate() + n);
-    return v.toISOString().slice(0, 10);
-  }
-  let seq = 0;
-  function add(date, time = "18:00") {
-    if (rows.children.length >= 18) return;
-    const line = document.createElement("div");
-    const n = ++seq;
-    line.className = "slot-input";
-    line.innerHTML =
-      rlText('<label><span class="sr">日期 ', "<label><span class=\"sr\">Date ") +
-      n +
-      '</span><input type="date" value="' +
-      esc(date) +
-      rlText('" required></label><label><span class="sr">时间 ', "\" required></label><label><span class=\"sr\">Time ") +
-      n +
-      '</span><input type="time" value="' +
-      esc(time) +
-      rlText('" required></label><button class="icon-btn remove" aria-label="移除候选 ', "\" required></label><button class=\"icon-btn remove\" aria-label=\"Remove candidate ") +
-      n +
-      '" type="button">' +
-      ic("no") +
-      "</button>";
-    rows.append(line);
-    $("button", line).onclick = () => {
-      if (rows.children.length > 3) {
-        line.remove();
-        sync();
-      }
-    };
-    sync();
-    return line;
-  }
-  function sync() {
-    $$("button", rows).forEach((b) => (b.disabled = rows.children.length <= 3));
-    $("#series-add").disabled = rows.children.length >= 18;
-  }
-  [1, 3, 5, 8].forEach((n) => add(offset(today, n)));
-  $("#series-add").onclick = () => {
-    const last = rows.lastElementChild;
-    const line = add(
-      offset($("input[type=date]", last).value || today, 2),
-      $("input[type=time]", last).value || "18:00",
-    );
-    if (line) $("input", line).focus();
-  };
+  const getSlots = candidateFields(form, rows, {
+    addButton: $("#series-add"), min: 3, max: 18, initial: [1, 3, 5, 8], increment: 2, base: today,
+  });
   bindForm(form, async (f) => {
     const organizer = state.user?.id;
     const { id } = await api("/api/series", "POST", {
@@ -294,13 +249,7 @@ export async function renderSeriesNew(valid) {
       duration: Number(f.get("duration")),
       sessionCount: Number(f.get("sessionCount")),
       replyDeadline: deadlineFromForm(f, f.get("timezone")),
-      slots: [...rows.children].map((r) =>
-        wallToISO(
-          $("input[type=date]", r).value,
-          $("input[type=time]", r).value,
-          f.get("timezone"),
-        ),
-      ),
+      slots: getSlots(),
     });
     if (!valid() || state.user?.id !== organizer) {
       if (organizer && state.user?.id === organizer)

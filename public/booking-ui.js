@@ -1765,7 +1765,19 @@ export async function renderBookingManage(id, valid = () => true) {
             toast(rlText("预约已取消", "Booking cancelled"));
           }
         } catch (e) {
-          if (!removed(e)) toast(e.message);
+          if (!valid() || removed(e)) return;
+          if (e.code === "booking_not_cancellable") {
+            try {
+              const latest = await loadBooking();
+              if (!valid()) return;
+              booking = latest.booking;
+              move = null;
+              draw("#download-booking");
+              toast(e.message);
+            } catch (err) {
+              if (valid() && !removed(err)) toast(err.message);
+            }
+          } else toast(e.message);
         } finally {
           changing = false;
         }

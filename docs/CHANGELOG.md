@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.7.2
+
+- 发起系列邀约时，重复、已过或因夏令时而不存在的候选时间，会在出错的输入框旁显示原因。删掉一个时段后，可以接着用键盘编辑下一项；如果候选时段不足以排出所需场次，页面会说明还需要改什么。
+- 比对较大的本地日历时，不再对每条日程逐一检查所有候选。日历中靠后的撞期也能识别，日历内容仍只在设备上处理。
+- 首页、登录和投票页只加载各自要用的脚本。快速切换页面时，稍后加载好的旧页面不会覆盖当前页面。
+- 预约结束后，之前打开的页面也不能再取消这次预约；重新打开时仍能看到原来的确认记录。
+
+### English
+
+- Series polls show duplicate, past and skipped local times beside the field to change. Removing a choice keeps keyboard focus in the list. If too few sessions fit, the form explains what to adjust.
+- Local calendar checks find overlaps near the end of large calendars without scanning every candidate for every event. Calendar contents stay on the device.
+- The home, sign-in and voting pages load their own scripts on demand. Navigating away while a page loads keeps the newer page in view.
+- A booking can no longer be cancelled from a stale page after the appointment has ended. Its confirmed record and calendar entry are preserved.
+
 ## 1.7.1
 
 - 填写多人或系列邀约时，来宾可以切换中英文，继续修改原来的称呼和时段，不会提前提交。新德里在时区列表中只出现一次。

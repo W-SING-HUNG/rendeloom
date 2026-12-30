@@ -44,7 +44,7 @@ const dayMs = 86400000;
 function dateValue(v) {
   return Date.parse(v + "T00:00:00Z");
 }
-function dateShift(v, n) {
+export function dateShift(v, n) {
   return new Date(dateValue(v) + n * dayMs).toISOString().slice(0, 10);
 }
 export function shiftedSlots(slots, newDate, zone) {

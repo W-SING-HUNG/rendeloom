@@ -627,9 +627,6 @@ function rule(source, s, z, spend = () => {}) {
 }
 const dayAt = (ms, z) =>
   Math.floor(Date.parse(parts(ms, z).slice(0, 10) + "T00:00:00Z") / DAY);
-function overlaps(a, b, start, end) {
-  return a < end && start < b && start < end;
-}
 export function compareCalendar(
   text,
   { slots, duration: minutes, timezone = "UTC" },
@@ -664,6 +661,29 @@ export function compareCalendar(
     busy: false,
   }));
   if (spans.some((s) => !Number.isFinite(s.a))) bad();
+  // Every candidate has the same duration, so ordering by start also orders the ends.
+  // Record intersecting ranges; resolve once, without spending the work budget per candidate.
+  const byStart = [...spans].sort((x, y) => x.a - y.a);
+  const changes = new Int32Array(byStart.length + 1);
+  const first = (matches) => {
+    let lo = 0, hi = byStart.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (matches(byStart[mid])) hi = mid; else lo = mid + 1;
+    }
+    return lo;
+  };
+  const markBusy = (start, end) => {
+    spend();
+    if (start === end || !byStart.length ||
+        start >= byStart[byStart.length - 1].b || end <= byStart[0].a) return;
+    // Calendar intervals are half-open: a meeting ending at a candidate's start is clear.
+    const from = first((v) => v.b > start), until = first((v) => v.a >= end);
+    if (from < until) {
+      changes[from]++;
+      changes[until]--;
+    }
+  };
   const overridden = new Map(),
     uncertainUID = new Set();
   for (const it of items) {
@@ -697,10 +717,7 @@ export function compareCalendar(
                 ? plus(s, duration(to))
                 : readTime({ v: to, p: p.p }).ms;
             if (!Number.isFinite(end) || end < s.ms) bad();
-            for (const v of spans) {
-              spend();
-              if (overlaps(v.a, v.b, s.ms, end)) v.busy = true;
-            }
+            markBusy(s.ms, end);
           }
         }
         checked++;
@@ -759,10 +776,7 @@ export function compareCalendar(
         if (excludes.has(inst.ms)) return;
         const e = periodEnds.get(inst.ms) ?? plus(inst, d);
         if (!Number.isFinite(e) || e < inst.ms) bad();
-        for (const v of spans) {
-          spend();
-          if (overlaps(v.a, v.b, inst.ms, e)) v.busy = true;
-        }
+        markBusy(inst.ms, e);
       };
       visit(s);
       for (const inst of additional) visit(inst);
@@ -834,6 +848,11 @@ export function compareCalendar(
     } catch {
       partial = true;
     }
+  }
+  let active = 0;
+  for (let i = 0; i < byStart.length; i++) {
+    active += changes[i];
+    byStart[i].busy = active > 0;
   }
   return {
     checked,

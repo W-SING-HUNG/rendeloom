@@ -39,6 +39,7 @@ const messages=new Map(`
 请选择有效时区。|Choose a valid time zone.
 分页或查询范围不正确。|The page or query range is invalid.
 只有尚未开始的已确认预约可以改期。|Only confirmed appointments that have not started can be rescheduled.
+已结束的预约不能取消。|Completed appointments cannot be cancelled.
 找不到此预约链接。|This booking link could not be found.
 改期操作较多，请稍后再试。|Too many rescheduling attempts. Please try again later.
 暂未查询到这次预约，请保留原请求凭据后再核对。|This reservation has not been found. Keep the original request credential and check again.

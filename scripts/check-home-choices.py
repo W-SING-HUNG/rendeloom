@@ -15,6 +15,54 @@ CHROME = os.environ.get("CHROME_BIN") or which("chromium") or which("google-chro
 if not CHROME:
     raise SystemExit("Set CHROME_BIN to an installed Chromium browser.")
 
+def check_entry_loading(browser, origin):
+    # Each entry should function without loading unrelated product routes.
+    group = {"home.js", "auth-ui.js", "organizer.js", "poll-ui.js", "series-ui.js", "candidate-fields.js"}
+    for path, selector, expected in [
+        ("/", "#hero-start", "home.js"),
+        ("/login", 'input[type="password"]', "auth-ui.js"),
+        ("/new", 'input[type="password"]', "auth-ui.js"),
+        ("/demo", "#vote", "poll-ui.js"),
+    ]:
+        with browser.new_context() as context:
+            page = context.new_page()
+            page.goto(f"{origin}{path}?lang=en")
+            page.locator(selector).wait_for()
+            modules = page.evaluate("""() => performance.getEntriesByType('resource')
+                .map(entry => new URL(entry.name).pathname.split('/').pop())""")
+            assert group.intersection(modules) == {expected}, (path, modules)
+
+    with browser.new_context() as context:
+        page = context.new_page()
+        held = []
+        page.route("**/poll-ui.js", lambda route: held.append(route))
+        page.goto(origin + "/?lang=en")
+        page.locator("#hero-explore").click()
+        # Keep the demo module in flight until a later navigation finishes.
+        page.wait_for_url("**/demo")
+        page.locator('#head a[href="/login"]').click()
+        page.locator('input[type="password"]').wait_for()
+        assert len(held) == 1, held
+        with page.expect_response(lambda response: response.url.endswith("/poll-ui.js")):
+            held[0].continue_()
+        page.wait_for_load_state("networkidle")
+        assert page.url.endswith("/login") and page.locator('input[type="password"]').is_visible()
+        assert page.locator("#vote").count() == 0
+        page.unroute("**/poll-ui.js")
+        page.go_back()
+        page.locator("#vote").wait_for()
+
+    with browser.new_context() as context:
+        page = context.new_page()
+        page.route("**/auth-ui.js", lambda route: route.abort())
+        page.goto(origin + "/new?lang=en")
+        page.locator("#again").wait_for()
+        assert "http" not in page.locator("#main p").inner_text()
+        page.unroute("**/auth-ui.js")
+        page.locator("#again").click()
+        page.locator('input[type="password"]').wait_for()
+    print("Cold entries, interrupted navigation and failed-load recovery passed.", flush=True)
+
 def check_page(page, origin, lang, width, height, touch):
     page.goto(f"{origin}/?lang={lang}")
     page.locator("#hero-start").wait_for()
@@ -85,6 +133,7 @@ with TemporaryDirectory(prefix="rendeloom-planning-") as tmp:
             raise RuntimeError("Local app did not become ready.")
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=CHROME)
+            check_entry_loading(browser, origin)
             for lang in ("zh", "en"):
                 for width, height in [(320, 800), (390, 844), (834, 1194), (1440, 900)]:
                     touch = width < 1000

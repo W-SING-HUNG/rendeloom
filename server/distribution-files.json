@@ -65,6 +65,7 @@
   "public/busy-ui.js",
   "public/calendar-ui.js",
   "public/calendar.css",
+  "public/candidate-fields.js",
   "public/demo-data.json",
   "public/guide.css",
   "public/guide.en.html",

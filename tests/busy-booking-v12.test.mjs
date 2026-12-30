@@ -166,3 +166,61 @@ test('ended confirmed booking can have guest data erased in the active database 
  await invoke(path+'/access','POST',{key:secret},410,false);
  await invoke('/api/book/'+type.id+'/receipt','POST',{key:secret},410,false);
 });
+
+test('completed bookings retain their confirmed history even when an open page tries to cancel',async t=>{
+ const {openDatabase}=await import('../server/database.mjs');
+ const {createWorker}=await import('../src/worker.mjs');
+ const db=openDatabase(),app=createWorker(async()=>null),origin='https://completed.example.invalid';
+ t.after(()=>db.close());
+ const request=async(path,method='GET',data,cookie='',lang='en')=>{
+  const r=await app.fetch(new Request(origin+path,{method,headers:{origin,cookie,'Content-Type':'application/json','X-RL-Language':lang},...(data===undefined?{}:{body:JSON.stringify(data)})}),{DB:db,CLIENT_IP:'192.0.2.1'});
+  const text=await r.text();
+  return {status:r.status,data:r.headers.get('content-type').includes('json')?JSON.parse(text):text,headers:r.headers};
+ };
+ const registered=await request('/api/auth/register','POST',{name:'Fixture host',email:'completed@example.invalid',password:'A long synthetic password 739!'});
+ assert.equal(registered.status,201);
+ const cookie=registered.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
+ const host=(path,m,data,lang)=>request(path,m,data,cookie,lang);
+ const rules=(await host('/api/availability')).data.schedule;
+ assert.equal((await host('/api/availability','PUT',{...rules,timezone:'UTC',weekly:Array.from({length:7},()=>[['00:00','24:00']]),exceptions:[]})).status,200);
+ const type=(await host('/api/appointment-types','POST',{...baseType,bufferBefore:0,bufferAfter:0})).data.type;
+ const create=async offset=>{
+  const start=iso(Math.ceil((Date.now()+2*3600000)/1800000)*1800000+offset*1800000);
+  const body=bookingData(start),res=await request('/api/book/'+type.id,'POST',body);
+  assert.equal(res.status,201);
+  return {id:res.data.booking.id,path:'/api/bookings/'+res.data.booking.id,body:{key:body.key}};
+ };
+ const setPeriod=(id,from,to)=>db.prepare('UPDATE bookings SET start_ms=?,end_ms=?,busy_start=?,busy_end=? WHERE id=?').bind(from,to,from,to,id).run();
+ const completed=await create(0);
+ // Advance the appointment's fixture times to emulate a meeting that ended since the receipt was opened.
+ const past=Date.now()-3600000;
+ await setPeriod(completed.id,past-1800000,past);
+ const before=await host(completed.path+'/calendar.ics');
+ for (const [result,expected] of [
+  [await request(completed.path+'/cancel','POST',completed.body,'','zh-CN'),'已结束的预约不能取消。'],
+  [await request(completed.path+'/cancel','POST',completed.body,'','en'),'Completed appointments cannot be cancelled.'],
+  [await host(completed.path+'/cancel','POST',{},'en'),'Completed appointments cannot be cancelled.'],
+ ]){
+  assert.equal(result.status,409);assert.equal(result.data.code,'booking_not_cancellable');
+  assert.equal(result.data.error,expected);
+ }
+ const unchanged=(await host(completed.path)).data.booking;
+ assert.equal(unchanged.status,'confirmed');assert.equal(unchanged.sequence,0);assert.equal(unchanged.cancelledAt,null);
+ assert.equal((await host(completed.path+'/calendar.ics')).data,before.data);
+ assert.equal((await request(completed.path+'/cancel','POST',{key:key()})).status,404);
+ assert.equal((await host(completed.path+'/guest','DELETE',{})).status,200);
+ assert.equal((await request(completed.path+'/cancel','POST',completed.body)).status,410);
+
+ const underway=await create(1);
+ // In-progress appointments can still be cancelled, matching the existing interface.
+ const start=Date.now()-600000;
+ await setPeriod(underway.id,start,start+1800000);
+ const cancellation=await request(underway.path+'/cancel','POST',underway.body);
+ assert.equal(cancellation.status,200);assert.equal(cancellation.data.booking.status,'cancelled');
+ assert.equal(cancellation.data.booking.sequence,1);
+ await setPeriod(underway.id,past-1800000,past);
+ // Retries after the original appointment ends do not increment its revision again.
+ for(const r of [await request(underway.path+'/cancel','POST',underway.body),await host(underway.path+'/cancel','POST',{})]){
+  assert.equal(r.status,200);assert.equal(r.data.booking.status,'cancelled');assert.equal(r.data.booking.sequence,1);
+ }
+});

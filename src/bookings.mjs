@@ -792,7 +792,8 @@ export async function bookings(req, env, ctx) {
     }
     const at = created();
     await q(
-      "UPDATE bookings SET status='cancelled',cancelled_at=?,updated_at=?,sequence=sequence+1 WHERE id=? AND status='confirmed'",
+      `UPDATE bookings SET status='cancelled',cancelled_at=?,updated_at=?,sequence=sequence+1
+       WHERE id=? AND status='confirmed' AND end_ms>${nowSQL} AND anonymized_at IS NULL`,
       at,
       at,
       id,
@@ -800,6 +801,8 @@ export async function bookings(req, env, ctx) {
     const live = await loadBooking(id);
     if (!live) missing();
     if (!owner && live.anonymized_at) removed();
+    if (live.status !== "cancelled")
+      fail(409, "已结束的预约不能取消。", "booking_not_cancellable");
     return json({ ok: true, booking: bookingView(live) });
   }
   if (

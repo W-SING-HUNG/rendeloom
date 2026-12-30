@@ -93,7 +93,7 @@ test('重复 DTSTART 或非规范 FREEBUSY 不会被误读作空闲',()=>{
  assert.deepEqual(values(cal('BEGIN:VFREEBUSY\r\nFREEBUSY:20270305T090000Z/20270305T100000Z/extra\r\nEND:VFREEBUSY'),['2027-03-05T11:00Z']),['unknown']);
 });
 test('在安全工作预算内处理数千项目，未完成候选降级为需核对',()=>{
- const c=cal(...Array.from({length:5000},(_,i)=>evt('UID:fixture-'+i,'DTSTART:20270315T090000Z','DURATION:PT30M')));
+ const c=cal(...Array.from({length:5000},(_,i)=>evt('UID:fixture-'+i,'DTSTART:20270315T090000Z','DURATION:PT30M','RRULE:FREQ=DAILY;COUNT=2')));
  const r=compare(c,Array.from({length:32},(_,i)=>new Date(Date.UTC(2027,2,15)+i*3600000).toISOString()));
  assert.equal(r.partial,true);assert.equal(r.slots[9].status,'busy');assert.equal(r.slots[0].status,'unknown');
 });
@@ -127,4 +127,32 @@ test('additional period duration can cross a clock change; invalid periods never
  for(const invalid of ['20270503T100000Z/PT0S','20270503T100000Z/20270503T100000Z','20270503/PT1H','20270503T100000Z/20270504','20270503T100000Z/PT1H/extra','20270503T100000Z/PT1H,20270503T100000Z/PT3H']){
    assert.deepEqual(values(cal(evt('DTSTART:20270501T100000Z','DURATION:PT30M','RDATE;VALUE=PERIOD:'+invalid)),['2027-05-03T14:00Z']),['unknown']);
  }
+});
+
+test('32 candidate times retain a late conflict in an ordinary multi-year calendar',()=>{
+ const count=1900, dates=Array.from({length:count},(_,i)=>{
+  const instant=i===count-1?Date.UTC(2027,0,10,9):Date.UTC(2022,0,1,8)+i*12*3600000;
+  const stamp=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').replace('.000','');
+  return evt('UID:'+i+'@example','DTSTAMP:20260101T000000Z','DTSTART:'+stamp(instant),'DURATION:PT30M');
+ });
+ const times=Array.from({length:32},(_,i)=>new Date(Date.UTC(2027,0,10,9)+i*3600000).toISOString());
+ const out=compare(cal(...dates),times);
+ assert.equal(out.checked,count); assert.equal(out.partial,false);
+ assert.deepEqual(out.slots.map(s=>s.status),['busy',...Array(31).fill('clear')]);
+});
+test('free/busy periods use the same range lookup across long exports',()=>{
+ const lines=Array.from({length:1900},(_,i)=>'FREEBUSY:'+(i===1899?'20270110T090000Z/PT30M':'20261201T090000Z/PT30M'));
+ const times=Array.from({length:32},(_,i)=>new Date(Date.UTC(2027,0,10,9)+i*3600000).toISOString());
+ const out=compare(cal('BEGIN:VFREEBUSY',...lines,'END:VFREEBUSY'),times);
+ assert.equal(out.partial,false); assert.deepEqual(out.slots.map(s=>s.status),['busy',...Array(31).fill('clear')]);
+});
+test('slot order, duplicate times, boundaries and zero-length events match a direct overlap comparison',()=>{
+ const base=Date.UTC(2027,0,10),stamp=m=>new Date(base+m*60000).toISOString().replace(/[-:]/g,'').replace('.000','');
+ const intervals=[[15,30],[35,35],[45,47],[46,52],[75,90]];
+ const starts=[90,0,33,30,45,75,52,30,74,14,60,15,47,89,31,29];
+ const input=cal(...intervals.map(([a,b],i)=>evt('UID:p'+i,'DTSTART:'+stamp(a),'DTEND:'+stamp(b))));
+ const expected=starts.map(a=>intervals.some(([s,e])=>s<e&&s<a+15&&a<e)?'busy':'clear');
+ const out=compare(input,starts.map(m=>new Date(base+m*60000).toISOString()),'UTC',15);
+ assert.equal(out.partial,false); assert.deepEqual(out.slots.map(s=>s.status),expected);
+ assert.deepEqual(out.slots.map(s=>s.id),starts.map((_,i)=>i));
 });

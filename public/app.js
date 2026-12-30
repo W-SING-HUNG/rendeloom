@@ -14,17 +14,24 @@ import {
 } from "./ui.js";
 import { setAppShell } from "./app-shell.js";
 import { cancelMotion } from "./motion.js";
-import { home } from "./home.js";
-import { authPage, accountPage } from "./auth-ui.js";
-import { compose, dashboard } from "./organizer.js";
-import { pollPage } from "./poll-ui.js";
-
 const moduleView =
   (module, name, ...args) =>
   async (valid) => {
-    const loaded = await module();
+    let loaded;
+    try {
+      loaded = await module();
+    } catch {
+      if (valid())
+        errorPanel(t("页面没有加载完成。请重新加载。", "The page did not finish loading. Please reload."));
+      return;
+    }
     if (valid()) return loaded[name](...args, valid);
   };
+const home = () => import("./home.js");
+const auth = () => import("./auth-ui.js");
+const organizer = () => import("./organizer.js");
+const poll = () => import("./poll-ui.js");
+const signIn = moduleView(auth, "authPage", "login");
 const series = () => import("./series-ui.js");
 const booking = () => import("./booking-ui.js");
 const availability = () => import("./availability-ui.js");
@@ -32,11 +39,11 @@ const workspaces = () => import("./workspace-ui.js");
 
 export function resolveRoute(path) {
   const exact = {
-    "/": { render: home },
-    "/login": { render: () => authPage("login") },
-    "/register": { render: () => authPage("register") },
-    "/recover": { render: () => authPage("recover") },
-    "/dashboard": { private: true, render: dashboard },
+    "/": { render: moduleView(home, "home") },
+    "/login": { render: signIn },
+    "/register": { render: moduleView(auth, "authPage", "register") },
+    "/recover": { render: moduleView(auth, "authPage", "recover") },
+    "/dashboard": { private: true, render: moduleView(organizer, "dashboard") },
     "/inbox": {
       private: true,
       render: moduleView(() => import("./inbox-ui.js"), "renderInbox"),
@@ -49,9 +56,9 @@ export function resolveRoute(path) {
       private: true,
       render: moduleView(() => import("./calendar-ui.js"), "renderCalendar"),
     },
-    "/new": { private: true, render: compose },
-    "/account": { private: true, render: accountPage },
-    "/demo": { render: (valid) => pollPage(null, valid) },
+    "/new": { private: true, render: moduleView(organizer, "compose") },
+    "/account": { private: true, render: moduleView(auth, "accountPage") },
+    "/demo": { render: moduleView(poll, "pollPage", null) },
     "/series": {
       private: true,
       render: moduleView(series, "renderSeriesHome"),
@@ -83,7 +90,7 @@ export function resolveRoute(path) {
   );
   if (!match) return null;
   const [, kind, id] = match;
-  if (kind === "p") return { render: (valid) => pollPage(id, valid) };
+  if (kind === "p") return { render: moduleView(poll, "pollPage", id) };
   if (kind === "s")
     return { render: moduleView(series, "renderSeriesDetail", id) };
   if (kind === "book")
@@ -215,7 +222,7 @@ async function route({ initial = false, restore = null } = {}) {
           "/login?next=" + encodeURIComponent(path + location.search),
         );
         setAppShell(path, false);
-        authPage("login");
+        await signIn(valid);
       } else {
         setAppShell(path, true);
         await view.render(valid);
@@ -262,7 +269,7 @@ async function route({ initial = false, restore = null } = {}) {
         "",
         "/login?next=" + encodeURIComponent(path + location.search),
       );
-      authPage("login");
+      await signIn(valid);
     } else errorPanel(e.message);
   } finally {
     if (valid()) {
