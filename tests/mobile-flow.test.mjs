@@ -134,6 +134,41 @@ test("explicit focus only scrolls when needed and handles a sticky overlay", () 
   reset();
 });
 
+test("explicit outline margin preserves existing scroll margins and leaves already safe controls alone", () => {
+  reset();
+  const visible = target({ left: 20, right: 300, top: 80, bottom: 120, width: 280, height: 40 });
+  document.hit = visible;
+  assert.equal(focusVisible(visible,{block:"nearest",blockMargin:8}),true);
+  assert.equal(visible.scrolls.length,0);
+  const edge = target({ left: 20, right: 300, top: 677, bottom: 717, width: 280, height: 40 });
+  const styles = new Map([["scroll-margin-top",["10px",""]],["scroll-margin-bottom",["3px","important"]]]);
+  edge.style = {
+    getPropertyValue: name => styles.get(name)?.[0] || "",
+    getPropertyPriority: name => styles.get(name)?.[1] || "",
+    setProperty(name,value,priority=""){styles.set(name,[value,priority]);},
+    removeProperty(name){styles.delete(name);},
+  };
+  const previousComputed = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = element => ({getPropertyValue:name=>element.style.getPropertyValue(name)});
+  const scroll = edge.scrollIntoView.bind(edge);
+  edge.scrollIntoView = options => {
+    assert.equal(styles.get("scroll-margin-top")[0],"10px");
+    assert.equal(styles.get("scroll-margin-bottom")[0],"8px");
+    scroll(options);
+  };
+  try {
+    document.hit=edge;
+    assert.equal(focusVisible(edge,{block:"nearest",blockMargin:8}),true);
+    assert.deepEqual(edge.scrolls,[{block:"nearest",inline:"nearest",behavior:"instant"}]);
+    assert.deepEqual(styles.get("scroll-margin-bottom"),["3px","important"]);
+    assert.deepEqual(styles.get("scroll-margin-top"),["10px",""]);
+  } finally {
+    if(previousComputed===undefined)delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle=previousComputed;
+    reset();
+  }
+});
+
 test("a real connected recorded-response target gets focus; no absent or stale target moves the view", () => {
   reset();
   const gone = target({ left: 10, right: 300, top: 10, bottom: 60, width: 290, height: 50 }, { connected: false });

@@ -373,6 +373,69 @@ def dialog_guard_restore(browser,origin,size):
         print(size,"long native editor: matching account recheck restores original dialog scroll, focus and date.",flush=True)
     finally:c.close()
 
+def confirmation_guard_cancel(browser,origin,size,mode):
+    # Ordinary confirmation cancellation only: the synthetic account is never
+    # deleted. A verified account change or navigation discards the old prompt.
+    c=browser.new_context(**profile(size));other=browser.new_context()
+    try:
+        login,original_id=register(c,origin,"Morgan")
+        next_login,next_id=(register(other,origin,"Taylor") if mode=="switch" else (login,original_id))
+        page=c.new_page();page.goto(origin+"/account?lang=en",wait_until="networkidle")
+        second=same_account_second(c,origin,next_login);page.bring_to_front()
+        page.locator("details.danger > summary").click()
+        field=page.locator("#delete input[name=password]");field.fill(login["password"])
+        original_field=field.element_handle();submit=page.locator("#delete button[type=submit]")
+        submit.focus();submit.press("Enter")
+        modal=page.locator("dialog[open]");expect(modal.get_by_role("button",name="Cancel")).to_be_visible()
+        assert modal.get_attribute("data-confirm-cancel-safe") is not None
+        modal.evaluate("""d=>{window.__nativeCancel=[];d.addEventListener('cancel',e=>setTimeout(()=>window.__nativeCancel.push({trusted:e.isTrusted,prevented:e.defaultPrevented,covered:!!document.querySelector('#account-check')}),0))}""")
+        writes=[];page.on("request",lambda r:writes.append((r.method,r.url)) if r.method not in ("GET","HEAD") else None)
+        held=[]
+        if mode in ("pending","switch"):
+            def hold(route):held.append((route,route.fetch()))
+            page.route("**/api/me",hold)
+            second.locator("#authform [type=submit]").click();second.wait_for_url("**/dashboard*")
+            guard=page.locator("#account-check");expect(guard).to_be_visible()
+            for _ in range(100):
+                if any(response.ok and (response.json().get("user") or {}).get("id")==next_id for _,response in held):break
+                page.wait_for_timeout(40)
+            assert any(response.ok and (response.json().get("user") or {}).get("id")==next_id for _,response in held)
+        else:
+            guard,fail=check_again(page,second)
+        assert_guard_layout(page,field)
+        # Native keyboard Escape is a cancellation, not permission to reveal
+        # private content or a way to bypass the running account check.
+        guard.focus();page.keyboard.press("Escape")
+        for _ in range(80):
+            if page.evaluate("()=>window.__nativeCancel.some(e=>e.trusted&&e.prevented&&e.covered)"):break
+            page.wait_for_timeout(30)
+        assert page.evaluate("()=>window.__nativeCancel.some(e=>e.trusted&&e.prevented&&e.covered)")
+        expect(guard).to_be_visible();expect(modal).to_be_visible()
+        assert not writes and original_field.evaluate("e=>!e.getClientRects().length")
+        if mode in ("pending","switch"):
+            for route,response in held:route.fulfill(response=response)
+            page.unroute("**/api/me",hold)
+        else:
+            page.unroute("**/api/me",fail)
+            if mode=="leave":guard.get_by_role("link",name="Back to home").click();page.wait_for_url("**/")
+            else:
+                retry=guard.get_by_role("button",name="Check again");retry.focus();retry.press("Enter")
+        expect(guard).to_have_count(0);expect(modal).to_have_count(0)
+        if mode in ("pending","retry"):
+            expect(field).to_have_value(login["password"]);expect(submit).to_be_enabled()
+            assert original_field.evaluate("e=>e.isConnected && e===document.querySelector('#delete input[name=password]')")
+            assert submit.evaluate("e=>{const r=e.getBoundingClientRect();return e===document.activeElement&&r.top>=0&&r.bottom<=innerHeight}")
+        elif mode=="switch":
+            expect(page.locator("#profile-edit input[name=name]")).to_have_value("Taylor")
+            assert original_field.evaluate("e=>!e.isConnected")
+            # A remains a valid account, B was not affected by the old prompt.
+            assert sign_in(other,origin,login)==original_id
+        else:expect(page.locator(".suite-hero")).to_be_visible()
+        assert not writes,(mode,writes)
+        assert c.request.get(origin+"/api/me").json()["user"]["id"]==next_id
+        print(size,mode,": native Escape remains covered until account recheck or explicit navigation; old confirmation cancels, original account untouched.",flush=True)
+    finally:c.close();other.close()
+
 if __name__=="__main__":
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=service["CHROME"])
@@ -392,4 +455,6 @@ if __name__=="__main__":
             with service["application"]() as origin:
                 for offscreen in (False,True):long_guard_restore(browser,origin,size,offscreen)
                 dialog_guard_restore(browser,origin,size)
+        for mode in ("pending","retry","switch","leave"):
+            with service["application"]() as origin:confirmation_guard_cancel(browser,origin,(390,844),mode)
         browser.close()

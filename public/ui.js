@@ -1,6 +1,7 @@
 export { publicLink } from "./i18n.js";
 import { t, locale, setLocale, localizedLink, explicitLocale } from "./i18n.js";
 import { reveal, cancelMotion } from "./motion.js";
+import { focusVisible } from "./mobile-flow.js";
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 export function esc(v) {
@@ -750,10 +751,11 @@ export function bindForm(f, fn) {
       if (b) {
         b.disabled = false;
         b.replaceChildren(...nodes);
-        // A native confirmation can close while its submitter is disabled.
-        // Restore only an otherwise lost focus in this still-current form.
-        if(f.isConnected&&b.isConnected&&f.contains(originalFocus)&&document.activeElement===document.body)
-          b.focus({preventScroll:false});
+        // Native confirmation may return focus without scrolling its disabled
+        // submitter fully into view. Restore only this still-current action.
+        if(f.isConnected&&b.isConnected&&f.contains(originalFocus)&&
+           (document.activeElement===document.body||document.activeElement===b)&&viewDialogReady(b))
+          focusVisible(b,{block:"nearest",blockMargin:8});
       }
     }
   });
@@ -794,6 +796,8 @@ export async function confirmAction(
   if(state.accountBoundView&&!viewDialogReady())return false;
   return new Promise((resolve) => {
     const d = document.createElement("dialog");
+    // This prompt contains no editable entries; cancellation is always safe.
+    d.dataset.confirmCancelSafe="";
     d.setAttribute("aria-label", title);
     d.innerHTML =
       '<form method="dialog"><h2>' +

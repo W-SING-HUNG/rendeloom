@@ -74,7 +74,7 @@ export function bindCompactDisclosure(details, state, { motionSelector = "" } = 
   });
 }
 
-export function focusVisible(element, { block = "center" } = {}) {
+export function focusVisible(element, { block = "center", blockMargin = 0 } = {}) {
   if (!element?.isConnected || typeof element.focus !== "function") return false;
   if (element.tabIndex < 0 && !element.hasAttribute("tabindex"))
     element.setAttribute("tabindex", "-1");
@@ -85,11 +85,30 @@ export function focusVisible(element, { block = "center" } = {}) {
   const width = viewport?.width || window.innerWidth, height = viewport?.height || window.innerHeight;
   const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
   const within = rect.left >= left && rect.right <= left + width &&
-    rect.top >= top && rect.bottom <= top + height;
+    rect.top >= top + blockMargin && rect.bottom <= top + height - blockMargin;
   const hit = within ? document.elementFromPoint(x, y) : null;
   if (!within || (hit !== element && !element.contains(hit))) {
     // Only call from explicit navigation or completed user actions.
-    element.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+    // A restored keyboard focus can require space for its outline as well as
+    // the element. Keep that margin local to this scroll, not every focus.
+    const marginProperties = blockMargin > 0
+      ? ["scroll-margin-top", "scroll-margin-bottom"]
+      : [];
+    const saved = marginProperties.map(name => ({
+      name, value: element.style.getPropertyValue(name),
+      priority: element.style.getPropertyPriority(name),
+      computed: parseFloat(getComputedStyle(element).getPropertyValue(name)) || 0,
+    })).filter(property => property.computed < blockMargin);
+    try {
+      for (const { name } of saved)
+        element.style.setProperty(name, `${blockMargin}px`);
+      element.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+    } finally {
+      for (const { name, value, priority } of saved) {
+        if (value) element.style.setProperty(name, value, priority);
+        else element.style.removeProperty(name);
+      }
+    }
   }
   return document.activeElement === element;
 }

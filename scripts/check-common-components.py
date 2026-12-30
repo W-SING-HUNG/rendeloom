@@ -16,7 +16,7 @@ CHROME=os.environ.get('CHROME_BIN') or shutil.which('google-chrome') or shutil.w
 assert CHROME,'Use the installed Chromium via CHROME_BIN.'
 PASSWORD='Distinct Synthetic Modal Testing 720! Cedar'
 PROFILES=((320,720,True),) if FIRST else ((320,720,True),(834,1194,True),(1440,900,False))
-GEO="""e=>{const r=e.getBoundingClientRect(), v=window.visualViewport,h=v?.height||innerHeight,w=v?.width||innerWidth,t=v?.offsetTop||0,l=v?.offsetLeft||0,x=r.x+r.width/2,y=r.y+r.height/2,k=x>=l&&x<l+w&&y>=t&&y<t+h?document.elementFromPoint(x,y):null;return {rect:[r.x,r.y,r.width,r.height],focused:e===document.activeElement,visible:e.matches(':focus-visible'),centerHit:k===e||!!k&&e.contains(k),full:r.x>=l-.5&&r.y>=t-.5&&r.right<=l+w+.5&&r.bottom<=t+h+.5};}"""
+GEO="""e=>{const r=e.getBoundingClientRect(), v=window.visualViewport,h=v?.height||innerHeight,w=v?.width||innerWidth,t=v?.offsetTop||0,l=v?.offsetLeft||0,x=r.x+r.width/2,y=r.y+r.height/2,k=x>=l&&x<l+w&&y>=t&&y<t+h?document.elementFromPoint(x,y):null,c=getComputedStyle(e),o=c.outlineStyle==='none'?0:Math.max(0,(parseFloat(c.outlineWidth)||0)+(parseFloat(c.outlineOffset)||0));return {rect:[r.x,r.y,r.width,r.height],focused:e===document.activeElement,visible:e.matches(':focus-visible'),centerHit:k===e||!!k&&e.contains(k),full:r.x>=l-.5&&r.y>=t-.5&&r.right<=l+w+.5&&r.bottom<=t+h+.5,outlineFull:r.x-o>=l-.5&&r.y-o>=t-.5&&r.right+o<=l+w+.5&&r.bottom+o<=t+h+.5};}"""
 ACTIVE="""()=>{let e=document.activeElement;return {tag:e?.tagName,id:e?.id,inDialog:!!e?.closest('dialog[open]')};}"""
 results=[]
 def save(r):
@@ -39,9 +39,15 @@ with TemporaryDirectory(prefix='rendeloom-component-review-') as temp:
    for lang in (('en',) if FIRST else ('en','zh')):
     for w,h,touch in PROFILES:
      profile=f'{lang}-{w}';cfg=dict(viewport={'width':w,'height':h},device_scale_factor=1,has_touch=touch,is_mobile=touch,locale='en-US' if lang=='en' else 'zh-CN',timezone_id='UTC',reduced_motion='reduce')
-     ctx=browser.new_context(**cfg);page=ctx.new_page();errors=[];writes=[];reads=[]
+     ctx=browser.new_context(**cfg);page=ctx.new_page();errors=[];writes=[];reads=[];pending_requests=set()
      page.on('pageerror',lambda e:errors.append(str(e)))
-     page.on('request',lambda r:writes.append((r.method,r.url)) if r.method not in ('GET','HEAD') else reads.append(r.url))
+     def record_request(r):
+      pending_requests.add(r)
+      if r.method in ('GET','HEAD'):reads.append(r.url)
+      else:writes.append((r.method,r.url))
+     page.on('request',record_request)
+     page.on('requestfinished',lambda r:pending_requests.discard(r))
+     page.on('requestfailed',lambda r:pending_requests.discard(r))
      page.set_default_timeout(12000)
      headers={'Origin':base,'Content-Type':'application/json','X-RL-Language':lang}
      def req(path,data=None,method='GET'):
@@ -62,14 +68,52 @@ with TemporaryDirectory(prefix='rendeloom-component-review-') as temp:
      preserved=draft.input_value()=='Unsubmitted profile draft';jump_focus=page.locator('#account-sessions-section h2').evaluate(GEO)
      save({'profile':profile,'case':'account-section-anchor','draftPreserved':preserved,'sameRouteReads':len(reads)-prior,'headingFocus':jump_focus,'urlHasFragment':'#' in page.url})
      assert preserved and jump_focus['focused'] and jump_focus['centerHit'] and len(reads)==prior
-     # The global bypass link is also a real same-page fragment and must not
-     # reinitialize an already-filled creation form.
-     visit('/new');draft=page.locator('#create input[name=title]');draft.fill('Unsubmitted activity draft')
-     prior=len(reads);skip=page.locator('a.skip');kbutton(skip)
+     # The initial optional calendar precheck runs after a debounce. Hold its
+     # actual successful server response so the same-page skip is exercised
+     # during the request, then again after its required account verification.
+     calendar_reply=[]
+     def hold_calendar(route):
+      assert route.request.method=='POST'
+      response=route.fetch();assert response.ok
+      calendar_reply.append((route,response))
+     page.route('**/api/calendar/conflicts',hold_calendar,times=1)
+     # Only the new document's outstanding work belongs to this checkpoint;
+     # retain the complete read/write history for the exact-count assertions.
+     pending_requests.clear()
+     r=page.goto(base+'/new?lang='+lang,wait_until='domcontentloaded');assert r.ok
+     page.locator('main[aria-busy=false] h1').wait_for()
+     draft=page.locator('#create input[name=title]');draft.fill('Unsubmitted activity draft')
+     form_node=page.locator('#create').element_handle();input_node=draft.element_handle()
+     for _ in range(240):
+      if calendar_reply and not any(r.url!=base+'/api/calendar/conflicts' for r in pending_requests):break
+      page.wait_for_timeout(40)
+     assert len(calendar_reply)==1 and not any(r.url!=base+'/api/calendar/conflicts' for r in pending_requests),(profile,'unsettled initial page requests',[r.url for r in pending_requests])
+     def unchanged_form():
+      return form_node.evaluate("e=>e.isConnected&&e===document.querySelector('#create')") and input_node.evaluate("e=>e.isConnected&&e===document.querySelector('#create input[name=title]')") and draft.input_value()=='Unsubmitted activity draft'
+     prior=len(reads);prior_writes=len(writes);url=page.url;skip=page.locator('a.skip');kbutton(skip)
      page.wait_for_timeout(300);page.locator('main[aria-busy=false] h1').wait_for()
-     kept=draft.input_value()=='Unsubmitted activity draft';mainfocus=page.evaluate('()=>document.activeElement===document.querySelector("main")')
-     save({'profile':profile,'case':'skip-link-filled-form','draftPreserved':kept,'mainFocus':mainfocus,'sameRouteReads':len(reads)-prior,'urlHasFragment':'#' in page.url})
-     assert kept and mainfocus and len(reads)==prior
+     mainfocus=page.evaluate('()=>document.activeElement===document.querySelector("main")')
+     assert unchanged_form() and mainfocus and page.url==url and len(reads)==prior and len(writes)==prior_writes
+     with page.expect_response(lambda r:r.url==base+'/api/me' and r.request.method=='GET' and r.status==200):
+      calendar_reply[0][0].fulfill(response=calendar_reply[0][1])
+     expected_calendar='No conflicts found in 2 checked times.' if lang=='en' else '已查看 2 个时段，未发现冲突。'
+     page.locator('[data-calendar-check-status]').get_by_text(expected_calendar,exact=True).wait_for()
+     # The real successful identity response has arrived; allow its request
+     # listener to run before checking the exact request history.
+     for _ in range(50):
+      if reads[prior:]:break
+      page.wait_for_timeout(20)
+     mainfocus=page.evaluate('()=>document.activeElement===document.querySelector("main")')
+     assert unchanged_form() and mainfocus and page.url==url
+     assert reads[prior:]==[base+'/api/me'] and len(writes)==prior_writes,(profile,'calendar precheck verification',reads[prior:],writes[prior_writes:])
+     save({'profile':profile,'case':'skip-link-during-calendar-check','draftPreserved':True,'mainFocus':mainfocus,'sameForm':True,'sameRouteReads':0,'calendarIdentityChecks':1})
+     # Once the independent precheck has settled, the same keyboard skip must
+     # initiate exactly zero requests of any kind and preserve the actual DOM.
+     draft.focus();prior=len(reads);prior_writes=len(writes);kbutton(skip)
+     page.wait_for_timeout(300);page.locator('main[aria-busy=false] h1').wait_for()
+     kept=unchanged_form();mainfocus=page.evaluate('()=>document.activeElement===document.querySelector("main")')
+     save({'profile':profile,'case':'skip-link-filled-form','draftPreserved':kept,'mainFocus':mainfocus,'sameForm':kept,'sameRouteReads':len(reads)-prior,'urlHasFragment':'#' in page.url})
+     assert kept and mainfocus and page.url==url and len(reads)==prior and len(writes)==prior_writes
      visit('/account')
      # Actual destructive submit via keyboard opens native confirm. Both Escape
      # and Cancel must cancel; check return focus only after form has re-enabled.
@@ -97,7 +141,7 @@ with TemporaryDirectory(prefix='rendeloom-component-review-') as temp:
      # control may receive DOM focus while the modal remains open.
      assert all(x['inDialog'] or x['tag']=='BODY' for x in traversed),(profile,traversed)
      for result in (escape_rect,cancel_rect):
-      assert result['focused'] and result['visible'] and result['centerHit'] and result['full'],(profile,'cancel focus restoration',result)
+      assert result['focused'] and result['visible'] and result['centerHit'] and result['full'] and result['outlineFull'],(profile,'cancel focus restoration',result)
      save({'profile':profile,'case':'destructive-confirm','safeDefault':initial['inDialog'],'keyboardTraversal':traversed,'backgroundDocumentFocusPrevented':all(x['inDialog'] or x['tag']=='BODY' for x in traversed),'browserChromeObserved':any(x['tag']=='BODY' for x in traversed),'escapeFocus':escape_focus,'cancelFocus':cancel_focus,'escapeRestored':escape_rect['focused'],'cancelRestored':cancel_rect['focused'],'escapeTarget':escape_rect,'cancelTarget':cancel_rect,'noMutation':True,'geometry':overflow()})
      # Guest poll native clipboard fallback: simulate ordinary clipboard permission
      # rejection, not an external access bypass. The content is synthetic URL.

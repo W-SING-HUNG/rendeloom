@@ -242,7 +242,7 @@ document.addEventListener("click", (e) => {
 });
 async function route({ initial = false, restore = null, historyReturn=false,identityVerified=false } = {}) {
   routing = true;
-  releaseAccountOverlay();
+  releaseAccountOverlay({discard:true});
   state.formTouched = false;
   state.translateVote = null;
   state.onAccountChanged=null;
@@ -427,12 +427,18 @@ function suspendAccountView() {
       e.preventDefault();e.stopPropagation();(e.shiftKey?last:first).focus({preventScroll:true});
     }
   });
-  const keepDialog=e=>e.preventDefault();
+  const keepDialog=e=>{
+    e.preventDefault();
+    // Do not dismiss an unverified account view. A pure confirmation may
+    // remember Escape, unlike an editor with entries that must be preserved.
+    if(accountOverlay?.top===top && top?.hasAttribute("data-confirm-cancel-safe"))
+      accountOverlay.cancelConfirmation=true;
+  };
   top?.addEventListener("cancel",keepDialog);
   accountOverlay={previous,guard,focus,top,topMeta,keepDialog,pageScroll,scrollContainers};
   guard.focus({preventScroll:true});
 }
-function releaseAccountOverlay({discard=false}={}) {
+function releaseAccountOverlay({discard=false,verified=false}={}) {
   const overlay=accountOverlay;accountOverlay=null;
   if(!overlay)return;
   overlay.top?.removeEventListener("cancel",overlay.keepDialog);
@@ -448,6 +454,10 @@ function releaseAccountOverlay({discard=false}={}) {
     if(overlay.focus?.isConnected)overlay.focus.focus({preventScroll:true});
     for(const {node,x,y} of overlay.scrollContainers)if(node.isConnected){node.scrollLeft=x;node.scrollTop=y;}
     window.scrollTo({left:overlay.pageScroll.x,top:overlay.pageScroll.y,behavior:"instant"});
+    // Only the reverified account may restore this prompt. Close it with a
+    // cancellation result, never a confirmation or an unverified dismissal.
+    if(verified && overlay.cancelConfirmation && overlay.top?.open && overlay.top.hasAttribute("data-confirm-cancel-safe"))
+      overlay.top.close("cancel");
   }
 }
 function showAccountCheckFailure() {
@@ -498,7 +508,7 @@ function checkAccount({suspend=false,react=true,initial=false,force=false,signed
       }
       // Restore the old scroll only after the verified header and rail have
       // settled, so their layout cannot shift the recorded position.
-      if(!discard)releaseAccountOverlay();
+      if(!discard)releaseAccountOverlay({verified:!changed});
       return {known:true,user:state.user,changed};
     } catch(e) {
       if(version!==checkVersion || epoch!==state.accountEpoch)return {known:state.identityKnown,user:state.user,changed:false};
