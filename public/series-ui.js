@@ -4,7 +4,8 @@ import { transferAction, bindResponseTransfer } from "./response-transfer-entry.
 import { t as rlText, publicLink } from "./i18n.js";
 import { reveal } from "./motion.js";
 import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, focusVisible, revealRecordedResponse } from "./mobile-flow.js";
-import { createSeriesCalendarExport, seriesScheduleText } from "./series-calendar-ui.js";
+import { createSeriesCalendarExport, seriesScheduleText, sessionTime } from "./series-calendar-ui.js";
+import { selectedSeriesConflicts } from "./series-calendar.js";
 import { activityMode, activityMatches, activityCounts, activityLabel, activityFilterOptions } from "./activity-overview.js";
 import {
   $,
@@ -555,24 +556,26 @@ export async function renderSeriesDetail(id, valid) {
           (trustedRecommendation() ? button(rlText("采用优选", "Use best combination"), "recommend") :
             (data.result && data.result.totalYes ? '<p class="hint">' + esc(rlText("当前组合仍有不便或未确认的必要成员，请先协调。","The current combination has required attendees who are unavailable or have not confirmed. Coordinate before choosing.")) + "</p>" : "")) +
           '<div id="candidate-update-result"></div>' +
-          rlText('</div><form id="series-finalize"><fieldset><legend class="sr">选择系列日期</legend><div class="series-final-choices">', "</div><form id=\"series-finalize\"><fieldset><legend class=\"sr\">Select series dates</legend><div class=\"series-final-choices\">") +
+          '</div><form id="series-finalize"><div class="series-selection-summary"><p id="selected-count" role="status" aria-atomic="true"></p>' +
+          '<button type="button" class="btn quiet small" id="series-selection-jump" hidden></button></div>' +
+          '<fieldset aria-describedby="selected-count"><legend class="sr">'+esc(rlText("选择系列日期","Select series dates"))+'</legend><div class="series-final-choices">' +
           s.slots
             .map(
-              (x) =>
-                '<label class="series-check"><input type="checkbox" name="slot" value="' +
-                slug(x.id) +
-                '" ' +
+              (x) => {
+                const {day,time}=sessionTime(x,s.duration,zone),slotId=slug(x.id),errorId="series-conflict-"+slotId;
+                return '<label class="series-check"><input type="checkbox" name="slot" value="' +
+                slotId + '" aria-describedby="'+errorId+'" ' +
                 (selected.has(x.id) ? "checked" : "") +
                 (data.blockedSlots?.includes(x.id) ||
                 !isFutureCandidate(s,x)
                   ? " disabled"
                   : "") +
-                "><span>" +
-                esc(fmt(x, zone)) +
+                '><span class="series-selection-info"><span class="series-selection-period"><strong>' +
+                esc(day)+'</strong><span>'+esc(time)+'</span></span>' +
                 (!isFutureCandidate(s,x)
-                  ? rlText(" · 时间已过", " · Past time")
+                  ? '<small>'+rlText("时间已过", "Past time")+'</small>'
                   : data.blockedSlots?.includes(x.id)
-                    ? rlText(" · 已有安排", " · Already busy")
+                    ? '<small>'+rlText("已有安排", "Already busy")+'</small>'
                     : "") +
                 (data.ranking?.length ? '<small class="series-candidate-counts">' + (()=> {
                   const row = data.ranking.find(r=>r.slotId===x.id);
@@ -580,10 +583,12 @@ export async function renderSeriesDetail(id, valid) {
                   return esc(rlText("可以 ", "Yes ") + row.yes + rlText(" · 待定 ", " · Maybe ") + row.maybe +
                     rlText(" · 不便 ", " · No ") + row.no +
                     (row.unanswered ? rlText(" · 未回应 ", " · Unanswered ") + row.unanswered : ""));
-                })() + "</small>" : "") + "</span></label>",
+                })() + "</small>" : "") +
+                '<small id="'+errorId+'" class="series-selection-error" hidden></small></span></label>';
+              },
             )
             .join("") +
-          '</div></fieldset><p id="selected-count" role="status" class="hint"></p>' +
+          '</div></fieldset><p class="hint" data-selection-end aria-hidden="true"></p>' +
           errbox +
           rlText('<button class="btn primary" type="submit">确定这些日期 ', "<button class=\"btn primary\" type=\"submit\">Confirm these dates ") +
           ic("check") +
@@ -872,24 +877,87 @@ export async function renderSeriesDetail(id, valid) {
     }
     const finalize = $("#series-finalize");
     if (finalize) {
-      const sync = () => {
-        $("#selected-count").textContent =
-          rlText("已选择 ", "Selected ") + selected.size + " / " + s.sessionCount + rlText(" 场", " sessions");
-        $("button[type=submit]", finalize).disabled =
-          selected.size !== s.sessionCount;
+      const submit=$("button[type=submit]",finalize),summary=$("#selected-count"),jump=$("#series-selection-jump"),
+        end=$("[data-selection-end]",finalize),inputs=$$("input[name=slot]",finalize);
+      const slotFor=id=>s.slots.find(x=>x.id===id);
+      const describe=(id,relativeTo)=>{
+        const x=slotFor(id);if(!x)return "";
+        const {day,time}=sessionTime(x,s.duration,zone),own=slotFor(relativeTo);
+        // A same-date conflict needs only the other time range. Keep the
+        // date when it differs and offsets when daylight saving changes.
+        return own&&localDate(own.start,zone)===localDate(x.start,zone)?time:day+" · "+time;
       };
-      finalize.onchange = () => {
-        selected = new Set($$("input:checked", finalize).map((x) => x.value));
-        sync();
+      const checkSelection=(ids)=>{
+        const overlaps=selectedSeriesConflicts(s.slots,ids,s.duration);
+        const unavailable=[...ids].filter(id=>{
+          const x=slotFor(id);
+          return !x||data.blockedSlots?.includes(id)||!isFutureCandidate(s,x)||Date.parse(x.start)<=Date.now();
+        });
+        return {overlaps,unavailable,ok:ids.size===s.sessionCount&&!overlaps.size&&!unavailable.length};
       };
-      sync();
-      const recommend = $("#recommend");
-      if (recommend) {
-        recommend.disabled = !trustedRecommendation();
-        recommend.onclick = () => { selected = new Set(data.result.slotIds); draw(); focusVisible($("#recommend")); };
+      const sync=()=>{
+        selected=new Set(inputs.filter(x=>x.checked).map(x=>x.value));
+        const result=checkSelection(selected),{overlaps,unavailable}=result;
+        const count=selected.size,required=s.sessionCount;
+        let text=rlText("已选择 "+count+" / "+required+" 场","Selected "+count+" / "+required+" sessions");
+        if(overlaps.size)text+=" · "+rlText(overlaps.size+" 个选中时段重叠，请取消冲突的选择。",
+          overlaps.size+" selected times overlap. Uncheck a conflicting time.");
+        else if(unavailable.length)text+=" · "+rlText("有时段已过或不可用，请更换。","Some selected times are past or unavailable. Choose others.");
+        else if(count>required)text+=" · "+rlText("请取消 "+(count-required)+" 个时段。","Uncheck "+(count-required)+(count-required===1?" time.":" times."));
+        else if(count===required)text+=" · "+rlText("时间不重叠","No overlap");
+        if(summary.textContent!==text)summary.textContent=text;
+        end.textContent=text;
+        summary.dataset.invalid=String(!!overlaps.size||!!unavailable.length||count>required);
+        jump.hidden=!overlaps.size&&!unavailable.length&&!result.ok;
+        jump.textContent=overlaps.size?rlText("查看重叠时段","Review overlaps"):
+          unavailable.length?rlText("查看不可用时段","Review unavailable times"):rlText("前往确定","Go to confirm");
+        for(const input of inputs){
+          const row=input.closest(".series-check"),message=$(".series-selection-error",row),
+            peers=overlaps.get(input.value)||[],invalid=peers.length>0||unavailable.includes(input.value);
+          row.dataset.invalid=String(invalid);
+          if(invalid)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");
+          const peer=peers.length?describe(peers[0],input.value):"";
+          const text=peers.length?(peers.length>1?
+            rlText("与 "+peer+" 等 "+peers.length+" 个时段重叠","Overlaps "+peer+" and "+(peers.length-1)+" more"):
+            rlText("与 "+peer+" 重叠","Overlaps "+peer)):
+            unavailable.includes(input.value)?rlText("此时段已过或不可用","This time is past or unavailable"):"";
+          if(message.textContent!==text)message.textContent=text;
+          message.hidden=!text;
+        }
+        submit.disabled=!result.ok||!!finalize.dataset.busy;
+        return result;
+      };
+      function focusProblem(result){
+        const id=inputs.find(x=>result.overlaps.has(x.value)||result.unavailable.includes(x.value))?.value,
+          input=inputs.find(x=>x.value===id&&!x.disabled);
+        focusVisible(input||summary,{block:"center",blockMargin:8});
       }
-      bindForm(finalize, async (f) => {
-        if (
+      finalize.onchange=sync;
+      jump.onclick=()=>{
+        const result=sync();
+        if(result.ok)focusVisible(submit,{block:"center",blockMargin:8});
+        else focusProblem(result);
+      };
+      // Validate before opening the confirmation, including keyboard or a
+      // programmatic form submission. The server still checks fresh conflicts.
+      finalize.addEventListener("submit",event=>{
+        const result=sync();
+        if(!result.ok){event.preventDefault();event.stopImmediatePropagation();focusProblem(result);}
+      },true);
+      sync();
+      const recommend=$("#recommend");
+      if(recommend){
+        recommend.disabled=!trustedRecommendation();
+        recommend.onclick=()=>{
+          const ids=new Set(data.result.slotIds);
+          for(const input of inputs)input.checked=ids.has(input.value);
+          sync();
+        };
+      }
+      bindBallotForm(finalize,[recommend,$("#series-zone"),$("#series-refresh"),...$$("[data-mode]")],async f=>{
+        const ids=new Set(f.getAll("slot"));
+        try{
+          if (
           await confirmAction(
             rlText("确定这组时间？", "Confirm these times?"),
             rlText("参与者可以下载包含全部活动的日历。", "Participants can download a calendar containing every session.") +
@@ -897,8 +965,10 @@ export async function renderSeriesDetail(id, valid) {
             rlText("确定", "Confirm"),
           )
         ) {
+          if(!valid()||!finalize.isConnected)return;
+          if(!checkSelection(ids).ok)throw Error(rlText("所选时间已经变化，请重新核对。","Selected times have changed. Review your selection."));
           try {
-            await action(accountRequest,"/finalize", "POST", { slotIds: f.getAll("slot"), revision:s.revision, candidateRevision:s.candidateRevision });
+            await action(accountRequest,"/finalize", "POST", { slotIds: [...ids], revision:s.revision, candidateRevision:s.candidateRevision });
             toast(rlText("系列日期已确定", "Series dates confirmed"));
           } catch (error) {
             if (error.code !== "candidates_changed") throw error;
@@ -909,6 +979,11 @@ export async function renderSeriesDetail(id, valid) {
               toast(rlText("候选时间已更新，请重新核对后确定。","Candidate times changed. Review the current results before confirming."));
             }
           }
+        }
+        }finally{
+          // The shared form wrapper restores controls when the request or
+          // confirmation settles. Revalidate elapsed times after that restore.
+          setTimeout(()=>{if(finalize.isConnected&&valid())sync();},0);
         }
       });
     }

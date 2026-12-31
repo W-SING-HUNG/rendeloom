@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {openDatabase} from "../server/database.mjs";
 import {createWorker} from "../src/worker.mjs";
 import {modernBallotBody} from "./modern-response.mjs";
-import {finalizedSessions,filterSeriesCalendar} from "../public/series-calendar.js";
+import {finalizedSessions,filterSeriesCalendar,selectedSeriesConflicts} from "../public/series-calendar.js";
 
 const blocks=text=>[...text.matchAll(/^BEGIN:VEVENT\r\n[\s\S]*?^END:VEVENT\r\n/gm)].map(match=>match[0]);
 const values=(text,name)=>[...text.replace(/\r\n[ \t]/g,"").matchAll(new RegExp("^"+name+":(.+)"+'\\r$',"gm"))].map(match=>match[1]);
@@ -77,4 +77,21 @@ test("details or confirmed times changing while the reader chooses must not expo
  assert.deepEqual(blocks(filterSeriesCalendar(calendar,final,[ids[4]])),[blocks(calendar)[2]]);
  assert.deepEqual(values(calendar,"UID"),values(before,"UID"));
  assert.ok(Number(values(calendar,"SEQUENCE")[0])>Number(values(before,"SEQUENCE")[0]));
+});
+
+
+test("selected series conflicts are identified on absolute intervals without changing any choices",()=>{
+ const slots=[
+  {id:"a",start:"2027-11-07T05:00:00.000Z"},
+  {id:"b",start:"2027-11-07T05:30:00.000Z"},
+  {id:"c",start:"2027-11-07T06:00:00.000Z"},
+  {id:"d",start:"2027-11-07T07:00:00.000Z"},
+  {id:"e",start:"2027-11-07T07:20:00.000Z"},
+ ], selected=new Set(["a","b","c","d"]);
+ const actual=selectedSeriesConflicts(slots,selected,60);
+ assert.deepEqual([...actual],[["a",["b"]],["b",["a","c"]],["c",["b"]]]);
+ assert.deepEqual([...selected],["a","b","c","d"]);
+ assert.equal(selectedSeriesConflicts(slots,["a","c","d"],60).size,0);
+ assert.deepEqual([...selectedSeriesConflicts(slots,["d","e"],30)],[["d",["e"]],["e",["d"]]]);
+ assert.equal(selectedSeriesConflicts(slots,["d","e"],20).size,0);
 });

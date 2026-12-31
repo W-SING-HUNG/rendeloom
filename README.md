@@ -45,9 +45,9 @@ npm start
 
 [手机跨时区对照](docs/screenshots/zone-comparison-mobile-zh.png) · [长回应快速前往保存](docs/screenshots/long-response-progress-mobile-zh.png) · [近期预约管理](docs/screenshots/booking-records-mobile-zh.png)
 
-[手机按来宾查找预约](docs/screenshots/booking-search-mobile-zh.png) · [确认团队成员角色](docs/screenshots/team-role-confirmation-mobile-zh.png) · [电脑选择系列日历场次](docs/screenshots/series-calendar-selection-desktop-zh.png) · [手机预约统计与导出](docs/screenshots/booking-report-mobile-zh.png)
+[手机按来宾查找预约](docs/screenshots/booking-search-mobile-zh.png) · [确认团队成员角色](docs/screenshots/team-role-confirmation-mobile-zh.png) · [电脑选择系列日历场次](docs/screenshots/series-calendar-selection-desktop-zh.png) · [手机预约统计与导出](docs/screenshots/booking-report-mobile-zh.png) · [平板按类型查看预约统计](docs/screenshots/booking-report-types-tablet-zh.png)
 
-[平板查找共同工作时段（英文）](docs/screenshots/shared-working-hours-tablet-en.png)
+[平板查找共同工作时段（英文）](docs/screenshots/shared-working-hours-tablet-en.png) · [平板查看系列场次重叠](docs/screenshots/series-selection-conflicts-tablet-zh.png)
 
 [电脑版批量选择日期与开始时间](docs/screenshots/candidate-batch-desktop-zh.webp) · [手机按日期查看完整候选](docs/screenshots/candidate-summary-mobile-zh.webp)
 
@@ -73,7 +73,7 @@ npm start
 | 调整邀约 | 发出后可在原链接补充或撤回尚未开始的候选时间，已有回应不丢失；新增时段由参与者补充选择。 |
 | 跨设备继续 | 使用 15 分钟有效的私人一次性链接，把已有回应与编辑权限转移到另一设备，不会重复统计或覆盖其他回应。 |
 | 重复组织 | 设置回应截止、暂停或恢复回应；归档只整理工作台，原链接和定档日历不变。复制活动到新日期，生成全新链接，不带旧回应及凭据。 |
-| 多次活动 | 一次征集 2–5 场活动的安排；从 3–18 个候选时间里找出互不重叠的组合。先减少必要成员缺席与不确定，再尽量照顾参加机会最少的人。组织者保留最终选择权；参与者可在原链接选择自己要加入日历的场次，也可下载全部。 |
+| 多次活动 | 一次征集 2–5 场活动的安排；从 3–18 个候选时间里找出互不重叠的组合。先减少必要成员缺席与不确定，再尽量照顾参加机会最少的人。组织者可自行调整选中场次，界面即时标出重叠并保留原选择；参与者可在原链接选择自己要加入日历的场次，也可下载全部。 |
 | 长期可用时间 | 按周设置可用时段，也可为一段日期设置休假或临时营业时间；添加单次或每周重复的私人忙时段，标题仅本人可见。预约类型设置时长、间隔、前后留白、提前量、开放天数和每日上限。 |
 | 对外预约 | 将预约链接发给来宾，对方选时间、填称呼及联系方式后即可预约。各预约类型之间共享已占用时间；个人预约、预约前后留白与本人创建且已定档的单次及系列活动互相防止时间重叠。来宾保存确认后的私人管理链接，用它查询、改期、取消及下载日历。 |
 
@@ -83,7 +83,7 @@ npm start
 
 可在日历中创建私人只读订阅链接，将服务内已定安排提供给外部日历应用定期读取。默认只展示忙闲；若选择详细模式，也不会传出私人忙时段标题或来宾联系方式。外部日历通过文件对照、下载或主动读取该订阅，不会向网站写入日程。
 
-发起人的预约记录优先显示近期和进行中的会面，可切换到历史、已取消或全部，并按预约类型（包括保留历史的归档类型）及所显示时区的开始日期筛选。可按来宾姓名或联系方式搜索所选范围内的全部预约，无须逐页翻找；选“全部”可跨状态查找。在「统计」查看当前筛选下全部预约数量和已确认时长，下载不含来宾资料的按类型汇总 CSV。来宾用私人管理链接查看与操作；需要改期时，选择新的可用时间，成功前原预约保持不变。发起人可清除已结束或取消的预约中的来宾个人资料。
+发起人的预约记录优先显示近期和进行中的会面，可切换到历史、已取消或全部，并按预约类型（包括保留历史的归档类型）及所显示时区的开始日期筛选。可按来宾姓名或联系方式搜索所选范围内的全部预约，无须逐页翻找；选“全部”可跨状态查找。在「统计」查看当前筛选下全部预约数量和已确认时长，按预约类型查找或分页查看明细，并下载本次统计的全部类型 CSV，不包含来宾资料。来宾用私人管理链接查看与操作；需要改期时，选择新的可用时间，成功前原预约保持不变。发起人可清除已结束或取消的预约中的来宾个人资料。
 
 ## 常用入口
 
@@ -121,7 +121,7 @@ DATABASE_PATH=/srv/rendeloom/main.sqlite npm run backup -- /srv/backups/rendeloo
 npm run verify:backup -- /srv/backups/rendeloom-new.sqlite
 ```
 
-备份目标使用已存在的私有目录和新文件名；详情见部署指南。D1 的备份与恢复使用其部署平台提供的功能。
+备份目标使用已存在的私有目录和新文件名。升级前从目标版本运行 `npm run --silent preflight:upgrade -- /srv/backups/rendeloom-new.sqlite`，只读核对数据库与目标结构：退出码 0 表示结构就绪，2 表示仍有明确的迁移，1 表示检查未通过。先在独立副本上演练，详情见部署指南。D1 的备份与恢复使用其部署平台提供的功能。
 
 本地 SQLite 可先查看过期技术记录，再明确执行清理：
 

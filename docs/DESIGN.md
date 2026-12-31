@@ -32,6 +32,10 @@ Keep the existing direct input for short lists. A separate bulk-date chooser all
 
 A long candidate list may be summarized by date, preserving each exact time and corresponding calendar-conflict information. The summary is a view of the editable fields rather than a second copy of the schedule. Open a date to edit its original row, and reveal the relevant input when native or scheduling validation identifies an error. Keep focus clear of fixed navigation on compact screens. References: [Doodle group poll creation](https://help.doodle.com/en/articles/9457353-how-do-i-create-a-group-poll), [Rallly poll creation](https://support.rallly.co/polls/create), [WAI-ARIA date picker dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/), [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html), and [focus not obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html).
 
+### Confirming several sessions
+
+State the selected and required counts beside the series choices. Identify overlapping selected intervals beside the affected native checkboxes, with a textual explanation that does not rely on color. Preserve the user's choices, allow adjacent sessions, and offer a shortcut to the one confirmation action when the selection is valid. The confirmation request still checks current scheduling conflicts on the server. References: [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) and [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
+
 ### Candidate revisions
 
 Keep a shared invitation stable when the organizer changes possible times. An unanswered time represents missing information, not availability or unavailability. Preserve saved answers for unchanged times, make only still-future unanswered choices easy to find, and give precise feedback when a saved page encounters a newer candidate list. Keep a withdrawn time distinct from a newly proposed time even if their start times match. References: [WCAG 2.2 redundant entry](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html) and [Doodle candidate editing](https://help.doodle.com/en/articles/9457348-how-do-i-edit-my-group-poll).
@@ -61,9 +65,9 @@ A page belongs to the account that opened it, even when another tab changes the 
 - 预约按真实日期和可用小时定位具体时刻，保留时区变化及重复小时；同一时区、日期与时长不在每行重复。状态筛选和长日期例外使用真实计数、紧凑摘要与可检索分层编辑。
 - 对会产生真实权限变化的成员角色操作，先展示当前角色、目标角色与权限含义，再明确确认；键盘移动与关闭对话框均不会提交。
 - 预约检索覆盖符合筛选条件的全部记录，不只搜索当前页。搜索词和未提交的筛选值属于当前账号，保持在其页面状态及请求体中。
-- 系列定档后的日历场次选择与原回应、发起人定档互相独立。移动端优先显示确定的时间，再提供清晰的下载动作。
+- 系列定档时在选择区显示场次数量及重叠反馈，按实际时间区间标明冲突；选齐互不重叠的有效场次后快速定位唯一确定操作。系列定档后的日历场次选择与原回应、发起人定档互相独立。移动端优先显示确定的时间，再提供清晰的下载动作。
 - 对照时区的共同时间来自各地区配置的工作日和工作时段。紧凑选择控件提供全部匹配的开始时间；查找和预览不会改动邀约，只有明确添加后才进入候选。
-- 预约统计使用已应用筛选和列表的状态判断时间，覆盖匹配记录而不受当前分页限制。CSV 汇总预约类型、状态数量和已确认时长，不复制来宾字段或搜索词。
+- 预约统计使用已应用筛选和列表的状态判断时间，覆盖匹配记录而不受当前分页限制。汇总与类型明细使用同一份数据，按类型查找和分页不改变统计总数，下载操作保持可见。CSV 汇总全部预约类型、状态数量和已确认时长，不复制来宾字段或搜索词。
 
 ## Verification
 

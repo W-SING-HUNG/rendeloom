@@ -1,5 +1,17 @@
 # 版本说明 / Release notes
 
+## 1.18.0
+
+- 系列定档时直接检查已选场次是否重叠，标明冲突时段并给出定位操作。只在场次数量与时间均符合安排时启用确认；相邻的场次可以选择，现有选择不会自动被删掉。
+- 预约统计支持「汇总」和「按预约类型」两种查看方式。类型明细可查找、分页，始终使用本次统计的同一份数据；下载的 CSV 包含全部预约类型，不受当前明细页或查找条件影响。
+- 自托管 SQLite 新增只读升级预检，区分目标数据库结构已就绪、完整旧结构仍需迁移，以及检查未通过三种结果，列出待执行的准确迁移文件。从 1.17.0 升级无需迁移数据库。
+
+### English
+
+- When choosing dates for a series, overlapping selected sessions are identified immediately, with a shortcut to review the conflicting times. Confirmation is available only when the selection has the required number of non-overlapping available times. Adjacent sessions are allowed, and other selections remain unchanged.
+- Booking reports offer Overview and By type views. Search and page through type details within the same report snapshot; the CSV continues to include every type in that report, regardless of the local type search or current page.
+- Self-hosted SQLite installations have a read-only upgrade preflight that distinguishes a ready target schema, a supported earlier schema with the exact pending migrations, and a rejected check. Upgrading from 1.17.0 requires no database migration.
+
 ## 1.17.0
 
 - 发起邀约时，在「对照时区」按所选日期、开始间隔、活动时长及各地区设定的工作日和时段，查找全程都符合工作时段的开始时间。可查看所有匹配的开始时间逐个对照，再明确添加到候选。

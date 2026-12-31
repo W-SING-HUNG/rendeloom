@@ -15,7 +15,7 @@ function utcOffset(value,zone){
 }
 const labels=()=>({yes:t("可以","Yes"),maybe:t("待定","Maybe"),no:t("不方便","No")});
 const selectedLabel=n=>t("下载所选 · "+n+" 场","Download selected · "+n);
-function sessionTime(slot,duration,zone){
+export function sessionTime(slot,duration,zone){
   const start=slot.start,end=new Date(Date.parse(start)+duration*60000),day=dt(start,zone,dateOptions);
   const startOffset=utcOffset(start,zone),endOffset=utcOffset(end,zone);
   const clockStart=dt(start,zone,clockOptions),clockEnd=dt(end,zone,clockOptions);

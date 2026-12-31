@@ -15,6 +15,22 @@ export function finalizedSessions(event){
   return slots;
 }
 
+/** Selected absolute intervals, not just their displayed local wall times.
+ * Keep each original choice; callers can show conflicts before confirmation.
+ * An end exactly equal to another start is allowed. */
+export function selectedSeriesConflicts(slots,selected,duration){
+  const ids=new Set(selected),ordered=slots.filter(s=>ids.has(s.id))
+    .map(s=>({...s,ms:Date.parse(s.start)})).sort((a,b)=>a.ms-b.ms);
+  const conflicts=new Map(),span=duration*60000;
+  const append=(a,b)=>{if(!conflicts.has(a))conflicts.set(a,[]);conflicts.get(a).push(b);};
+  for(let i=0;i<ordered.length;i++){
+    for(let j=i+1;j<ordered.length&&ordered[j].ms<ordered[i].ms+span;j++){
+      append(ordered[i].id,ordered[j].id);append(ordered[j].id,ordered[i].id);
+    }
+  }
+  return conflicts;
+}
+
 function readCalendar(text){
   if(typeof text!=="string"||!text.endsWith("\r\n")||/[\r\n]/.test(text.replace(/\r\n/g,"")))
     throw failure("calendar_invalid");

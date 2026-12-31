@@ -24,7 +24,7 @@ COPY --from=source --chown=root:root /source/public/ public/
 COPY --from=source --chown=root:root /source/drizzle/ drizzle/
 COPY --from=source --chown=root:root /source/server/ server/
 COPY --from=source --chown=root:root /source/src/ src/
-COPY --from=source --chown=root:root /source/scripts/backup.mjs /source/scripts/maintenance.mjs scripts/
+COPY --from=source --chown=root:root /source/scripts/backup.mjs /source/scripts/maintenance.mjs /source/scripts/upgrade-preflight.mjs scripts/
 RUN mkdir -p /var/lib/rendeloom && chown node:node /var/lib/rendeloom && chmod 0700 /var/lib/rendeloom
 USER node
 EXPOSE 3000

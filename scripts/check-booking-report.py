@@ -1,5 +1,6 @@
 """Check an owner's booking report and its private, same-snapshot CSV download."""
 from datetime import datetime, timedelta, timezone
+from contextlib import contextmanager
 from pathlib import Path
 from secrets import token_hex
 from tempfile import TemporaryDirectory
@@ -88,6 +89,30 @@ def run(browser,origin,db,lang,width,height):
     assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().width<=innerWidth")
     b=dialog.locator("[data-report-download]").bounding_box()
     assert b and b["y"]>=0 and b["y"]+b["height"]<=height and b["height"]>=44,b
+    # Two distinct views use the same snapshot, two live type summaries, and
+    # one actual download. Searching the type breakdown must not change the CSV.
+    overview=dialog.locator('[data-report-view="overview"]');types_view=dialog.locator('[data-report-view="types"]')
+    before_report=sum("/api/bookings/report?" in url for url in requests)
+    types_view.click();expect(types_view).to_have_attribute("aria-pressed","true")
+    expect(dialog.locator(".booking-report-types li")).to_have_count(2)
+    expect(dialog.locator(".booking-report-types")).to_contain_text(labels[0]);expect(dialog.locator(".booking-report-types")).to_contain_text(labels[1])
+    expect(dialog.locator(".booking-report-total strong")).to_have_text("126")
+    expect(dialog.locator("[data-report-pager]")).to_be_hidden()
+    assert dialog.locator("[data-report-download]").count()==dialog.locator("[data-report-close]").count()==1
+    query_type=dialog.locator("[data-report-type-query]")
+    query_type.fill("历史");expect(dialog.locator(".booking-report-types li")).to_have_count(1)
+    expect(dialog.locator(".booking-report-types")).to_contain_text(labels[1])
+    query_type.fill("no match");expect(dialog.locator(".booking-report-types li")).to_have_count(0)
+    expect(dialog.locator("[data-report-range]")).to_contain_text("没有匹配" if lang=="zh" else "No matching")
+    expect(dialog.locator("[data-report-download]")).to_be_enabled()
+    assert sum("/api/bookings/report?" in url for url in requests)==before_report
+    query_type.fill("");expect(dialog.locator(".booking-report-types li")).to_have_count(2)
+    shots=os.getenv("RL_BOOKING_REPORT_SHOTS")
+    if shots:
+        Path(shots).mkdir(parents=True,exist_ok=True)
+        page.screenshot(path=Path(shots)/(lang+"-"+str(width)+"-types.png"),animations="disabled")
+    overview.click();expect(overview).to_have_attribute("aria-pressed","true")
+    expect(dialog.locator(".booking-report-breakdown")).to_be_visible()
     shots=os.getenv("RL_BOOKING_REPORT_SHOTS")
     if shots:
         expect(page.locator("#toast")).to_be_empty(timeout=6000)
@@ -139,7 +164,88 @@ def run(browser,origin,db,lang,width,height):
     assert not errors,errors
     context.close();print(f"{ENGINE} {lang} {width}: 126 booking snapshot, CSV round-trip, partial/failed/other account PASS",flush=True)
 
-if __name__=="__main__":
+
+def run_large(browser,origin,db):
+    """Full 1000-type snapshot: bounded visible rows, full CSV, 1001 limit."""
+    host=browser.new_context()
+    registration=host.request.post(origin+"/api/auth/register",headers={"Origin":origin},
+        data={"name":"Studio organizer","email":token_hex(8)+"@example.test","password":"Booking archive sample 773!"})
+    assert registration.ok;owner=registration.json()["user"]["id"];auth=host.storage_state()
+    now=datetime.now(timezone.utc);stamp=int((now-timedelta(days=7)).timestamp()*1000)
+    titles=["Consultation "+str(i).zfill(4) for i in range(1,1000)]+["Workshop 1000 — "+("reading and discussion " * 4).strip()]
+    def add_rows(names):
+        with sqlite3.connect(db) as sql:
+            for name in names:
+                tid=token_hex(16);row=token_hex(16)
+                sql.execute("""INSERT INTO appointment_types (id,owner_id,title,duration,step,buffer_before,buffer_after,min_notice,horizon_days,daily_limit,created_at,archived,active)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",(tid,owner,name,30,30,0,0,0,180,0,now.isoformat(),1,0))
+                sql.execute("""INSERT INTO bookings(id,type_id,owner_id,key_hash,title,timezone,start_ms,end_ms,busy_start,busy_end,guest_name,guest_contact,guest_note,created_at,status,cancelled_at,initial_start_ms)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(row,tid,owner,token_hex(24),"Consultation","UTC",stamp,stamp+1800000,stamp,stamp+1800000,"Sample visitor","sample@example.test","Private note",now.isoformat(),"confirmed",None,stamp))
+    add_rows(titles)
+    try:
+        for lang,width,height in (("en",320,720),("zh",834,1194),("en",1440,900)):
+            ctx=browser.new_context(viewport={"width":width,"height":height},locale=lang,timezone_id="UTC",storage_state=auth,
+                has_touch=width<1024,reduced_motion="reduce",accept_downloads=True)
+            page=ctx.new_page();page.set_default_timeout(20000);calls=[];downloads=[]
+            page.on("request",lambda r:calls.append(r.url) if "/api/bookings/report?" in r.url else None)
+            page.on("download",lambda r:downloads.append(r))
+            page.goto(origin+"/bookings?lang="+lang)
+            page.locator('[data-book-status="all"]').click();expect(page.locator(".work-list-row")).to_have_count(50)
+            trigger=page.locator("#booking-report");trigger.click();d=page.locator(".booking-report-dialog")
+            expected="1,000";expect(d.locator(".booking-report-total strong")).to_have_text(expected)
+            d.locator('[data-report-view="types"]').press("Enter")
+            count=d.locator("[data-report-range]");items=d.locator(".booking-report-types li");pager=d.locator("[data-report-page]")
+            expect(items).to_have_count(5);expect(items.first).to_contain_text(titles[0]);expect(items.last).to_contain_text(titles[4])
+            expect(pager.locator("option")).to_have_count(200)
+            d.locator("[data-report-next]").press("Enter");expect(items.first).to_contain_text(titles[5])
+            pager.select_option("199");expect(items).to_have_count(5);expect(items.last).to_contain_text(titles[-1])
+            expect(d.locator("[data-report-next]")).to_be_disabled()
+            assert "1,000" in count.inner_text()
+            assert d.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+            assert page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
+            search=d.locator("[data-report-type-query]");search.fill("0999");expect(items).to_have_count(1)
+            expect(items.first).to_contain_text(titles[-2]);expect(d.locator("[data-report-pager]")).to_be_hidden()
+            search.fill("no match");expect(items).to_have_count(0)
+            search.fill("");expect(items).to_have_count(5);expect(pager).to_have_value("0")
+            # The total and the two real actions remain visible even after
+            # the reader scrolls to the last group in the body.
+            scroll=d.locator(".booking-report-scroll")
+            scroll.evaluate("e=>e.scrollTop=e.scrollHeight")
+            for control in (d.locator(".booking-report-total strong"),d.locator("[data-report-close]"),d.locator("[data-report-download]")):
+                assert control.evaluate("e=>{const r=e.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight&&(hit===e||e.contains(hit))}")
+            assert d.locator("[data-report-download]").count()==d.locator("[data-report-close]").count()==1
+            assert len(calls)==1
+            shots=os.getenv("RL_BOOKING_REPORT_SHOTS")
+            if shots:
+                scroll.evaluate("e=>e.scrollTop=0")
+                expect(items.first).to_contain_text("Consultation 0001")
+                page.screenshot(path=Path(shots)/(lang+"-"+str(width)+"-1000-types.png"),animations="disabled")
+            # Reading local pages does not change the actual downloadable set.
+            with page.expect_download() as event:d.locator("[data-report-download]").click()
+            csv_text=Path(event.value.path()).read_bytes().decode("utf-8-sig")
+            rows=list(csv.reader(csv_text.splitlines()))
+            assert len(rows)==1001 and sum(int(r[10]) for r in rows[1:])==1000
+            prefix="类型：" if lang=="zh" else "Type: "
+            assert {r[8] for r in rows[1:]}=={prefix+t for t in titles}
+            assert all(x not in csv_text for x in ("sample@example.test","Private note","Sample visitor"))
+            assert len(calls)==1 and len(downloads)==1
+            d.locator("[data-report-close]").click();expect(d).to_have_count(0);expect(trigger).to_be_focused()
+            ctx.close();print(f"{ENGINE} {lang} {width}: 1000 types, 200 pages, full same-snapshot CSV, focus and private fields PASS",flush=True)
+        add_rows(["Archive extension"])
+        ctx=browser.new_context(storage_state=auth,viewport={"width":320,"height":720},locale="en-US",timezone_id="UTC",reduced_motion="reduce")
+        page=ctx.new_page();page.goto(origin+"/bookings?lang=en")
+        page.locator('[data-book-status="all"]').click();expect(page.locator(".work-list-row")).to_have_count(50)
+        page.locator("#booking-report").click();d=page.locator(".booking-report-dialog")
+        expect(d.locator(".booking-report-total strong")).to_have_text("1,001")
+        expect(d.locator(".booking-report-views")).to_be_hidden();expect(d.locator("[data-report-download]")).to_be_disabled()
+        expect(d.locator(".notice")).to_contain_text("Narrow the filters")
+        assert not d.locator(".booking-report-types li").count()
+        d.locator("[data-report-close]").click();expect(d).to_have_count(0)
+        ctx.close();print(f"{ENGINE}: 1001 types preserve exact totals, no truncated data or downloads PASS",flush=True)
+    finally:host.close()
+
+@contextmanager
+def application():
     with TemporaryDirectory(prefix="booking-report-") as tmp:
         db=Path(tmp)/"booking.sqlite"
         with socket.socket() as sock:sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
@@ -151,10 +257,22 @@ if __name__=="__main__":
                 try:urllib.request.urlopen(origin+"/healthz",timeout=.4).close();break
                 except OSError:time.sleep(.1)
             else:raise RuntimeError("Local service did not start")
-            with sync_playwright() as pw:
-                browser=getattr(pw,ENGINE).launch(**({"executable_path":BINARY} if BINARY else {}))
-                for lang in ("zh","en"):
-                    for width,height in ((320,720),(834,1194),(1440,900)):run(browser,origin,db,lang,width,height)
-                browser.close()
+            yield origin,db
         finally:
             server.terminate();server.wait(timeout=10)
+
+if __name__=="__main__":
+    with sync_playwright() as pw:
+        browser=getattr(pw,ENGINE).launch(**({"executable_path":BINARY} if BINARY else {}))
+        if os.getenv("RL_REPORT_LARGE_ONLY")!="1":
+            with application() as (origin,db):
+                for lang in ("zh","en"):
+                    for width,height in ((320,720),(834,1194),(1440,900)):
+                        if os.getenv("RL_WIDTH") and width!=int(os.environ["RL_WIDTH"]):continue
+                        if os.getenv("RL_LANG") and lang!=os.environ["RL_LANG"]:continue
+                        run(browser,origin,db,lang,width,height)
+        if not os.getenv("RL_LANG") and not os.getenv("RL_WIDTH"):
+            # Separate fixture database keeps the real signup-rate protection
+            # intact when all language profiles have just exercised it.
+            with application() as (origin,db):run_large(browser,origin,db)
+        browser.close()

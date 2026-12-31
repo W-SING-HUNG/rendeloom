@@ -4,7 +4,7 @@ RendeLoom can run as one Node process backed by SQLite. Registration, password r
 
 ## Run locally
 
-Use Node.js **24** with its built-in SQLite module. From the repository root:
+Use a current Node.js **24** maintenance release with its built-in SQLite module. From the repository root:
 
 ```sh
 npm test
@@ -51,7 +51,7 @@ The local service uses the connected peer’s IP by default. To keep different v
 
 Keep the data directory private and on the same host as the SQLite process. Do not mount a shared network filesystem or point several containers at a single SQLite file.
 
-Use the included Node.js online backup command for a local SQLite deployment. Supply the actual private database path and a new destination filename in an existing private directory:
+Use the included Node.js online backup command, based on the [SQLite online backup API](https://www.sqlite.org/backup.html), for a local SQLite deployment. Supply the actual private database path and a new destination filename in an existing private directory:
 
 ```sh
 DATABASE_PATH=/srv/rendeloom/main.sqlite npm run backup -- /srv/backups/rendeloom-new.sqlite
@@ -70,7 +70,36 @@ sqlite3 /srv/backups/rendeloom.sqlite "PRAGMA integrity_check;"
 
 The second command should print `ok`. With Compose, an alternative is to stop the service cleanly and take a snapshot of the **whole named volume** from the host, then restart it. Do not copy only the main database file while a WAL-mode process is writing.
 
-Before upgrading: take a backup, apply the release to a fresh copy of the data, and run a registration, vote, team invitation, appointment and calendar download in staging. Check access to pre-upgrade invitation links, finalized dates and active sessions as well. Startup migrations are checked and applied in filename order under the same transaction lock. Keep the previous application release **and its matching pre-upgrade backup** until you verify the new release. To roll back or recover, stop the service, restore that snapshot into a separate empty private volume (do not mix WAL files from different snapshots), point the matching application version at it and start once. Check health and a known event before routing traffic back. Backups contain accounts and ballots; restrict access and set an expiry date. If restoring an old snapshot, review any subscription rotations or revocations made since it was created. Compose `down` preserves the named volume; `down -v` deletes it.
+### Check upgrade readiness
+
+Run the following command **from the target release**, against the verified local SQLite backup you intend to upgrade:
+
+```sh
+node scripts/upgrade-preflight.mjs /srv/backups/rendeloom-new.sqlite
+# The equivalent npm command without the npm banner:
+npm run --silent preflight:upgrade -- /srv/backups/rendeloom-new.sqlite
+```
+
+Unlike `verify:backup`, which validates a backup against its own recorded schema, the upgrade preflight also compares that schema with the target release. It prints a single JSON object and exits with one of three codes:
+
+| Exit | `status` | Meaning |
+| --- | --- | --- |
+| 0 | `ready` | The checked database has the complete target schema. |
+| 2 | `migration_required` | The checked database has an intact, recognized earlier schema. `pendingMigrations` is the exact ordered list of remaining SQL files. |
+| 1 | `rejected` | A required check failed. `reason` identifies the category, such as an unrecognized ledger, a schema mismatch, a busy database or invalid file access. |
+
+`source` identifies the known migration count and latest applied migration, not a guessed original application version. `target` identifies the release running the command and its migration count. `compatible` means the inspected database is a recognized complete schema; `ready` means no schema migrations remain. The command first checks the target migration files against the shipped source manifest, then checks SQLite integrity and foreign keys, verifies the exact ordered migration prefix and compares the actual tables, columns, indexes and triggers with that prefix in one read transaction. It opens an explicitly named private file read-only and neither migrates nor modifies its database records. For an active WAL-mode database, SQLite may [create or use its journal sidecar files](https://www.sqlite.org/wal.html#read_only_databases); the check does not freeze subsequent writes. A busy database can be checked again using a verified isolated snapshot. This command is for self-hosted SQLite, not a D1 export or backup service. A successful check is not a replacement for a backup, a representative staging exercise or an actual health check.
+
+### Rehearse on an independent copy
+
+Use the target release and choose a new filename in a new private staging directory. The following example uses the same no-overwrite backup command to make an independent copy of the already verified snapshot; replace all paths with your own. Do not point the new application at the original snapshot or the live file.
+
+```sh
+DATABASE_PATH=/srv/backups/rendeloom-new.sqlite npm run backup -- /srv/staging/upgrade-copy.sqlite
+DATABASE_PATH=/srv/staging/upgrade-copy.sqlite HOST=127.0.0.1 PORT=3031 npm start
+```
+
+Once the staged application has started, query `http://127.0.0.1:3031/healthz` and run the preflight again on the staging copy: it should now report `ready` with an empty `pendingMigrations`. Check registration, vote, team invitation, appointment and calendar download. Check access to pre-upgrade invitation links, finalized dates and active sessions as well, using authorized staging data without contacting real participants. Startup migrations are checked and applied in filename order under the same transaction lock. A failed staging exercise leaves the original snapshot available for another independent attempt. Keep the previous application release **and its matching pre-upgrade backup** until you verify the new release. To roll back or recover, stop the service, restore that snapshot into a separate empty private volume (do not mix WAL files from different snapshots), point the matching application version at it and start once. Check health and a known event before routing traffic back. Backups contain accounts and ballots; restrict access and set an expiry date. If restoring an old snapshot, review any subscription rotations or revocations made since it was created. Compose `down` preserves the named volume; `down -v` deletes it.
 
 ## Maintain local SQLite
 
@@ -93,7 +122,7 @@ npm run release:source
 npm run build
 ```
 
-The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.17.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0, 1.13.0, 1.14.0, 1.15.0 and 1.16.0, keep all fourteen original distributions available:
+The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.18.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0, 1.13.0, 1.14.0, 1.15.0, 1.16.0 and 1.17.0, keep all fifteen original distributions available:
 
 ```sh
 RENDELOOM_LEGACY_160=/path/to/rendeloom-1.6.0.zip \
@@ -109,7 +138,8 @@ RENDELOOM_LEGACY_1120=/path/to/rendeloom-1.12.0.zip \
 RENDELOOM_LEGACY_1130=/path/to/rendeloom-1.13.0.zip \
 RENDELOOM_LEGACY_1140=/path/to/rendeloom-1.14.0.zip \
 RENDELOOM_LEGACY_1150=/path/to/rendeloom-1.15.0.zip \
-RENDELOOM_LEGACY_1160=/path/to/rendeloom-1.16.0.zip npm run release:source
+RENDELOOM_LEGACY_1160=/path/to/rendeloom-1.16.0.zip \
+RENDELOOM_LEGACY_1170=/path/to/rendeloom-1.17.0.zip npm run release:source
 npm run build
 ```
 
@@ -119,11 +149,11 @@ Each supplied file must match its published digest. Subsequent builds in the sam
 
 ### Updating an existing installation
 
-Versions 1.10.0 through 1.17.0 introduce no new database migration; installations already on 1.9.0 keep the existing schema. Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
+Versions 1.10.0 through 1.18.0 introduce no new database migration; installations already on 1.9.0 keep the existing schema. Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
 
-1. Verify a private backup using the previous release. In staging, start the new release on a separate copy and check health, existing invitations, permissions, responses and calendar downloads. Exercise candidate editing and response transfer.
-2. Put the live installation into maintenance mode (stop or block requests). Take and verify a new snapshot at the maintenance boundary, keeping the original release and data snapshot available.
-3. From 1.9.0–1.16.0, no new migrations are needed. From 1.8.0, apply migration 0012. From 1.7.2, apply migrations 0011 and 0012 in order. On Workers use the host's authorized [migration](https://developers.cloudflare.com/d1/reference/migrations/) and [point-in-time recovery](https://developers.cloudflare.com/d1/reference/time-travel/) procedures. Verify health and the upgrade before reopening traffic. Do not change the existing database binding. Existing invitation links remain valid; previously opened response forms must refresh before submitting or withdrawing, so a cached form cannot overwrite a transferred response. Reload previously opened signed-in pages to use the current account-bound forms and private downloads.
+1. Verify a private backup using the previous release. For SQLite, run the upgrade preflight from the target release; a complete older schema reports the exact remaining migrations, whereas a rejected database must not be upgraded. In staging, start the new release on a separate copy and check its preflight, health, existing invitations, permissions, responses and calendar downloads. Exercise candidate editing and response transfer.
+2. Put the live installation into maintenance mode: stop the service or block all requests, including reads that can refresh sessions or other state. Take and verify a new snapshot at the maintenance boundary, keeping the original release and data snapshot available. Run the target SQLite preflight against that snapshot and compare the result to the successfully rehearsed schema. For managed D1, first establish an authorized complete backup and an independently verified recovery procedure; a Worker version rollback alone does not restore database state.
+3. From 1.9.0–1.17.0, no new migrations are needed. From 1.8.0, apply migration 0012. From 1.7.2, apply migrations 0011 and 0012 in order. On Workers use the host's authorized [migration](https://developers.cloudflare.com/d1/reference/migrations/) and [point-in-time recovery](https://developers.cloudflare.com/d1/reference/time-travel/) procedures. Verify health and the upgrade before reopening traffic. Do not change the existing database binding. Existing invitation links remain valid; previously opened response forms must refresh before submitting or withdrawing, so a cached form cannot overwrite a transferred response. Reload previously opened signed-in pages to use the current account-bound forms and private downloads.
 4. If the upgrade fails before reopening to writes, restore the verified maintenance snapshot with its matching application. An older self-hosted release rejects an unfamiliar migration ledger. Once users make new changes, retain the current schema and deploy a compatible corrective release. A point-in-time restore after reopening would discard subsequent writes and may revive formerly invalid short-lived access credentials; use it only as a deliberate recovery procedure with a fresh snapshot and a reconciliation plan. With a release containing migration 0012, remove all response transfer tickets from a restored copy before reopening:
 
 ```sql

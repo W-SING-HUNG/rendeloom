@@ -259,6 +259,97 @@ def run(browser,origin,lang,width,height):
         print(f"{ENGINE} {lang} {width}: true ICS downloads, DST, explicit choices, language, archive, stale schedule, weak network and privacy PASS",flush=True)
     finally:
         fresh.close();guest.close();host.close()
+
+def check_selection(browser,origin,lang,width,height):
+    """The owner gets specific local conflict feedback before any confirmation."""
+    chinese=lang=="zh"
+    host=browser.new_context(viewport={"width":width,"height":height},locale="zh-CN" if chinese else "en-US",
+         timezone_id="UTC",has_touch=width<1024,reduced_motion="reduce" if width==320 else "no-preference")
+    guest=browser.new_context()
+    try:
+        def send(ctx,path,method="get",payload=None,status=200):
+            r=getattr(ctx.request,method)(origin+path,headers={"Origin":origin},**({"data":payload} if payload is not None else {}))
+            assert r.status==status,(path,r.status,r.text());return r.json()
+        send(host,"/api/auth/register","post",{"name":"Reading organizer","email":token_hex(8)+"@example.test","password":"Reading group example 461!"},201)
+        first=(datetime.now(timezone.utc)+timedelta(days=8)).replace(hour=9,minute=0,second=0,microsecond=0)
+        starts=[first,first+timedelta(minutes=30),first+timedelta(hours=1)]+[first+timedelta(days=i) for i in range(1,16)]
+        created=send(host,"/api/series","post",{"title":"Monthly reading studio","timezone":"UTC","duration":60,
+             "sessionCount":5,"slots":[x.isoformat() for x in starts]},201)
+        endpoint="/api/series/"+created["id"];event=send(guest,endpoint)["series"];ids=[x["id"] for x in event["slots"]]
+        send(guest,endpoint+"/ballot","put",{"name":"Reader","choices":dict.fromkeys(ids,"yes"),
+             "responseId":None,"candidateRevision":event["candidateRevision"]})
+        page=host.new_page();page.set_default_timeout(15000);page.goto(origin+"/s/"+created["id"]+"?lang="+lang)
+        form=page.locator("#series-finalize");inputs=form.locator('input[name=slot]');expect(inputs).to_have_count(18)
+        confirm=form.locator("button[type=submit]");summary=form.locator("#selected-count");jump=form.locator("#series-selection-jump")
+        dialog=page.locator("dialog[open]");writes=[];errors=[]
+        page.on("request",lambda r:writes.append(r.post_data_json) if r.method=="POST" and r.url.endswith("/finalize") else None)
+        page.on("pageerror",lambda e:errors.append(str(e)))
+        def set_choices(indices):
+            for i in range(18):
+                if inputs.nth(i).is_checked()!=(i in indices):inputs.nth(i).press("Space")
+        def checked():return form.locator('input[name=slot]:checked').evaluate_all("xs=>xs.map(x=>x.value)")
+        def valid():expect(confirm).to_be_enabled();expect(form.locator('[aria-invalid=true]')).to_have_count(0)
+        set_choices({0,1,3,4,5})
+        expect(summary).to_contain_text("已选择 5 / 5" if chinese else "Selected 5 / 5")
+        expect(summary).to_contain_text("重叠" if chinese else "overlap")
+        assert set(checked())=={ids[i] for i in (0,1,3,4,5)}
+        expect(inputs.nth(0)).to_have_attribute("aria-invalid","true");expect(inputs.nth(1)).to_have_attribute("aria-invalid","true")
+        assert "09:30" in form.locator(".series-check").nth(0).locator(".series-selection-error").inner_text()
+        assert "09:00" in form.locator(".series-check").nth(1).locator(".series-selection-error").inner_text()
+        assert "10:00" in form.locator(".series-check").nth(0).locator(".series-selection-period").inner_text()
+        expect(confirm).to_be_disabled()
+        shots=os.getenv("RL_SERIES_SELECTION_SHOTS")
+        if shots:
+            Path(shots).mkdir(parents=True,exist_ok=True);summary.scroll_into_view_if_needed()
+            page.screenshot(path=Path(shots)/(lang+"-"+str(width)+"-conflicts.png"),animations="disabled")
+        form.evaluate("e=>e.requestSubmit()");assert dialog.count()==0 and not writes
+        jump.press("Enter");expect(inputs.nth(0)).to_be_focused()
+        assert inputs.nth(0).evaluate("e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===e}")
+        inputs.nth(1).press("Space");expect(inputs.nth(1)).to_be_focused()
+        expect(confirm).to_be_disabled()
+        inputs.nth(2).press("Space");valid()
+        assert set(checked())=={ids[i] for i in (0,2,3,4,5)} # touching intervals are valid
+        expect(summary).to_contain_text("不重叠" if chinese else "No overlap")
+        inputs.nth(6).press("Space");expect(confirm).to_be_disabled();expect(summary).to_contain_text("取消 1" if chinese else "Uncheck 1")
+        inputs.nth(6).press("Space");valid()
+        if shots:
+            summary.scroll_into_view_if_needed()
+            page.screenshot(path=Path(shots)/(lang+"-"+str(width)+"-clear.png"),animations="disabled")
+        jump.press("Enter");expect(confirm).to_be_focused()
+        assert confirm.evaluate("e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===e}")
+        prior=checked();confirm.press("Enter");expect(dialog).to_be_visible()
+        page.keyboard.press("Escape");expect(dialog).to_have_count(0);expect(confirm).to_be_enabled()
+        assert checked()==prior and not writes
+        # The application keeps the real submit action in the document and
+        # navigates there without covering the candidate rows.
+        assert page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
+        print("selection geometry",lang,width,form.locator(".series-final-choices").evaluate("e=>Math.round(e.getBoundingClientRect().height)"),flush=True)
+        # Failure before delivery leaves the original choices and retry action.
+        held=[];pattern="**"+endpoint+"/finalize"
+        page.route(pattern,lambda route:held.append(route),times=1)
+        confirm.press("Enter");dialog.locator('button[value="ok"]').press("Enter")
+        for _ in range(200):
+            if held:break
+            page.wait_for_timeout(10)
+        assert len(held)==1
+        expect(inputs.nth(0)).to_be_disabled()
+        held.pop().abort()
+        expect(form.locator("[data-error]")).to_be_visible();expect(confirm).to_be_enabled();expect(inputs.nth(0)).to_be_enabled()
+        assert checked()==prior and send(host,endpoint)["series"]["status"]=="open"
+        # Applying the genuine recommendation updates the same form, not a
+        # full redraw or a finalizing write.
+        page.locator("#recommend").press("Enter")
+        expect(page.locator("#recommend")).to_be_focused();valid()
+        chosen=checked();assert len(writes)==1
+        with page.expect_response(lambda r:r.url.endswith("/finalize") and r.request.method=="POST" and r.ok):
+            confirm.press("Enter");dialog.locator('button[value="ok"]').press("Enter")
+        expect(form).to_have_count(0)
+        final=send(host,endpoint)["series"];assert final["status"]=="final" and set(final["finalSlots"])==set(chosen)
+        assert len(writes)==2 and not errors
+        print(f"{ENGINE} {lang} {width}: 18 candidate selection, overlaps, adjacent times, keyboard, cancellation, retry, explicit finalize PASS",flush=True)
+    finally:
+        guest.close();host.close()
+
 if __name__=="__main__":
     with service["application"]() as origin, sync_playwright() as pw:
         browser=getattr(pw,ENGINE).launch(**({"executable_path":BINARY} if BINARY else {}))
@@ -266,5 +357,6 @@ if __name__=="__main__":
             for width,height in ((320,720),(834,1194),(1440,900)):
                 if os.getenv("RL_WIDTH") and width!=int(os.environ["RL_WIDTH"]):continue
                 if os.getenv("RL_LANG") and lang!=os.environ["RL_LANG"]:continue
-                run(browser,origin,lang,width,height)
+                if os.getenv("RL_SELECTION_ONLY")!="1":run(browser,origin,lang,width,height)
+                check_selection(browser,origin,lang,width,height)
         browser.close()

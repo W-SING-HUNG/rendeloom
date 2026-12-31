@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { openDatabase } from "../server/database.mjs";
 import { bookings } from "../src/bookings.mjs";
-import { bookingReportCSV,validBookingReport } from "../public/booking-report.js";
+import { bookingReportCSV,validBookingReport,bookingReportGroupPage } from "../public/booking-report.js";
 import { requestAccountPolicy } from "../src/account-context.mjs";
 
 const id=n=>String(n).padStart(32,"0"), MIN=60000, HOUR=60*MIN, DAY=24*HOUR;
@@ -99,4 +99,21 @@ test("large historic type selection returns full totals and never a truncated do
  }
  const report=await read("view=all&asOf="+clock);
  assert.equal(report.totals.total,1129);assert.equal(report.groups,null);assert.ok(validBookingReport(report,clock));
+});
+
+test("report type pages cover the complete snapshot and filter the whole set",()=>{
+ const groups=Array.from({length:1000},(_,i)=>({title:"Appointment "+String(i).padStart(4,"0")}));
+ const all=[];
+ for(let page=0;page<200;page++){
+   const result=bookingReportGroupPage(groups,"",page);
+   assert.equal(result.matching,1000);assert.equal(result.pages,200);
+   assert.equal(result.items.length,5);all.push(...result.items);
+ }
+ assert.deepEqual(all,groups);
+ const last=bookingReportGroupPage(groups,"",999);
+ assert.equal(last.page,199);assert.deepEqual(last.items,groups.slice(-5));
+ assert.deepEqual(bookingReportGroupPage(groups,"  APPOINTMENT 0999  ",10),{matching:1,page:0,pages:1,items:[groups[999]]});
+ assert.equal(bookingReportGroupPage(groups,"not present").matching,0);
+ assert.equal(bookingReportGroupPage(null,"").pages,0);
+ assert.equal(bookingReportGroupPage([{title:"Cafe\u0301"}],"CAFÉ").matching,1);
 });

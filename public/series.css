@@ -199,26 +199,31 @@
 .plain-list small {
   color: #6b7788;
 }
-.series-final-choices {
-  display: grid;
-  gap: 8px;
-  margin: 10px 0;
+.series-selection-summary {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  flex-wrap:wrap; padding:10px 0; border-block:1px solid var(--border);
 }
-.series-check {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 10px 12px;
-  background: #f5f7fa;
-  border-radius: 8px;
-  min-height: 44px;
+.series-selection-summary p { margin:0; font-weight:650; font-size:.9rem; line-height:1.5; flex:1 1 190px; font-variant-numeric:tabular-nums; }
+.series-selection-summary p[data-invalid=true] { color:#963029; }
+.series-selection-summary .btn { min-height:44px; }
+.series-final-choices { display:grid; margin:4px 0 12px; }
+#series-finalize .series-check {
+  display: flex; align-items:center; gap:12px; margin:0; padding:8px 6px;
+  border-bottom:1px solid var(--border); border-inline-start:2px solid transparent;
+  min-height:44px; cursor:pointer; min-width:0;
 }
-.series-check input,
-.series-required input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
+#series-finalize .series-check:has(input:checked) { border-inline-start-color:var(--blue); }
+#series-finalize .series-check[data-invalid=true]:has(input:checked) { background:#fff2f0; border-inline-start-color:#963029; }
+.series-check input { flex:0 0 18px; }
+.series-check input,.series-required input { width:18px; height:18px; margin:0; }
+.series-selection-info { min-width:0; flex:1; }
+.series-selection-period { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 9px; font-variant-numeric:tabular-nums; font-size:.92rem; line-height:1.4; }
+.series-selection-period strong { font-weight:650; }
+.series-selection-info > small { display:block; line-height:1.5; margin:3px 0 0; font-size:.82rem; }
+.series-selection-info .series-selection-error { color:#963029; font-weight:650; }
+.series-selection-error[hidden],.series-selection-summary .btn[hidden] { display:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .series-check { transition:background-color 140ms ease; }
 }
 .series-required {
   display: flex;
