@@ -108,6 +108,17 @@ export function cleanAvailability(draft) {
     exceptions,
   };
 }
+const scheduleData=value=>({timezone:value.timezone,weekly:value.weekly,exceptions:value.exceptions});
+export function sameAvailability(left,right){
+  try{return JSON.stringify(scheduleData(cleanAvailability(left)))===JSON.stringify(scheduleData(cleanAvailability(right)));}
+  catch{return JSON.stringify(scheduleData(left))===JSON.stringify(scheduleData(right));}
+}
+// Only this account's already verified server profile and its unpublished
+// local draft can enter this decision. Never promote an old expected version.
+export function availabilityRestore(current,remembered){
+  if(!remembered||sameAvailability(remembered.draft,current))return {draft:current,baseline:current,restored:false,conflict:false};
+  return {draft:remembered.draft,baseline:remembered.baseline,restored:true,conflict:remembered.baseline.version!==current.version};
+}
 const windowsHTML = (windows, label) =>
   (windows.length
     ? windows
@@ -193,10 +204,16 @@ export async function renderAvailability(valid = () => true) {
   const api = accountApi(valid);
   const { schedule } = await api("/api/availability");
   if (!valid()) return;
-  let draft = structuredClone(schedule);
-  if (draft.version === 0) draft.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || draft.timezone;
-  let savedDraft=structuredClone(draft);
-  let view = "week", selected = null, page = 0, filter = "", lastRange = null;
+  const navigation=state.navigationDraft,owner=state.user?.id;
+  const current=structuredClone(schedule);
+  if(current.version===0)current.timezone=Intl.DateTimeFormat().resolvedOptions().timeZone||current.timezone;
+  const remembered=navigation?.take("availability"),restore=availabilityRestore(current,remembered);
+  let draft=structuredClone(restore.draft),savedDraft=structuredClone(restore.baseline),conflict=restore.conflict;
+  let view=restore.restored?remembered.view:"week",
+    selected=restore.restored?remembered.selected:null,
+    page=restore.restored?remembered.page:0,
+    filter=restore.restored?remembered.filter:"",
+    lastRange=restore.restored?remembered.lastRange:null;
   put(
     '<section class="wrap page availability-page"><div class="page-heading"><div>' +
     kicker(rlText("个人预约", "Personal bookings")) +
@@ -208,7 +225,7 @@ export async function renderAvailability(valid = () => true) {
     '</div></div><form id="schedule-form" novalidate>' +
     '<div class="availability-toolbar"><div><label>' + rlText("我的时区","My time zone") +
     '<select name="timezone">' + zones(draft.timezone) + '</select></label></div>' +
-    '<div class="actions"><button class="btn primary" type="submit">' + rlText("保存可用时间","Save availability") +
+    '<div class="actions"><button class="btn primary" type="submit"'+(conflict?" disabled":"")+'>' + rlText("保存可用时间","Save availability") +
     ic("check") + '</button><button id="discard-schedule" type="button" class="btn quiet">' +
     rlText("重新加载","Reload") + '</button></div><span id="availability-draft-status" class="hint" role="status"></span></div>' +
     errbox +
@@ -219,14 +236,37 @@ export async function renderAvailability(valid = () => true) {
     '</p></form></section>',
     rlText("可用时间","Availability"));
   const form = $("#schedule-form"), content = $("#availability-content");
-  const dirty = () => {
-    const status = $("#availability-draft-status");
-    if (status) status.textContent = rlText("尚未保存","Unsaved changes");
+  const status=$("#availability-draft-status");
+  const conflictText=(unsaved=true)=>unsaved
+    ?rlText("其他设备已更新可用时间。你的未保存编辑仍在，请重新加载最新设置后再保存。","Availability changed on another device. Your unsaved edits are kept; reload the latest settings before saving.")
+    :rlText("其他设备已更新可用时间，请重新加载最新设置。","Availability changed on another device. Reload the latest settings.");
+  const dirtyMessage=()=>conflict?conflictText():rlText("尚未保存","Unsaved changes");
+  const snapshot=(collectFields=true)=>{
+    if(collectFields)collect();
+    if(sameAvailability(draft,savedDraft))return null;
+    return {draft,baseline:savedDraft,view,selected,page,filter,lastRange};
   };
-  form.addEventListener("input", e => {
-    if (e.target.id === "exception-search") { e.stopPropagation(); return; }
-    dirty();
+  function syncDraft({message=null,collectFields=true}={}){
+    if(!valid()||!state.identityKnown||state.user?.id!==owner)return;
+    const value=snapshot(collectFields);
+    navigation?.saveAvailability(value);state.formTouched=!!value;
+    if(status)status.textContent=message??(value?dirtyMessage():conflict?conflictText(false):"");
+  }
+  state.captureDraft={owner,read:()=>{
+    if(!valid()||!form.isConnected)return null;
+    const value=snapshot();return value?{kind:"availability",value}:null;
+  }};
+  for(const type of ["input","change"])form.addEventListener(type,e=>{
+    // Query controls and disclosure state are not schedule edits.
+    e.stopPropagation();
+    if(e.target.id==="exception-search")return;
+    syncDraft();
   });
+  form.addEventListener("submit",e=>{
+    if(!conflict)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    focusVisible($("#discard-schedule"));
+  },true);
   const editor = () => $("[data-week],[data-exception]",content);
   function collect() {
     draft.timezone = form.elements.timezone.value;
@@ -296,7 +336,7 @@ export async function renderAvailability(valid = () => true) {
     const found=entries().findIndex(x=>x.index===index);
     page=Math.max(0,Math.floor(found/EXCEPTION_PAGE));
   }
-  function markEdited() { form.dispatchEvent(new Event("input",{bubbles:true})); }
+  function markEdited() { syncDraft({collectFields:false}); }
   function focusEditor() {
     const el=editor();
     if (el) {
@@ -351,11 +391,8 @@ export async function renderAvailability(valid = () => true) {
       draft.exceptions=result.exceptions;lastRange=null;selected=null;markEdited();drawContent();
       // Undoing a range must not mark an untouched schedule as unsaved.
       // Unrelated incomplete field edits still belong to the current draft.
-      try{
-        if(JSON.stringify(cleanAvailability(draft))===JSON.stringify(cleanAvailability(savedDraft))){
-          state.formTouched=false;$("#availability-draft-status").textContent=rlText("没有未保存的更改","No unsaved changes");
-        }
-      }catch{}
+      if(!conflict&&sameAvailability(draft,savedDraft))
+        syncDraft({message:rlText("没有未保存的更改","No unsaved changes")});
       focusVisible($("[data-add-range]",content));
       toast(result.skipped?rlText("已撤销范围更改；之后单独编辑的日期已保留。","Range changes undone. Later date edits were kept."):rlText("已撤销范围更改","Range changes undone"));return;
     }
@@ -416,16 +453,19 @@ export async function renderAvailability(valid = () => true) {
       const res=await api("/api/availability","PUT",payload);
       if(!valid())return;
       draft=structuredClone(res.schedule); savedDraft=structuredClone(draft); lastRange=null; selected=null; drawContent();
-      $("#availability-draft-status").textContent=rlText("已保存","Saved");
+      conflict=false;syncDraft({message:rlText("已保存","Saved")});
       toast(rlText("可用时间已保存","Availability saved"));
     } catch(e){
-      if(e.status===409&&e.code!=="account_context_changed")throw Error(rlText("其他设备已经改过可用时间。请重新加载，核对后再编辑。","Availability changed on another device. Reload and review it before editing."));
+      if(e.status===409&&e.code!=="account_context_changed"){
+        conflict=true;syncDraft();
+        throw Error(conflictText());
+      }
       throw e;
     } finally { for(const [control,wasDisabled] of prior) if(control.isConnected)control.disabled=wasDisabled; }
-  });
+  }, {submitDisabled:()=>conflict});
   $("#discard-schedule").onclick=async()=>{
     if(form.dataset.busy)return;
-    if(!(await confirmAction(rlText("重新加载可用时间？","Reload availability?"),rlText("本次未保存的编辑会被清除。","Unsaved changes will be discarded."),rlText("重新加载","Reload"))))return;
+    if(snapshot()&&!(await confirmAction(rlText("重新加载可用时间？","Reload availability?"),rlText("本次未保存的编辑会被清除。","Unsaved changes will be discarded."),rlText("重新加载","Reload"))))return;
     if(!valid()||form.dataset.busy||!viewDialogReady(form))return;
     form.dataset.busy="reload";form.setAttribute("aria-busy","true");
     const controls=$$("input,select,button",form).map(el=>[el,el.disabled]);
@@ -437,8 +477,8 @@ export async function renderAvailability(valid = () => true) {
       const latest=await api("/api/availability");
       if(valid()){
         draft=structuredClone(latest.schedule);savedDraft=structuredClone(draft);lastRange=null;form.elements.timezone.value=draft.timezone;
-        view="week";selected=null;page=0;filter="";drawContent();state.formTouched=false;formError(form,"");succeeded=true;
-        $("#availability-draft-status").textContent="";
+        conflict=false;view="week";selected=null;page=0;filter="";drawContent();formError(form,"");succeeded=true;
+        syncDraft();
         toast(rlText("已加载最新设置","Latest settings loaded"));
       }
     }catch(e){
@@ -446,9 +486,23 @@ export async function renderAvailability(valid = () => true) {
     }finally{
       delete form.dataset.busy;form.removeAttribute("aria-busy");
       controls.forEach(([el,previous])=>{if(el.isConnected)el.disabled=previous;});
+      if(succeeded&&valid())$('button[type="submit"]',form).disabled=false;
       if(live?.hasAttribute("data-form-status"))live.textContent="";
       if(succeeded&&valid()&&viewDialogReady(original)&&(document.activeElement===document.body||document.activeElement===original))focusVisible(original);
     }
   };
+  // A partially edited exception can sort into a different page or no
+  // longer match its old date filter. Keep that same open editor reachable
+  // rather than hiding the unfinished field after navigation.
+  if(restore.restored&&view==="exception"&&selected!==null){
+    if(!draft.exceptions[selected])selected=null;
+    else{
+      const found=entries().findIndex(item=>item.index===selected);
+      if(found<0)locate(selected);
+      else page=Math.floor(found/EXCEPTION_PAGE);
+    }
+  }
   drawContent();
+  if(restore.restored)syncDraft({message:conflict?conflictText():rlText("已恢复未保存的更改","Unsaved changes restored")});
+  else syncDraft();
 }

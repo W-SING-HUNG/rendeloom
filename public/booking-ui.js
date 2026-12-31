@@ -1,7 +1,7 @@
 import { t as rlText, publicLink, localizedValues } from "./i18n.js";
 import { reveal, revealSequence } from "./motion.js";
 import { createTimePickerState, mountTimePicker } from "./time-picker.js";
-import { focusVisible } from "./mobile-flow.js";
+import { focusVisible,keepDateStripFocus } from "./mobile-flow.js";
 import { createBookingDateJump,resetBookingDateJump,bookingDateNeedsReview,reviewBookingDateJump,bookingDateToggle,bookingDateForm,bindBookingDateJump } from "./booking-date-jump.js";
 import {
   $,
@@ -1102,6 +1102,7 @@ export async function renderBookingPage(id, valid = () => true) {
     }
     const dayStrip = $(".booking-days"),
       activeDay = $(".booking-days [aria-pressed=true]");
+    keepDateStripFocus(dayStrip);
     if (dayStrip && activeDay && dayStrip.scrollWidth > dayStrip.clientWidth) {
       dayStrip.scrollLeft = Math.max(
         0,
@@ -2034,6 +2035,7 @@ export async function renderBookingManage(id, valid = () => true) {
       });
       const strip = $(".move-panel .booking-days"),
         active = $(".move-panel .booking-days [aria-pressed=true]");
+      keepDateStripFocus(strip);
       if (strip && active && strip.scrollWidth > strip.clientWidth)
         strip.scrollLeft = Math.max(
           0,

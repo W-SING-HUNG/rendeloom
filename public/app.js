@@ -144,10 +144,20 @@ localizeDocument();
 document.addEventListener("rendeloom:language", localizeDocument);
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 const navMemory = new Map(), navDrafts = new Map();
-let draftOwner = null;
+let draftOwner = null, availabilityDraft = null;
+function preventAvailabilityLoss(event){
+  if(!availabilityDraft)return;
+  event.preventDefault();
+  event.returnValue="";
+}
+function setAvailabilityDraft(value){
+  availabilityDraft=value;
+  if(value)window.addEventListener("beforeunload",preventAvailabilityLoss);
+  else window.removeEventListener("beforeunload",preventAvailabilityLoss);
+}
 const accountKey = () => state.user?.id || null;
 function alignDraftOwner() {
-  if(draftOwner!==accountKey()) { navDrafts.clear(); draftOwner=accountKey(); }
+  if(draftOwner!==accountKey()) { navDrafts.clear();setAvailabilityDraft(null);draftOwner=accountKey(); }
 }
 function rememberNavigationDraft(entry,saved) {
   navDrafts.delete(entry);
@@ -159,6 +169,12 @@ function captureNavigationDraft() {
   const source=state.captureDraft;
   if(!source || source.owner!==accountKey())return;
   const draft=source.read();
+  if(state.path==="/availability"){
+    // This route edits one account profile rather than creating a new item.
+    // Keep only its latest dirty copy, regardless of the history entry.
+    if(state.identityKnown)setAvailabilityDraft(draft?.kind==="availability"?{owner:accountKey(),value:structuredClone(draft.value)}:null);
+    return;
+  }
   if(!draft) { navDrafts.delete(activeEntry);return; }
   rememberNavigationDraft(activeEntry,{owner:accountKey(),path:state.path,data:structuredClone(draft)});
 }
@@ -166,12 +182,25 @@ function draftAccess(entry,path,restore) {
   return {
     take(kind) {
       alignDraftOwner();
+      if(kind==="availability"){
+        if(path!=="/availability"||!state.identityKnown||!accountKey()||availabilityDraft?.owner!==accountKey())return null;
+        return structuredClone(availabilityDraft.value);
+      }
       if(!restore)return null;
       const saved=navDrafts.get(entry);
       navDrafts.delete(entry);
       return saved?.owner===accountKey() && saved.path===path && saved.data?.kind===kind ? saved.data.value : null;
     },
-    forget() { navDrafts.delete(entry); },
+    forget() {
+      navDrafts.delete(entry);
+      if(path==="/availability"&&availabilityDraft?.owner===accountKey())setAvailabilityDraft(null);
+    },
+    saveAvailability(value) {
+      alignDraftOwner();
+      if(path!=="/availability"||state.path!==path||activeEntry!==entry||!state.identityKnown||
+        !accountKey()||state.captureDraft?.owner!==accountKey())return;
+      setAvailabilityDraft(value?{owner:accountKey(),value:structuredClone(value)}:null);
+    },
     forgetUnsubmittedResponse(kind) {
       for(const [key,saved] of navDrafts)
         if(saved.owner===accountKey() && saved.path===path && saved.data.kind===kind &&
@@ -245,6 +274,7 @@ async function route({ initial = false, restore = null, historyReturn=false,iden
   releaseAccountOverlay({discard:true});
   state.formTouched = false;
   state.translateVote = null;
+  state.translateRoute=null;
   state.onAccountChanged=null;
   state.captureDraft=null;
   const token = ++state.generation,
@@ -259,6 +289,18 @@ async function route({ initial = false, restore = null, historyReturn=false,iden
     else state.responseTransfer.entry=activeEntry;
   }
   state.navigationDraft=draftAccess(activeEntry,path,historyReturn);
+  if(path==="/availability")state.translateRoute=async next=>{
+    if(!valid()||!state.identityKnown||!state.user)return false;
+    if($("#schedule-form")?.dataset.busy)return true;
+    captureNavigationDraft();
+    setLocale(next,{inPlace:true});
+    document.dispatchEvent(new Event("rendeloom:language"));
+    $("#foot")?.replaceChildren();
+    const translated=route(),generation=state.generation;
+    await translated;
+    if(state.generation===generation&&state.path==="/availability")$("#language-switch")?.focus({preventScroll:true});
+    return true;
+  };
   chrome();
   setAppShell(path, !!view?.private && state.identityKnown && !!state.user);
   main().setAttribute("aria-busy", "true");
@@ -350,7 +392,8 @@ async function route({ initial = false, restore = null, historyReturn=false,iden
       await signIn(valid);
     } else {
       errorPanel(e.message);
-      if((historyReturn && navDrafts.has(activeEntry)) || state.responseTransfer)
+      if((historyReturn && navDrafts.has(activeEntry)) || state.responseTransfer ||
+        (path==="/availability"&&availabilityDraft?.owner===accountKey()))
         $("#again").onclick=()=>route({restore,historyReturn});
     }
   } finally {

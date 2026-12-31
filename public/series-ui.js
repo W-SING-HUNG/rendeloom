@@ -128,9 +128,9 @@ export async function renderSeriesHome(valid) {
   if (!list) return;
   const filter = $("#series-filter"), search = $("#series-search"), summary = $("#series-result-summary");
   function draw(updateCounts = false) {
-    const q = search.value.trim().toLowerCase();
+    const q = search.value.trim().normalize("NFC").toLowerCase();
     const mode = filter.value;
-    const matched = series.filter((x) => x.title.toLowerCase().includes(q));
+    const matched = series.filter((x) => x.title.normalize("NFC").toLowerCase().includes(q));
     if (updateCounts) {
       filter.innerHTML = activityFilterOptions(matched);
       filter.value = mode;

@@ -37,7 +37,7 @@ npm start
 
 [390px 手机预约 · 选择日期](docs/screenshots/booking-mobile-date.png) · [直接前往日期](docs/screenshots/booking-date-jump-mobile-zh.png) · [选择时间](docs/screenshots/booking-mobile-select.png) · [确认资料](docs/screenshots/booking-mobile-confirm.png)
 
-[手机紧凑回应](docs/screenshots/vote-mobile.png) · [手机可用时间编辑](docs/screenshots/availability-mobile.png) · [手机邀约工作台](docs/screenshots/dashboard-mobile.png)
+[手机紧凑回应](docs/screenshots/vote-mobile.png) · [手机可用时间编辑](docs/screenshots/availability-mobile.png) · [平板恢复未保存的可用时间](docs/screenshots/availability-draft-tablet-zh.png) · [手机邀约工作台](docs/screenshots/dashboard-mobile.png)
 
 [手机生成私人回应转移链接](docs/screenshots/response-transfer-mobile-zh.webp) · [电脑确认接收](docs/screenshots/response-transfer-desktop-zh.webp)
 
@@ -51,7 +51,7 @@ npm start
 
 [电脑版批量选择日期与开始时间](docs/screenshots/candidate-batch-desktop-zh.webp) · [手机按日期查看完整候选](docs/screenshots/candidate-summary-mobile-zh.webp)
 
-同一网站适配手机、平板横竖屏及电脑。平板竖屏使用紧凑工作台导航，宽屏保留侧栏，触控与旋转布局保留正在填写的安排。 手机预约依次选择日期、可预约小时中的具体时刻，再确认资料。预约或改期时，点击日期范围即可直接前往指定日期，也可逐周浏览。时段只来自实际可用时间，返回更改会保留原输入。长候选回应使用紧凑的三态选择列表；每周时间和日期例外独立编辑、统一保存。日历可以直接查看选定日程，低频设置按需展开。
+同一网站适配手机、平板横竖屏及电脑。平板竖屏使用紧凑工作台导航，宽屏保留侧栏，触控与旋转布局保留正在填写的安排。 手机预约依次选择日期、可预约小时中的具体时刻，再确认资料。预约或改期时，点击日期范围即可直接前往指定日期，也可逐周浏览。时段只来自实际可用时间，返回更改会保留原输入；键盘浏览日期时，当前焦点完整可见。长候选回应使用紧凑的三态选择列表。每周时间和日期例外独立编辑、统一保存，同一标签页内切换功能或语言后可继续未保存的编辑。日历可以直接查看选定日程，低频设置按需展开。
 
 [834×1194 平板竖屏日历](docs/screenshots/tablet-portrait.png) · [1180×820 平板横屏团队空间](docs/screenshots/tablet-landscape.png)
 
@@ -83,7 +83,7 @@ npm start
 
 可在日历中创建私人只读订阅链接，将服务内已定安排提供给外部日历应用定期读取。默认只展示忙闲；若选择详细模式，也不会传出私人忙时段标题或来宾联系方式。外部日历通过文件对照、下载或主动读取该订阅，不会向网站写入日程。
 
-发起人的预约记录优先显示近期和进行中的会面，可切换到历史、已取消或全部，并按预约类型（包括保留历史的归档类型）及所显示时区的开始日期筛选。可按来宾姓名或联系方式搜索所选范围内的全部预约，无须逐页翻找；选“全部”可跨状态查找。在「统计」查看当前筛选下全部预约数量和已确认时长，按预约类型查找或分页查看明细，并下载本次统计的全部类型 CSV，不包含来宾资料。来宾用私人管理链接查看与操作；需要改期时，选择新的可用时间，成功前原预约保持不变。发起人可清除已结束或取消的预约中的来宾个人资料。
+发起人的预约记录优先显示近期和进行中的会面，可切换到历史、已取消或全部，并按预约类型（包括保留历史的归档类型）及所显示时区的开始日期筛选。可按来宾姓名或联系方式搜索所选范围内的全部预约，无须逐页翻找；选“全部”可跨状态查找。来宾、邀约和系列标题的搜索均识别规范等价的组合字符。在「统计」查看当前筛选下全部预约数量和已确认时长，按预约类型查找或分页查看明细，并下载本次统计的全部类型 CSV，不包含来宾资料。来宾用私人管理链接查看与操作；需要改期时，选择新的可用时间，成功前原预约保持不变。发起人可清除已结束或取消的预约中的来宾个人资料。
 
 ## 常用入口
 

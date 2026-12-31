@@ -300,6 +300,7 @@ export function chrome() {
     "</nav></div>";
   $("#language-switch").onclick = async () => {
     const next = locale() === "en" ? "zh" : "en";
+    if(state.translateRoute&&await state.translateRoute(next))return;
     const redraw = state.translateVote;
     if (redraw) {
       // A response belongs to its mounted poll; never persist it to switch languages.
@@ -695,7 +696,7 @@ export function formError(f, s) {
     }
   }
 }
-export function bindForm(f, fn) {
+export function bindForm(f, fn, { submitDisabled = () => false } = {}) {
   // Keep the live status outside the busy form so assistive technology can
   // receive updates while form descendants are temporarily unavailable.
   const status = document.createElement("span");
@@ -730,11 +731,11 @@ export function bindForm(f, fn) {
       delete f.dataset.busy;
       f.removeAttribute("aria-busy");
       if (b) {
-        b.disabled = false;
+        b.disabled = submitDisabled();
         b.replaceChildren(...nodes);
         // Native confirmation may return focus without scrolling its disabled
         // submitter fully into view. Restore only this still-current action.
-        if(f.isConnected&&b.isConnected&&f.contains(originalFocus)&&
+        if(!b.disabled&&f.isConnected&&b.isConnected&&f.contains(originalFocus)&&
            (document.activeElement===document.body||document.activeElement===b)&&viewDialogReady(b))
           focusVisible(b,{block:"nearest",blockMargin:8});
       }

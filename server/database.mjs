@@ -3,12 +3,46 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import {migrationFiles,migrationSource,recordedMigrations,verifyDatabaseSchema} from "./schema.mjs";
 
+const lockTimeout = 5000;
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+function openWal(path) {
+  // A journal-mode change can need an exclusive lock and SQLite may return
+  // SQLITE_BUSY without invoking its busy handler to avoid a lock upgrade
+  // deadlock. One PRAGMA can also encounter several locking events, restarting
+  // SQLite's busy timeout at each. Make only this setup non-waiting; release
+  // the contended connection and use one monotonic retry budget instead.
+  // Never replay a migration or an application write.
+  const deadline = performance.now() + lockTimeout;
+  let retryDelay = 20;
+  for (;;) {
+    let sqlite;
+    try {
+      sqlite = new DatabaseSync(path, {timeout: 0});
+      sqlite.exec("PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;");
+      sqlite.exec("PRAGMA busy_timeout=" + lockTimeout);
+      return sqlite;
+    } catch (error) {
+      sqlite?.close();
+      if (error.code !== "ERR_SQLITE_ERROR" || (Number(error.errcode) & 0xff) !== 5)
+        throw error;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw error;
+      // A short randomized backoff keeps simultaneous starters from retrying
+      // in lockstep without busy-spinning or extending the deadline.
+      const wait = retryDelay * (0.75 + Math.random() * 0.25);
+      Atomics.wait(pause, 0, 0, Math.min(wait, remaining));
+      if (performance.now() >= deadline) throw error;
+      retryDelay = Math.min(100, retryDelay * 2);
+    }
+  }
+}
+
 export function openDatabase(path = ":memory:") {
   if (path !== ":memory:")
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const sqlite = new DatabaseSync(path);
+  const sqlite = openWal(path);
   try{
-    sqlite.exec("PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;");
     const files = migrationFiles();
     const transaction = (mode, action) => {
       sqlite.exec("BEGIN " + mode);

@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.21.0
+
+- 在同一标签页内切换站内功能或语言后，返回可用时间可以继续未保存的编辑，包括日期范围、撤销选项和正在填写的日期。保存后生效；其他设备已更新时，保留当前编辑并提示重新加载最新设置。
+- 使用键盘浏览预约或改期日期时，横向日期列表会完整显示当前焦点，原选中日期保持不变。确认选择才会更改日期。
+- 搜索预约来宾、邀约和系列标题时，不同输入法或复制产生的规范等价字符可以找到相同内容。例如，同一个带重音的字母使用组合字符输入时仍可匹配；不同的重音继续区分。
+- 自托管 SQLite 多个进程同时启动遇到临时日志锁时，在现有等待期限内重试连接初始化；持续锁定仍返回相应错误，迁移与业务写入的事务机制保持不变。从 1.20.0 升级无需迁移数据库。
+
+### English
+
+- Continue unsaved availability edits after switching tools or languages within the same tab, including date-range changes, undo and the date being edited. Changes take effect on save. If another device updates the schedule, your unsaved edits remain visible and you are prompted to reload the latest settings before saving.
+- When navigating booking or rescheduling dates by keyboard, the horizontal date list keeps the focused date fully visible without changing the selection. Activate a date to choose it.
+- Guest, invitation and series searches match canonically equivalent text from different keyboards or pasted characters, such as the same accented letter entered with a combining mark. Distinct accents still matter.
+- Self-hosted SQLite retries connection initialization within the existing lock budget when simultaneous startups encounter a temporary journal lock. Persistent locks report a database error; migration and application-write transactions retain their existing behavior. Upgrading from 1.20.0 requires no database migration.
+
 ## 1.20.0
 
 - 预约和改期时，点击当前日期范围，选择发起人预约时区中的指定日期即可直接查看当天的可用时间，也可继续逐周浏览。当天没有可约时段时仍保留所选日期；连接中断后可重试，并保留已填写的资料。改期在确认新时间后生效，原预约仍沿用同一管理链接及日历标识。从 1.19.1 升级无需迁移数据库。

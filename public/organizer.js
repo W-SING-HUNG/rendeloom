@@ -103,8 +103,8 @@ export async function dashboard(valid = () => true) {
   $("#poll-space").innerHTML = rlText('<option value="all">所有空间</option><option value="">个人空间</option>', '<option value="all">All spaces</option><option value="">Personal space</option>') +
     spaces.map(([key, name]) => '<option value="' + esc(key) + '">' + esc(name) + '</option>').join("");
   function draw() {
-    const q = $("#search").value.trim().toLowerCase();
-    const visible = polls.filter((p) => p.title.toLowerCase().includes(q) && (space === "all" || (p.workspaceId || "") === space));
+    const q = $("#search").value.trim().normalize("NFC").toLowerCase();
+    const visible = polls.filter((p) => p.title.normalize("NFC").toLowerCase().includes(q) && (space === "all" || (p.workspaceId || "") === space));
     $("#filters").innerHTML=activityFilterOptions(visible,{currentValue:"all"});
     $("#filters").value=mode;
     const items = visible.filter((p) => activityMatches(p, mode));

@@ -74,6 +74,23 @@ export function bindCompactDisclosure(details, state, { motionSelector = "" } = 
   });
 }
 
+// Native focus scrolling can leave an already partially visible date at
+// the extreme edge of an overflow strip. Move only that strip, never the
+// page or the selected date, and do so immediately for keyboard users.
+export function keepDateStripFocus(strip){
+  if(!strip)return;
+  strip.addEventListener("focusin",event=>{
+    const day=event.target.closest?.("button.date-button");
+    if(!day||!day.matches(":focus-visible")||strip.scrollWidth<=strip.clientWidth)return;
+    const bounds=strip.getBoundingClientRect(),r=day.getBoundingClientRect();
+    const left=bounds.left+strip.clientLeft,right=left+strip.clientWidth,margin=4;
+    const delta=r.left<left+margin?r.left-left-margin:r.right>right-margin?r.right-right+margin:0;
+    if(!delta)return;
+    const next=Math.max(0,Math.min(strip.scrollWidth-strip.clientWidth,strip.scrollLeft+delta));
+    if(next!==strip.scrollLeft)strip.scrollTo({left:next,behavior:"instant"});
+  });
+}
+
 export function focusVisible(element, { block = "center", blockMargin = 0 } = {}) {
   if (!element?.isConnected || typeof element.focus !== "function") return false;
   if (element.tabIndex < 0 && !element.hasAttribute("tabindex"))

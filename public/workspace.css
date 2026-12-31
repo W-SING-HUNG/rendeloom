@@ -1183,6 +1183,8 @@ dialog[open]::backdrop {
   .date-button small {
     font-size: 10px;
   }
+  .booking-days:has(.date-button:focus-visible) { scroll-snap-type: none; }
+  .booking-days .date-button:focus-visible { outline-offset: -3px; }
   .suite-hero .blueprint .paper {
     padding-inline: 13px;
   }

@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: '24'
       - name: Exercise persisted sessions, backups, private paths, and calendar conflicts
-        run: node --test tests/restart.test.mjs tests/backup-command.test.mjs tests/deployment-path.test.mjs tests/owner-calendar-conflicts.test.mjs
+        run: node --test tests/restart.test.mjs tests/backup-command.test.mjs tests/deployment-path.test.mjs tests/owner-calendar-conflicts.test.mjs tests/sqlite-startup.test.mjs
       - run: npm run release:source
       - run: npm run build
       - run: npm run verify:downloads

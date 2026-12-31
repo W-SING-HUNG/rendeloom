@@ -665,7 +665,9 @@ export async function bookings(req, env, ctx) {
       const body=await readJSON(req,{maxBytes:1024});
       if(Object.keys(body).length!==1||typeof body.guestSearch!=="string"||body.guestSearch.length>128)
         invalid("预约筛选格式不正确。");
-      const terms=[...new Set(body.guestSearch.trim().split(/\s+/u).filter(Boolean))];
+      // Guest fields are stored in NFC. Validate the original query length
+      // before normalizing so the input boundary and literal matching remain.
+      const terms=[...new Set(body.guestSearch.normalize("NFC").trim().split(/\s+/u).filter(Boolean))];
       if(!terms.length)invalid("预约筛选格式不正确。");
       rules.push("anonymized_at IS NULL");
       // Match literal substrings, including %, _ and apostrophes. Every term
