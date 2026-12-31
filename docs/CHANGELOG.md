@@ -1,5 +1,13 @@
 # 版本说明 / Release notes
 
+## 1.19.1
+
+- 维护版本：将候选修订和过期检查与其余日程浏览器检查分为两个独立运行的任务，保留原有检查及时间限制，两个任务均通过才完成日程验证。产品功能及数据库结构不变，从 1.19.0 升级无需迁移。
+
+### English
+
+- Maintenance release: candidate revision and expiry checks run independently of the remaining scheduling browser checks, retaining the existing checks and time limits. Both tasks must pass for scheduling verification to succeed. Application functionality and database schema are unchanged; upgrading from 1.19.0 requires no migration.
+
 ## 1.19.0
 
 - 已登录的参与者在回应单次邀约或系列计划时，可主动「核对站内日程」。与本人 RendeLoom 日程重叠的候选时间会单独标记，折叠的已回应时段也显示冲突数量并可主动定位查看；结果不会改变已选意向或向其他参与者展示。原免登录回应和本地日历文件核对仍可正常使用。从 1.18.0 升级无需迁移数据库。
