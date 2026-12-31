@@ -30,7 +30,7 @@ const pack = async (file) => {
     m;
   while ((m = matcher.exec(source))) {
     const dep = resolve(dirname(file), m[2]);
-    if (!dep.startsWith(resolve(root, "src") + sep))
+    if (!dep.startsWith(resolve(root, "src") + sep) && dep !== resolve(root,"public/iana-clock.js"))
       throw new Error("Only local source modules may be bundled.");
     const label = await pack(dep);
     s +=

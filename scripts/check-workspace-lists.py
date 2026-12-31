@@ -89,7 +89,7 @@ with TemporaryDirectory(prefix="rendeloom-lists-") as directory:
                     def seed(start,count):
                         with sqlite3.connect(db) as sql:
                             for i in range(start,start+count):
-                                t=1800000000000+i*4000000
+                                t=int(datetime.now(timezone.utc).timestamp()*1000)+86400000+i*4000000
                                 sql.execute("INSERT INTO bookings (id,type_id,owner_id,key_hash,title,timezone,start_ms,end_ms,busy_start,busy_end,guest_name,guest_contact,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(token_hex(16),type_id,user,token_hex(24),"Session "+str(i),"UTC",t,t+1800000,t,t+1800000,"Reader","reader@example.test",now))
                     seed(0,50)
                     visit("bookings")
@@ -100,7 +100,7 @@ with TemporaryDirectory(prefix="rendeloom-lists-") as directory:
                     page.locator("#next-bookings").focus()
                     page.keyboard.press("Enter")
                     expect(page.locator(".work-list-row")).to_have_count(1)
-                    assert page.locator(".work-list-row").inner_text().startswith("Session 0")
+                    assert page.locator(".work-list-row").inner_text().startswith("Session 50")
                     assert page.locator("#next-bookings").is_disabled()
                     assert page.locator("#prev-bookings").evaluate("e=>e===document.activeElement")
                     page.keyboard.press("Enter")

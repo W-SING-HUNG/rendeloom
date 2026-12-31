@@ -27,26 +27,37 @@ export function ownerConflictFree(
     `NOT EXISTS(SELECT 1 FROM ${s.from} WHERE ${s.where} AND ${s.start}<${end} AND ${s.end}>${start})`
   ).join("\n AND ");
 }
-function previewSQL(){
-  // Materialize one bounded candidate set and one owner's matching
-  // intervals. CROSS JOIN retains the owner-indexed scan order, rather
-  // than scanning unrelated owners' history for every candidate.
+// The read path evaluates all candidates against a single owner/time window.
+// Mutation guards above remain authoritative at commit time. Both CTE inputs
+// are fixed SQL expressions supplied by this module, never request strings.
+function batchConflictSQL(proposed,scope) {
   const sources=occupancySources("scope_owner.id").map(s=>
     `SELECT ${s.start} AS s,${s.end} AS e FROM scope scope_owner CROSS JOIN ${s.from}
       WHERE ${s.where} AND ${s.start}<scope_owner.hi AND ${s.end}>scope_owner.lo`
   ).join("\n UNION ALL ");
   return `SELECT * FROM (WITH
-    proposed AS MATERIALIZED(
-      SELECT CAST(key AS INTEGER) AS idx, CAST(json_extract(value,'$.start') AS INTEGER) AS start,
-        CAST(json_extract(value,'$.end') AS INTEGER) AS end FROM json_each(?)),
-    scope AS MATERIALIZED(
-      SELECT u.id,min(r.start) AS lo,max(r.end) AS hi FROM users u CROSS JOIN proposed r WHERE u.id=? GROUP BY u.id),
+    proposed AS MATERIALIZED(${proposed}),
+    scope AS MATERIALIZED(${scope}),
     busy AS MATERIALIZED(${sources})
-    SELECT r.idx,EXISTS(SELECT 1 FROM busy b WHERE b.s<r.end AND b.e>r.start) AS conflict
+    SELECT r.idx,r.id,EXISTS(SELECT 1 FROM busy b WHERE b.s<r.end AND b.e>r.start) AS conflict
     FROM proposed r CROSS JOIN scope ORDER BY r.idx)`;
 }
+const previewSQL=batchConflictSQL(
+  `SELECT CAST(key AS INTEGER) AS idx,NULL AS id,CAST(json_extract(value,'$.start') AS INTEGER) AS start,
+    CAST(json_extract(value,'$.end') AS INTEGER) AS end FROM json_each(?)`,
+  `SELECT u.id,min(r.start) AS lo,max(r.end) AS hi FROM users u CROSS JOIN proposed r WHERE u.id=? GROUP BY u.id`
+);
+const eventReadSQL=Object.fromEntries(["polls","series"].map(table=>{
+  const start=utcSQL("json_extract(c.value,'$.start')");
+  return [table,batchConflictSQL(
+    `SELECT CAST(c.key AS INTEGER) AS idx,json_extract(c.value,'$.id') AS id,event.owner_id,
+      ${start} AS start,${start}+event.duration*60000 AS end
+     FROM ${table} event CROSS JOIN json_each(event.slots) c WHERE event.id=?`,
+    `SELECT owner_id AS id,min(start) AS lo,max(end) AS hi FROM proposed GROUP BY owner_id`
+  )];
+}));
 export async function previewConflicts(db,owner,intervals){
-  const rows=(await db.prepare(previewSQL()).bind(JSON.stringify(intervals),owner).all()).results||[];
+  const rows=(await db.prepare(previewSQL).bind(JSON.stringify(intervals),owner).all()).results||[];
   return rows.map(row=>Boolean(row.conflict));
 }
 export function conflictFree(alias, start, end) {
@@ -67,14 +78,6 @@ export function seriesConflictFree() {
 export async function blockedEventSlots(db, table, id) {
   if (!["polls", "series"].includes(table))
     throw Error("Unsupported calendar owner");
-  const start = utcSQL("json_extract(proposed.value,'$.start')");
-  const end = "(" + start + "+" + table + ".duration*60000)";
-  const rows = await db
-    .prepare(
-      `SELECT json_extract(proposed.value,'$.id') AS id FROM ${table} JOIN json_each(${table}.slots) proposed
- WHERE ${table}.id=? AND NOT(${conflictFree(table, start, end)})`,
-    )
-    .bind(id)
-    .all();
-  return (rows.results || []).map((r) => r.id);
+  const {results}=await db.prepare(eventReadSQL[table]).bind(id).all();
+  return (results||[]).filter(row=>row.conflict).map(row=>row.id);
 }

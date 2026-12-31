@@ -35,7 +35,7 @@ def run(browser, origin, db, lang, width, height):
         "bufferBefore":0,"bufferAfter":0,"minNotice":0,"horizonDays":14,"dailyLimit":0,"active":True})["type"]["id"]
     with sqlite3.connect(db) as con:
         for i in range(51):
-            t=1800000000000+i*4000000
+            t=int(time.time()*1000)+86400000+i*4000000
             con.execute("INSERT INTO bookings (id,type_id,owner_id,key_hash,title,timezone,start_ms,end_ms,busy_start,busy_end,guest_name,guest_contact,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (token_hex(16),typ,user,token_hex(24),"Session "+str(i),"UTC",t,t+1800000,t,t+1800000,
                 "Reader","reader@example.test",datetime.now(timezone.utc).isoformat()))
@@ -46,7 +46,7 @@ def run(browser, origin, db, lang, width, height):
     visit()
     held = []
     page.route(PATTERN, lambda route:held.append(route))
-    def request(selector, count, active="all"):
+    def request(selector, count, active="upcoming"):
         action=page.locator(selector)
         # Deliberately use the keyboard even with an emulated touch viewport.
         action.focus()
@@ -63,7 +63,7 @@ def run(browser, origin, db, lang, width, height):
         assert page.locator(".work-list-row").count()==count
         assert page.locator("[data-book-status]:enabled,#prev-bookings:enabled,#next-bookings:enabled").count()==0
         return held.pop()
-    def state(selector,count,active="all"):
+    def state(selector,count,active="upcoming"):
         action=page.locator(selector)
         expect(action).to_be_enabled()
         expect(page.locator("#booking-list-status")).to_have_text("")

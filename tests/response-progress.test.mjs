@@ -31,6 +31,8 @@ test("quick answers only appear on long ballots and never select or submit on re
   assert.doesNotMatch(responseProgress(make(6),{}),/data-ballot-tools/);
   const long=responseProgress(make(7),{});
   assert.match(long,/data-fill-options/);
+  assert.equal((long.match(/type="button" data-fill-end/g)||[]).length,1);
+  assert.doesNotMatch(responseProgress(make(6),{}),/data-fill-end/);
   for (const value of ["yes","maybe","no"])
     assert.match(long,new RegExp('type="button" data-fill="' + value + '"'));
   assert.doesNotMatch(long,/type="submit"|checked/);

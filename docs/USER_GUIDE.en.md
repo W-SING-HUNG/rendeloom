@@ -12,7 +12,7 @@ To organize actual events, create an account. Keep the recovery code displayed a
 
 ## 2. Invite a group and confirm a time
 
-1. Choose **Create a poll / 发起邀约**, supply an event title, choose a duration and time zone, and enter at least two candidate times. Location and a short description are optional. Use **Add multiple dates / 批量添加** to choose several dates and exact start times together. Review the number of new candidates and the add or replace choice before applying. A long list can be summarized by date; select a day to edit its exact times, or undo the most recent batch. The calendar summary checks existing appointments and their buffers, confirmed activities and private busy blocks in your own RendeLoom calendar. You can adjust or continue with the suggested times.
+1. Choose **Create a poll / 发起邀约**, supply an event title, choose a duration and time zone, and enter at least two candidate times. Location and a short description are optional. Use **Add multiple dates / 批量添加** to choose several dates and exact start times together. Review the number of new candidates and the add or replace choice before applying. A long list can be summarized by date; select a day to edit its exact times, or undo the most recent batch. The calendar summary checks existing appointments and their buffers, confirmed activities and private busy blocks in your own RendeLoom calendar. You can adjust or continue with the suggested times. Use **Compare time zones / 对照时区** to compare an existing candidate or try another start time in up to eight regions. Adjust working days and hours for each region, including shifts that cross midnight. The comparison uses the dates and clocks that apply to the meeting. Select **Add this time** to put a new candidate on the invitation.
 2. Share the invitation link. Guests do not need an account. They enter a display name and respond to each candidate:
 
    | Button | Meaning |
@@ -21,7 +21,7 @@ To organize actual events, create an account. Keep the recovery code displayed a
    | 待定 | I might be able to attend. |
    | 不方便 | I cannot attend. |
 
-   For a longer invitation, use the fill option above the list to apply one answer to the remaining times. You can still change individual answers or undo the fill. Save when your choices are ready.
+   For a longer invitation, use the fill option above the list to apply one answer to the remaining times. You can still change individual answers or undo the fill. When answering one time at a time, use the progress area to find the first unanswered time or go directly to the existing Save response button. Save when your choices are ready.
 
 3. In the results view (**Results / 时段汇总**), compare the number of responses. If a particular member must attend, the organizer can mark that respondent as required under management (**Manage / 管理**). The ranking first reduces conflicts and uncertainty for required members, then considers the group as a whole. A person who has not responded is not automatically counted as unavailable.
 4. Confirm a time. The same invitation link shows the confirmed appointment and lets attendees download an `.ics` file. If the plan changes, the organizer can reopen the event and share the updated result.
@@ -62,7 +62,7 @@ Open a space to find its current events or view archived events. Only people wit
 
 - **Availability / 可用时间** (`/availability`): choose the correct time zone, edit a weekday or find specific dates, and save all weekly windows and exceptions together. Use **Set a date range** for a holiday or a temporary schedule. Choose all days or Monday to Friday, and review how many dates will change. Existing date-specific hours are kept by default. Apply the change to the draft, then save, or undo it before saving.
 - **Booking links / 预约链接** (`/appointment-types`): create a booking type, set meeting length, step, buffers, minimum notice, booking horizon and daily limit. If your first booking link creates a default availability profile, it uses the time zone you selected; an existing profile is not changed.
-- **Bookings / 预约记录** (`/bookings`): view confirmed and cancelled appointments. A public booking link reveals the available time slots, not the other appointments or private event details.
+- **Bookings / 预约记录** (`/bookings`): start with upcoming meetings, including those in progress. Switch to past, cancelled or all. Filter by booking type, including archived types with records, and by start date in the displayed time zone (both date boundaries are inclusive). Returning from a booking opens the previous filtered list. Choose Refresh to see the latest results. A public booking link reveals the available time slots, not the other appointments or private event details.
 
 A guest selects an available time and enters a name, contact information and optional note. The confirmed page provides a private management link. Keep that link private. It is the guest's way to see, cancel or change the appointment and download its calendar record. If the internet connection is interrupted during submission, return to the same booking link in the original browser and choose **Check for existing booking / 检查已有预约**.
 

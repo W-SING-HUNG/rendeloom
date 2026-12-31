@@ -1,27 +1,8 @@
+import { wallString, canonicalZone, offsetAt, offsetSpans, wallInstants as resolveWall } from "../public/iana-clock.js";
 import { fail } from "./http.mjs";
 
 const DAY = 86400000;
-const fmtCache = new Map();
 const invalid = (message) => fail(400, message);
-const fmt = (zone) => {
-  if (!fmtCache.has(zone)) {
-    if (fmtCache.size >= 64) fmtCache.clear();
-    fmtCache.set(
-      zone,
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: zone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23",
-      }),
-    );
-  }
-  return fmtCache.get(zone);
-};
 export function zoneName(value) {
   if (
     typeof value !== "string" ||
@@ -31,32 +12,11 @@ export function zoneName(value) {
   )
     invalid("请选择有效的时区。");
   try {
-    return fmt(value).resolvedOptions().timeZone;
+    return canonicalZone(value);
   } catch {
     invalid("请选择有效的时区。");
   }
 }
-const wallString = (ms, z) => {
-  if (z === "UTC") return new Date(ms).toISOString().slice(0, 19);
-  const p = Object.fromEntries(
-    fmt(z)
-      .formatToParts(ms)
-      .map((x) => [x.type, x.value]),
-  );
-  return (
-    p.year +
-    "-" +
-    p.month +
-    "-" +
-    p.day +
-    "T" +
-    p.hour +
-    ":" +
-    p.minute +
-    ":" +
-    p.second
-  );
-};
 export const dateAt = (ms, z) => wallString(ms, z).slice(0, 10);
 export const localWall = (ms, z) => wallString(ms, z);
 export function dateEpoch(s) {
@@ -74,22 +34,7 @@ export function dateEpoch(s) {
 }
 export const plusDate = (date, n) =>
   new Date(dateEpoch(date) + n * DAY).toISOString().slice(0, 10);
-const offsetAt = (ms, zone) =>
-  zone === "UTC"
-    ? 0
-    : Date.parse(wallString(ms, zone) + "Z") - Math.floor(ms / 1000) * 1000;
-export function wallInstants(wall, zone) {
-  const t = Date.parse(wall + "Z");
-  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 19) !== wall)
-    return [];
-  const offsets = new Set(
-    [-48, -24, 0, 24, 48].map((h) => offsetAt(t + h * 3600000, zone)),
-  );
-  return [...offsets]
-    .map((off) => t - off)
-    .filter((m) => wallString(m, zone) === wall)
-    .sort((a, b) => a - b);
-}
+export const wallInstants = resolveWall;
 export const mergeIntervals = (ranges) => {
   const out = [];
   for (const r of ranges
@@ -108,28 +53,7 @@ function zoneSegments(date, zone, offsetLookup) {
     begin = wall - 36 * 3600000,
     end = wall + 60 * 3600000;
   if (zone === "UTC") return [{ a: begin, b: end, offset: 0 }];
-  const out = [];
-  let left = begin,
-    offset = offsetLookup(begin),
-    piece = begin;
-  for (let right = begin + 3600000; right <= end; right += 3600000) {
-    const next = offsetLookup(right);
-    if (next !== offset) {
-      let lo = Math.floor(left / 1000),
-        hi = Math.floor(right / 1000);
-      while (hi - lo > 1) {
-        const mid = Math.floor((hi + lo) / 2);
-        if (offsetLookup(mid * 1000) === offset) lo = mid;
-        else hi = mid;
-      }
-      out.push({ a: piece, b: hi * 1000, offset });
-      piece = hi * 1000;
-      offset = next;
-    }
-    left = right;
-  }
-  out.push({ a: piece, b: end, offset });
-  return out;
+  return offsetSpans(begin,end,offsetLookup);
 }
 export function mapWall(segments, start, end) {
   return mergeIntervals(

@@ -28,6 +28,7 @@ jobs:
         run: |
           python scripts/check-workspace-lists.py
           python scripts/check-booking-list-feedback.py
+          python scripts/check-booking-admin.py
       - name: Run the responsive matrix
         run: python scripts/check-viewport.py
       - name: Run the bilingual user journey matrix
@@ -102,7 +103,9 @@ jobs:
       - name: Check candidate calendar previews and account changes
         run: python scripts/check-calendar-candidates.py
       - name: Check bulk candidate selection, editing and keyboard navigation
-        run: python scripts/check-candidate-batch.py
+        run: |
+          python scripts/check-candidate-batch.py
+          python scripts/check-zone-planner.py
       - name: Check calendar navigation and date selection
         run: python scripts/check-calendar-navigation.py
       - name: Check date-range availability and published booking slots

@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.15.0
+
+- 发起多人邀约或系列计划时，可以对照最多八个地区的当地时间和自定义工作时段。考虑跨午夜、不同日期及夏令时的变化；合适的时间可直接加入候选。
+- 较长的回应可定位到首个未选时段；全部选好后，可直接前往原保存按钮。
+- 预约记录先显示近期及进行中的会面，并可切换到历史、已取消或全部。支持按预约类型和显示时区的开始日期筛选；查看详情后返回可继续原列表。
+- 活动详情的候选时段共用一次对应时间范围的日程冲突查询，减少重复读取；确认时仍按最新安排核对。网站与服务共用当地时钟换时计算。从 1.14.0 升级无需迁移数据库。
+
+### English
+
+- Compare local meeting times and chosen working hours in up to eight regions when creating a group poll or series. The comparison handles overnight working hours, date differences and daylight saving changes. Add a suitable time directly to the candidates.
+- On longer ballots, jump to the first unanswered time, or go directly to the existing save button once all choices are made.
+- Booking records show upcoming and in-progress meetings first, with past, cancelled and all views. Filter by booking type and the local start date in the displayed time zone; return from a booking to the previous list.
+- Event details check candidate conflicts against one relevant time-window read, reducing repeated work. Confirmation still checks the latest commitments. Browser and server share the local clock transition calculation. Upgrading from 1.14.0 requires no database migration.
+
 ## 1.14.0
 
 - 设置假期或临时营业时间时，可以一次选择整段日期，也可以只选其中的工作日。应用前可预览变更；原有的单日安排默认保留。撤销最近一次批量设置，不会覆盖后来单独修改的日期。

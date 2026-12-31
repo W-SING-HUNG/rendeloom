@@ -115,6 +115,21 @@ test("preview uses the same half-open occupied intervals as confirmed group plan
   assert.deepEqual((await preview(owner,a,items,5)).conflicts,expected);
   assert.deepEqual((await preview(other,b,items,5)).conflicts,items.map(()=>false));
   assert.deepEqual((await preview(owner,a,[at(base,0)],1440)).conflicts,[true]);
+  // Real organizer and guest detail routes must agree with a separate
+  // planning preview without publishing the owner's private conflicts.
+  const details=[];
+  for(const table of ["polls","series"]){
+    const endpoint="/api/"+table,kind=table==="polls"?"poll":"series";
+    const created=(await owner(endpoint,"POST",{title:"Proposed dates",timezone:"UTC",duration:5,
+      slots:items,...(kind==="series"?{sessionCount:2}:{})},201)).body;
+    const route=endpoint+"/"+(created.id||created.poll.id);
+    const view= (await owner(route)).body;
+    const expectedIDs=view[kind].slots.filter(s=>expected[items.indexOf(s.start)]).map(s=>s.id);
+    assert.deepEqual(view.blockedSlots,expectedIDs);
+    assert.equal("blockedSlots" in (await guest(route)).body,false);
+    assert.equal("blockedSlots" in (await other(route)).body,false);
+    details.push(route);
+  }
   // Pick the next actual autumn clock fold in either hemisphere, keeping
   // this fixture inside the same 366-day future bound on every CI date.
   const year=new Date().getUTCFullYear(),folds=[];
@@ -150,6 +165,7 @@ test("preview uses the same half-open occupied intervals as confirmed group plan
   await owner("/api/busy-blocks/"+recurring.id,"DELETE",{version:recurring.version});
   assert.deepEqual((await preview(owner,a,items,5)).conflicts,items.map(()=>false));
   await compare(a.id);
+  for(const route of details)assert.deepEqual((await owner(route)).body.blockedSlots,[]);
 });
 
 test("a successful planning preview cannot bypass a later atomic finalization conflict",async t=>{

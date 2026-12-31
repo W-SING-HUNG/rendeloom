@@ -2043,3 +2043,45 @@ html:lang(zh-CN) .suite-hero .hero-copy h1 { letter-spacing:-.04em; }
   .availability-range-dialog { padding:1rem; }
   .availability-range-dialog .range-dates { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Booking administration: a compact list first, with optional query controls. */
+.booking-records-tools {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+}
+.booking-records-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; }
+.booking-records-heading h1 { margin:0; }
+.booking-records-heading .btn { min-height:44px; font-size:.88rem; }
+.booking-records-page .page-heading p { margin-top:8px; }
+body.workbench .booking-records-page .page-heading { margin-bottom:16px; }
+.booking-filter-wrap { position:relative; margin-top:10px; }
+.booking-filter-wrap #refresh-bookings { position:absolute; right:0; top:0; min-height:44px; }
+.booking-records-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:max-content; }
+.booking-records-tabs button { min-width:44px; min-height:44px; padding-inline:12px; }
+.booking-records-tools details { margin:0; }
+.booking-records-tools details > summary { margin-right:106px; max-width:240px; }
+.booking-records-tools summary {
+  min-height:44px; padding:6px 0; display:flex; align-items:center; justify-content:space-between;
+  gap:10px; list-style:none; cursor:pointer; font-weight:650; font-size:14px;
+}
+.booking-records-tools summary::-webkit-details-marker { display:none; }
+.booking-records-tools details[open] > summary > .ico { transform:rotate(180deg); }
+.booking-records-tools summary > span { display:flex; align-items:center; gap:8px; }
+.booking-records-tools .filter-count { color:var(--muted); font-size:12px; font-weight:600; border-radius:5px; padding:2px 6px; background:#e9eef2; }
+.booking-filter-fields { display:grid; grid-template-columns:minmax(0,20rem) repeat(2,minmax(0,13rem)); gap:12px; }
+.booking-filter-fields label { min-width:0; }
+.booking-filter-fields input,.booking-filter-fields select { min-width:0; width:100%; }
+.booking-records-tools form > .hint { margin-block:5px 12px; }
+.booking-filter-actions { flex-wrap:wrap; gap:8px; align-items:center; }
+.booking-filter-actions .btn { min-height:44px; }
+.booking-filter-actions .hint { margin:0; }
+.booking-filter-summary,.booking-records-description { font-size:13px; color:var(--muted); line-height:1.5; overflow-wrap:anywhere; margin-block:5px 0; }
+.booking-filter-summary { color:var(--ink); }
+@media (max-width:600px) {
+  .booking-records-tabs { width:100%; }
+  .booking-records-tabs button { font-size:13px; padding-inline:3px; }
+  .booking-records-heading .btn { padding-inline:9px; }
+  .booking-filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .booking-filter-type { grid-column:1 / -1; }
+}

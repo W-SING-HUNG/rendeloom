@@ -1,3 +1,4 @@
+import { wallInstants } from "./iana-clock.js";
 export { publicLink } from "./i18n.js";
 import { t, locale, setLocale, localizedLink, explicitLocale } from "./i18n.js";
 import { reveal, cancelMotion } from "./motion.js";
@@ -97,6 +98,11 @@ const aliases = {
   "Asia/Shanghai": ["北京 / 上海", "Beijing / Shanghai"],
   "Asia/Hong_Kong": ["香港", "Hong Kong"],
   "Asia/Taipei": ["台北", "Taipei"],
+  "Asia/Kathmandu": ["加德满都", "Kathmandu"],
+  "Asia/Katmandu": ["加德满都", "Kathmandu"],
+  "Australia/Lord_Howe": ["豪勋爵岛", "Lord Howe Island"],
+  "Pacific/Chatham": ["查塔姆群岛", "Chatham Islands"],
+  "Pacific/Apia": ["阿皮亚", "Apia"],
   "Asia/Tokyo": ["东京", "Tokyo"],
   "Asia/Singapore": ["新加坡", "Singapore"],
   "Asia/Kolkata": ["新德里", "New Delhi"],
@@ -120,10 +126,11 @@ export function zones(z = TZ, {shortAlias=false} = {}) {
   try {
     more = Intl.supportedValuesOf("timeZone");
   } catch {}
-  // Use a single India entry, preserving the exact IANA ID of saved settings.
+  // Keep one entry per city while preserving saved IANA aliases.
   const india = z === "Asia/Calcutta" ? z : "Asia/Kolkata";
+  const nepal = z === "Asia/Katmandu" ? z : "Asia/Kathmandu";
   return [...new Set([z, TZ, ...Object.keys(aliases), ...more]
-    .map(id => id === "Asia/Calcutta" || id === "Asia/Kolkata" ? india : id))]
+    .map(id => id === "Asia/Calcutta" || id === "Asia/Kolkata" ? india : id === "Asia/Katmandu" || id === "Asia/Kathmandu" ? nepal : id))]
     .map((v) => {
       const full=zoneLabel(v), alias=aliases[v];
       let label=full;
@@ -164,40 +171,7 @@ export function wallToISO(date, time, zone) {
   const wall = Date.parse(date + "T" + time + ":00Z");
   if (!Number.isFinite(wall))
     throw wallTimeError("invalid_wall_date", "日期格式无效。", "Enter a valid date.");
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: zone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
-  const timezoneOffset = (t) => {
-    const q = Object.fromEntries(
-      fmt.formatToParts(t).map((x) => [x.type, x.value]),
-    );
-    return (
-      Date.parse(
-        q.year +
-          "-" +
-          q.month +
-          "-" +
-          q.day +
-          "T" +
-          q.hour +
-          ":" +
-          q.minute +
-          ":00Z",
-      ) - t
-    );
-  };
-  let offsets = new Set(
-    [-36, 0, 36].map((h) => timezoneOffset(wall + h * 3600000)),
-  );
-  let possible = [...offsets]
-    .map((o) => wall - o)
-    .filter((t) => localDate(t, zone) === date && clock(t, zone) === time);
+  const possible = wallInstants(date+"T"+time+":00",zone);
   if (possible.length !== 1)
     throw possible.length
       ? wallTimeError("ambiguous_wall_time",

@@ -13,7 +13,11 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME = os.environ.get('CHROME_BIN') or shutil.which('google-chrome') or shutil.which('chromium')
-PROFILES = ((390, 844, True), (834, 1194, True), (1440, 900, False))
+PROFILES = ((320, 720, True), (390, 844, True), (834, 1194, True), (1440, 900, False))
+HIT = '''e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));}'''
+FOCUSED = 'e=>e===document.activeElement'
+
+
 def main():
     assert CHROME, 'Set CHROME_BIN to an installed Chromium executable.'
     with TemporaryDirectory(prefix='rendeloom-ballot-') as tmp:
@@ -73,6 +77,12 @@ def main():
                                     page.screenshot(path=str(Path(folder)/(f'{w}-{step}.png')))
                             accelerated(page,form,rows,press,shot,progress,n,kind,lang,context,base,id,w,writes,errors)
                             context.close()
+                            # Complete a hand-entered response with an earlier time left
+                            # unanswered; no bulk history exists for this participant.
+                            if (kind=='polls' and w<=390) or (kind=='series' and w>=834):
+                                c=b.new_context(locale=lang,timezone_id='Asia/Shanghai',viewport={'width':w,'height':h},is_mobile=touch,has_touch=touch)
+                                manual(c,base,route,id,kind,n,lang,w,touch)
+                                c.close()
                     owner.close()
                 b.close()
         finally:
@@ -87,6 +97,11 @@ def accelerated(page,form,rows,press,shot,progress,n,kind,lang,context,base,id,w
     form.locator('[name=name]').fill('Cameron')
     # Filling is a local choice; no hidden default and no automatic submission.
     assert form.locator('input:checked').count()==1
+    assert finish.inner_text().strip()==('查找未选时段' if lang=='zh' else 'Next unanswered')
+    press(finish)
+    first_unanswered=rows.nth(1).locator('input[value=yes]')
+    assert first_unanswered.evaluate(FOCUSED) and not first_unanswered.is_checked()
+    assert form.locator('input:checked').count()==1 and not writes
     press(summary)
     shot('choices')
     for btn in options.locator('button').all():
@@ -145,7 +160,7 @@ def accelerated(page,form,rows,press,shot,progress,n,kind,lang,context,base,id,w
     assert held
     name=form.locator('[name=name]')
     assert name.is_disabled() and rows.first.locator('[value=no]').is_disabled()
-    assert progress.locator('[data-fill-undo]').is_disabled() and zone.is_disabled()
+    assert progress.locator('[data-fill-undo]').is_disabled() and finish.is_disabled() and zone.is_disabled()
     assert len(writes)==1
     held.pop().abort()
     form.locator('button[type=submit]:enabled').wait_for(state='attached')
@@ -165,6 +180,83 @@ def accelerated(page,form,rows,press,shot,progress,n,kind,lang,context,base,id,w
     page.reload()
     form.wait_for()
     assert not undo.is_visible() and form.locator('input:checked').count()==n
-    print('Verified',lang,kind,w,'rows',n,'one save',flush=True)
+    assert finish.is_visible() and form.locator('button[type=submit]').count()==1
+    # Edit a single early answer on a previously saved (not batch-filled)
+    # response. The shared navigation takes focus to the original save action.
+    rows.first.locator('label.no').click()
+    assert finish.inner_text().strip()==('前往保存' if lang=='zh' else 'Go to save')
+    if w<=390: assert finish.evaluate(HIT),(kind,lang,w,'navigation is not reachable after editing first row')
+    assert len(writes)==2
+    press(finish)
+    assert submit.evaluate(FOCUSED) and submit.evaluate(HIT)
+    # Both navigation and inputs remain locked during a failed save. The
+    # locally changed choice survives; the server still has the previous one.
+    page.route(pattern,hold)
+    submit.press('Enter')
+    form.locator('button[type=submit]:disabled').wait_for(state='attached')
+    for _ in range(200):
+        if held:break
+        page.wait_for_timeout(10)
+    assert held and finish.is_disabled()
+    held.pop().abort()
+    form.locator('button[type=submit]:enabled').wait_for(state='attached')
+    assert finish.is_enabled() and rows.first.locator('[value=no]').is_checked()
+    assert context.request.get(base+'/api/'+kind+'/'+id).json()['mine']['choices']==expected
+    page.unroute(pattern,hold)
+    expected[slots[0]['id']]='no'
+    with page.expect_response(lambda r:r.request.method=='PUT' and r.url.endswith('/ballot')) as updated:
+        press(submit)
+    assert updated.value.ok
+    page.locator('[data-recorded-response]').first.wait_for()
+    assert context.request.get(base+'/api/'+kind+'/'+id).json()['mine']['choices']==expected
+    assert len(writes)==4 and not errors,(writes,errors)
+    print('Verified',lang,kind,w,'rows',n,'batch and early edit',flush=True)
+
+
+def manual(context,base,route,id,kind,n,lang,w,touch):
+    page=context.new_page()
+    writes=[]; errors=[]
+    page.on('request',lambda r:writes.append(r.url) if r.method=='PUT' and r.url.endswith('/ballot') else None)
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    assert page.goto(base+route).ok
+    form=page.locator('#vote' if kind=='polls' else '#series-vote')
+    rows=form.locator('.vote-matrix-row');rows.first.wait_for()
+    progress=form.locator('[data-response-progress]');finish=progress.locator('[data-fill-end]')
+    undo=progress.locator('[data-fill-undo]');submit=form.locator('button[type=submit]')
+    assert form.locator('button[type=submit]').count()==1
+    def press(loc):
+        loc.tap() if touch else loc.click()
+    for i in range(1,n):press(rows.nth(i).locator('label.'+['yes','maybe','no'][i%3]))
+    assert form.locator('input:checked').count()==n-1 and not writes
+    # Explicitly locate the omission; selecting none is never a hidden default.
+    page.emulate_media(reduced_motion='reduce')
+    finish.focus();finish.press('Enter')
+    first=rows.first.locator('input[value=yes]')
+    radio_status=first.evaluate("""e=>{const r=e.parentElement.getBoundingClientRect();return {focused:document.activeElement===e,visible:r.top>=0&&r.bottom<=innerHeight&&e.parentElement.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),rect:[r.top,r.bottom],height:innerHeight,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML?.slice(0,80)};}""")
+    assert radio_status['focused'] and radio_status['visible'] and not first.is_checked(),(kind,lang,w,radio_status)
+    first.press('Space')
+    assert first.evaluate(FOCUSED) and first.is_checked()
+    assert form.locator('input:checked').count()==n and not undo.is_visible() and not writes
+    assert finish.inner_text().strip()==('前往保存' if lang=='zh' else 'Go to save')
+    if w<=390: assert finish.evaluate(HIT),(kind,lang,w,'navigation not visible after the missed first time was answered')
+    # A navigation does not submit, even with the entire ballot filled.
+    press(finish)
+    assert submit.evaluate(FOCUSED) and submit.evaluate(HIT) and not writes
+    press(submit)
+    name=form.locator('[name=name]')
+    assert name.evaluate(FOCUSED) and not writes
+    name.fill('Manual respondent')
+    finish.focus();finish.press('Enter')
+    assert submit.evaluate(FOCUSED) and submit.evaluate(HIT) and not writes
+    with page.expect_response(lambda r:r.request.method=='PUT' and r.url.endswith('/ballot')) as saved:
+        press(submit)
+    assert saved.value.ok
+    page.locator('[data-recorded-response]').first.wait_for()
+    data=context.request.get(base+'/api/'+kind+'/'+id).json()
+    slots=data['poll' if kind=='polls' else 'series']['slots']
+    assert data['mine']['choices']=={s['id']:['yes','maybe','no'][i%3] for i,s in enumerate(slots)}
+    assert data['mine']['name']=='Manual respondent' and len(writes)==1 and not errors,(writes,errors)
+    print('Verified',lang,kind,w,'rows',n,'manual omission, focus, one save',flush=True)
+    page.close()
 
 if __name__=='__main__': main()

@@ -53,6 +53,9 @@ const messages=new Map(`
 预约凭据格式不正确。|The booking credential format is invalid.
 预约取消或结束后才能清除来宾资料。|Guest details can be erased only after an appointment is cancelled or has ended.
 预约状态不正确。|The appointment status is invalid.
+预约筛选格式不正确。|The booking filters are invalid.
+请填写完整的预约日期范围。|Enter both dates for the booking date range.
+日期范围不正确。|The end date cannot precede the start date.
 预约类型数量已达上限，请先整理旧链接。|The appointment type limit has been reached. Archive unused links first.
 忙时段与已有预约或安排重叠，请先调整相关安排。|This busy period overlaps an existing appointment or commitment. Adjust the existing commitment first.
 忙时段已经被更新，请刷新后再编辑。|This busy period has changed. Refresh before editing.

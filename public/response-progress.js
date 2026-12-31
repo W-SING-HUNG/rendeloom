@@ -50,9 +50,9 @@ function shortcuts(total) {
     '<p>' + esc(t("为未选时段设定同一意向，已选时段保持原样。", "Choose one answer for the remaining times. Your other choices stay as they are.")) + '</p>' +
     '<div class="ballot-fill-choices">' + Object.entries(intents()).map(([value, label]) =>
       '<button type="button" data-fill="' + value + '">' + ic({yes:"check",maybe:"maybe",no:"no"}[value],16) + esc(label) + '</button>').join("") +
-    '</div></details><div data-fill-result hidden><span data-fill-feedback></span>' +
-    '<button type="button" data-fill-undo>' + esc(t("撤销", "Undo")) + '</button>' +
-    '<button type="button" data-fill-end>' + esc(t("前往保存", "Go to save")) + ic("down",14) + '</button></div></section>';
+    '</div></details><div class="ballot-navigation"><span data-fill-feedback hidden></span>' +
+    '<button type="button" data-fill-undo hidden>' + esc(t("撤销", "Undo")) + '</button>' +
+    '<button type="button" data-fill-end><span data-ballot-next-label></span>' + ic("down",14) + '</button></div></section>';
 }
 
 export function responseProgress(slots, values) {
@@ -74,8 +74,10 @@ export function bindResponseProgress(form, slots, nameForSlot, {
   const fields = slots.map(slot => ({
     id: slot.id, name: nameForSlot(slot.id), radios: [...(form.elements.namedItem(nameForSlot(slot.id)) || [])],
   }));
-  const option = tools?.querySelector("[data-fill-options]"), result = tools?.querySelector("[data-fill-result]");
+  const option = tools?.querySelector("[data-fill-options]");
+  const feedback = tools?.querySelector("[data-fill-feedback]");
   const undo = tools?.querySelector("[data-fill-undo]"), end = tools?.querySelector("[data-fill-end]");
+  const endLabel = end?.querySelector("[data-ballot-next-label]");
   if (history.scope !== scope) { history.scope = scope; history.batch = null; }
   let batch = history.batch;
   // Re-rendering a draft may preserve Undo. A saved, expired, or manually
@@ -93,17 +95,20 @@ export function bindResponseProgress(form, slots, nameForSlot, {
     if (!tools) return;
     const canUndo = !!batch?.ids.size;
     if (!canUndo) history.batch = batch = null;
-    tools.hidden = !remaining && !canUndo;
+    // The same navigation is useful whether a person enters choices one by
+    // one, fills a batch, or edits a saved response. It never submits.
+    tools.hidden = false;
     option.hidden = !remaining;
     if (remaining) option.querySelector("[data-fill-label]").textContent = fillLabel(remaining);
-    result.hidden = !canUndo;
+    feedback.hidden = undo.hidden = !canUndo;
     if (canUndo) {
       const n = batch.ids.size;
-      result.querySelector("[data-fill-feedback]").textContent = t(
+      feedback.textContent = t(
         n + " 个时段已选「" + intents()[batch.value] + "」",
         n + (n === 1 ? " time marked " : " times marked ") + intents()[batch.value]);
-      end.hidden = !!remaining;
     }
+    const next = remaining ? t("查找未选时段", "Next unanswered") : t("前往保存", "Go to save");
+    if (endLabel.textContent !== next) endLabel.textContent = next;
   };
   form.addEventListener("change", ({target}) => {
     if (!target.matches('input[type="radio"]')) return;
@@ -117,7 +122,15 @@ export function bindResponseProgress(form, slots, nameForSlot, {
       const button = e.target.closest("button");
       if (!button) return;
       if (button === end) {
-        focusVisible(form.querySelector("button[type=submit]"), {block:"center",blockMargin:8});
+        const firstUnanswered = fields.find(f => !check(f));
+        if (firstUnanswered) {
+          const radio = firstUnanswered.radios.find(r => !r.disabled);
+          for (let details = radio?.closest("details"); details; details = details.parentElement.closest("details"))
+            details.open = true;
+          focusVisible(radio, {block:"center",blockMargin:8});
+        } else {
+          focusVisible(form.querySelector("button[type=submit]"), {block:"center",blockMargin:8});
+        }
         return;
       }
       if (button === undo && batch) {
@@ -147,7 +160,7 @@ export function bindResponseProgress(form, slots, nameForSlot, {
         option.open = false;
         update();
         focusVisible(undo, {block:"nearest",blockMargin:6});
-        reveal(result.querySelector("[data-fill-feedback]"), {kind:"confirmation"});
+        reveal(feedback, {kind:"confirmation"});
       } else return;
       form.dispatchEvent(new Event("input", {bubbles:true}));
     });

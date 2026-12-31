@@ -1,5 +1,5 @@
 import { t as rlText } from "./i18n.js";
-import { $, $$, ic, localDate, wallToISO } from "./ui.js";
+import { $, $$, ic, localDate, wallToISO, toast, viewDialogReady } from "./ui.js";
 import { focusVisible, bindCandidateFormFocus } from "./mobile-flow.js";
 import { candidateList, bindCandidateBatch, candidateRowValues, candidateInstant } from "./candidate-list.js";
 import { dateShift, nonOverlappingCount, deadlineFromForm } from "./lifecycle-ui.js";
@@ -103,7 +103,7 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
     touched=snapshot.touched;rows.dataset.candidateTouched=String(touched);
     numberRows();list.restoreMode(snapshot.compact);
   }
-  bindCandidateBatch(list.batch,()=>{
+  const candidateOptions=()=>{
     const current=candidateRowValues(rows),last=current.at(-1),first=current[0];
     return {
       timezone:timezone.value,min,max,pristine:!touched,
@@ -128,7 +128,26 @@ export function candidateFields(form, rows, { addButton, min, max, initial, incr
         });
       },
     };
-  });
+  };
+  bindCandidateBatch(list.batch,candidateOptions);
+  const compare=document.createElement("button"), regionPreferences=new Map();
+  compare.type="button";compare.className="btn quiet small compare-trigger";
+  compare.innerHTML=ic("globe",16);
+  compare.append(document.createTextNode(rlText(" 对照时区"," Compare time zones")));
+  list.batch.after(compare);
+  let loadAttempt=0;
+  compare.onclick=async()=>{
+    if(!viewDialogReady(compare)||!valid()||compare.getAttribute("aria-busy")==="true")return;
+    compare.setAttribute("aria-busy","true");
+    try{
+      const {openPlanner}=await (loadAttempt ? import("./zone-planner.js?retry="+loadAttempt) : import("./zone-planner.js"));
+      if(valid()&&viewDialogReady(compare))openPlanner({trigger:compare,form,rows:candidateRowValues(rows),
+        ...candidateOptions(),minutes:Number(form.elements.duration.value),preferences:regionPreferences});
+    }catch{
+      loadAttempt++;
+      if(valid()&&viewDialogReady(compare))toast(rlText("时区对照暂时无法打开，请重试。","Could not open the time zone comparison. Try again."));
+    }finally{compare.removeAttribute("aria-busy");}
+  };
   form.addEventListener("submit", event => {
     if (form.dataset.busy) return;
     clearIssue(); checked = [];

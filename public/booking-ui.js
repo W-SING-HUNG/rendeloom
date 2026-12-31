@@ -31,6 +31,7 @@ import {
   linkButton,
   go,
   viewDialogReady,
+  state,
 } from "./ui.js";
 
 const datePlus = (d, n) => {
@@ -1244,183 +1245,182 @@ export function movePayload(key, start, sequence) {
   return { ...(key ? { key } : {}), start, sequence };
 }
 function bookingTime(b) {
-  return bookingRange(b.start, null, TZ) + " · " + zoneLabel(TZ);
+  return bookingRange(b.start, b.end, TZ);
 }
+const blankBookingFilters=()=>({typeId:"",from:"",to:""});
+const bookingFilterCount=f=>Number(!!f.typeId)+Number(!!f.from&&!!f.to);
+const bookingCursor=b=>String(Date.parse(b.start))+":"+b.id;
 export async function renderBookings(valid = () => true) {
-  const api=accountApi(valid);
-  let status = "all",
-    offset = 0,
-    items = [],
-    more = false,
-    working = false;
-  const size = 50;
-  const load = async (nextStatus, nextOffset) => api(
-    "/api/bookings?status=" + nextStatus + "&limit=" + (size + 1) + "&offset=" + nextOffset,
-  );
-  const apply = (result, nextStatus, nextOffset) => {
-    if (!Array.isArray(result?.bookings))
-      throw Error(rlText("预约资料不完整，请重试。", "Booking data is incomplete. Please try again."));
-    const nextItems = result.bookings.slice(0, size);
-    status = nextStatus;
-    offset = nextOffset;
-    more = result.bookings.length > size;
-    items = nextItems;
+  const api=accountApi(valid), size=50;
+  let view="upcoming", filters=blankBookingFilters(), draft=blankBookingFilters(), expanded=false,
+    cursors=[null], page=0, asOf=null, items=[], types=[], more=false, working=false;
+  const views=()=>[
+    ["upcoming",rlText("近期","Upcoming")],
+    ["past",rlText("历史","Past")],
+    ["cancelled",rlText("已取消","Cancelled")],
+    ["all",rlText("全部","All")],
+  ];
+  const load=(nextView, nextFilters, cursor, instant)=>{
+    const query=new URLSearchParams({view:nextView,limit:String(size+1)});
+    if(nextFilters.typeId)query.set("typeId",nextFilters.typeId);
+    if(nextFilters.from&&nextFilters.to){
+      query.set("from",nextFilters.from);query.set("to",nextFilters.to);query.set("timezone",TZ);
+    }
+    if(cursor)query.set("cursor",cursor);
+    if(instant!==null)query.set("asOf",String(instant));
+    return api("/api/bookings?"+query);
   };
-  const initial = await load(status, offset);
-  if (!valid()) return;
-  apply(initial, status, offset);
-  function draw() {
-    if (!valid()) return;
+  const apply=(result,nextView,nextFilters,history,nextPage)=>{
+    if(!Array.isArray(result?.bookings)||!Array.isArray(result?.bookingTypes)||!Number.isSafeInteger(result?.asOf))
+      throw Error(rlText("预约资料不完整，请重试。","Booking data is incomplete. Please try again."));
+    view=nextView;filters={...nextFilters};cursors=history;page=nextPage;asOf=result.asOf;
+    items=result.bookings.slice(0,size);more=result.bookings.length>size;types=result.bookingTypes;
+  };
+  const previous=state.navigationDraft?.take("booking-list");
+  if(previous){
+    ({view,filters,draft,cursors,page,asOf,expanded}=previous);
+  }
+  const first=await load(view,filters,cursors[page],asOf);
+  if(!valid())return;
+  apply(first,view,filters,cursors,page);
+  const labelForType=id=>types.find(t=>t.id===id)?.title||rlText("所选预约类型","Selected booking type");
+  function filterSummary(){
+    const parts=[];
+    if(filters.typeId)parts.push(labelForType(filters.typeId));
+    if(filters.from)parts.push(filters.from===filters.to?filters.from:filters.from+" — "+filters.to);
+    return parts.join(" · ");
+  }
+  function remember(){
+    const form=$("#booking-filters-form");
+    if(form){
+      draft={typeId:form.elements.typeId.value,from:form.elements.from.value,to:form.elements.to.value};
+      expanded=$("#booking-filters").open;
+    }
+  }
+  function changed(){
+    const pending=JSON.stringify(draft)!==JSON.stringify(filters);
+    $("#booking-filter-pending").textContent=pending?rlText("筛选条件尚未应用","Filter changes not applied"):"";
+  }
+  function draw(){
+    if(!valid())return;
+    const activeFilters=bookingFilterCount(filters), options=types.map(type=>'<option value="'+esc(type.id)+'" '+(type.id===draft.typeId?"selected":"")+'>'+
+      esc(type.title+(type.archived?rlText("（已归档）"," (Archived)"):""))+"</option>").join("");
+    const selectedOption=draft.typeId&&!types.some(t=>t.id===draft.typeId)?
+      '<option selected value="'+esc(draft.typeId)+'">'+esc(labelForType(draft.typeId))+"</option>":"";
+    const emptyTitle=activeFilters?rlText("没有符合条件的预约","No matching bookings"):
+      view==="upcoming"?rlText("没有近期预约","No upcoming bookings"):
+      view==="past"?rlText("没有历史预约","No past bookings"):
+      view==="cancelled"?rlText("没有已取消的预约","No cancelled bookings"):rlText("还没有预约","No bookings yet");
+    const emptyMessage=page>0?rlText("此页已无记录，可返回上一页或刷新。","This page is empty. Go back or refresh the list."):
+      activeFilters?rlText("调整筛选条件，查看其他预约。","Adjust the filters to find other bookings."):
+      view==="upcoming"?rlText("来宾确认预约后，尚未结束的会面会列在这里。","Confirmed meetings that have not finished will appear here."):
+      view==="past"?rlText("已完成的会面会列在这里。","Completed meetings will appear here."):
+      view==="cancelled"?rlText("取消的会面会列在这里。","Cancelled meetings will appear here."):
+      rlText("把预约链接发给来宾。他们选好时间后，会面会列在这里。","Share a booking link with a guest. Once they choose a time, their meeting will appear here.");
     put(
-      '<section class="wrap page"><div class="page-heading"><div>' +
-        kicker(rlText("个人预约", "Personal bookings")) +
-        rlText(
-          "<h1>预约记录</h1><p>查看已预约的会面、时间和联系资料，按状态管理安排。</p></div>",
-          "<h1>Bookings</h1><p>View meeting times and contact details, and manage bookings by status.</p></div>",
-        ) +
-        linkButton(
-          "/appointment-types",
-          rlText("预约链接", "Booking links"),
-          "right",
-          "quiet",
-        ) +
-        rlText(
-          '</div><div class="list-tools"><div class="tabs" role="group" aria-label="预约状态">',
-          '</div><div class="list-tools"><div class="tabs" role="group" aria-label="Booking status">',
-        ) +
-        [
-          ["all", rlText("全部", "All")],
-          ["confirmed", rlText("已确认", "Confirmed")],
-          ["cancelled", rlText("已取消", "Cancelled")],
-        ]
-          .map(
-            ([key, label]) =>
-              '<button type="button" data-book-status="' +
-              key +
-              '" aria-pressed="' +
-              (status === key) +
-              '">' +
-              label +
-              "</button>",
-          )
-          .join("") +
-        '</div></div><span id="booking-list-status" class="sr" role="status" aria-atomic="true"></span>' +
-        (items.length
-          ? '<div class="work-list">' +
-            items
-              .map(
-                (b) =>
-                  '<article class="work-list-row"><div><span class="row-heading">' +
-                  esc(b.title) +
-                  '</span><span class="row-meta">' +
-                  esc(bookingTime(b)) +
-                  '</span><span class="row-meta">' +
-                  esc(
-                    b.anonymizedAt
-                      ? rlText("来宾资料已清除", "Guest details erased")
-                      : b.name,
-                  ) +
-                  '</span></div><div class="row-actions"><span class="pill ' +
-                  (b.status === "confirmed" ? "done" : "") +
-                  '">' +
-                  bookingStatus(b) +
-                  '</span><a class="btn quiet small" href="/booking/' +
-                  encodeURIComponent(b.id) +
-                  rlText(
-                    '">查看预约</a></div></article>',
-                    '">View booking</a></div></article>',
-                  ),
-              )
-              .join("") +
-            "</div>"
-          : '<div class="list-blank"><span class="list-blank-icon" aria-hidden="true">' +
-            ic("calendar", 23) +
-            '</span><div><h2>' +
-            (status === "confirmed" ? rlText("没有已确认的预约", "No confirmed bookings") :
-             status === "cancelled" ? rlText("没有已取消的预约", "No cancelled bookings") :
-             rlText("还没有预约", "No bookings yet")) +
-            '</h2><p>' +
-            (offset > 0 ? rlText("这一页已没有预约。返回上一页查看较新的记录。", "There are no more bookings on this page. Go back to see newer records.") :
-             status === "confirmed" ? rlText("来宾确认的会面会列在这里。", "Meetings booked by guests will appear here.") :
-             status === "cancelled" ? rlText("取消的会面会列在这里。", "Cancelled meetings will appear here.") :
-             rlText("把预约链接发给来宾。他们选好时间后，会面会列在这里。", "Share a booking link with a guest. Once they choose a time, their meeting will appear here.")) +
-            '</p></div></div>') +
-        (offset > 0 || more
-          ? '<nav class="actions booking-pages" aria-label="' + esc(rlText("预约分页", "Booking pages")) + '"><button class="btn quiet small" id="prev-bookings" ' +
-            (offset === 0 ? "disabled" : "") + '>' + rlText("上一页", "Previous page") +
-            '</button><span class="meta" aria-current="page">' +
-            rlText('第 ' + (Math.floor(offset / size) + 1) + ' 页', 'Page ' + (Math.floor(offset / size) + 1)) +
-            '</span><button class="btn quiet small" id="next-bookings" ' + (more ? '' : 'disabled') + '>' +
-            rlText("下一页", "Next page") + '</button></nav>'
-          : '') + '</section>',
-      rlText("预约记录", "Bookings"),
+      '<section class="wrap page booking-records-page"><div class="page-heading"><div>'+
+      kicker(rlText("个人预约","Personal bookings"))+
+      '<div class="booking-records-heading"><h1>'+esc(rlText("预约记录","Bookings"))+'</h1>'+
+      linkButton("/appointment-types",rlText("预约链接","Booking links"),"right","quiet small")+
+      '</div><p>'+esc(rlText("查看和管理会面，优先处理近期安排。","Manage your upcoming and past meetings."))+'</p></div></div>'+
+      '<section class="booking-records-tools"><div class="tabs booking-records-tabs" role="group" aria-label="'+
+      esc(rlText("预约状态","Booking status"))+'">'+views().map(([key,label])=>
+        '<button type="button" data-book-status="'+key+'" aria-pressed="'+(view===key)+'">'+esc(label)+"</button>").join("")+
+      '</div><div class="booking-filter-wrap"><details id="booking-filters"'+(expanded?" open":"")+'><summary><span>'+esc(rlText("筛选预约","Filter bookings"))+
+      (activeFilters?' <span class="filter-count">'+activeFilters+'</span>':"")+'</span>'+ic("chevronDown",16)+'</summary>'+
+      '<form id="booking-filters-form" novalidate><div class="booking-filter-fields"><label class="booking-filter-type">'+esc(rlText("预约类型","Booking type"))+
+      '<select id="booking-filter-type" name="typeId"><option value="">'+esc(rlText("所有类型","All types"))+'</option>'+selectedOption+options+'</select></label>'+
+      '<label>'+esc(rlText("开始日期","From date"))+'<input id="booking-filter-from" name="from" type="date" min="1000-01-01" max="9998-12-31" value="'+esc(draft.from)+'"></label>'+
+      '<label>'+esc(rlText("结束日期（含）","Through date"))+'<input id="booking-filter-to" name="to" type="date" min="1000-01-01" max="9998-12-31" value="'+esc(draft.to)+'"></label></div>'+
+      '<p class="hint">'+esc(rlText("按会面开始的当地日期筛选，时区：","Filter by the local date a meeting starts, in ")+zoneLabel(TZ))+"</p>"+errbox+
+      '<div class="actions booking-filter-actions"><button type="submit" id="apply-booking-filters" class="btn primary small">'+esc(rlText("应用筛选","Apply filters"))+'</button>'+
+      '<button type="button" id="clear-booking-filters" class="btn quiet small">'+esc(rlText("清除筛选","Clear filters"))+'</button>'+
+      '<span class="hint" id="booking-filter-pending"></span></div></form></details>'+
+      '<button type="button" class="btn quiet small" id="refresh-bookings">'+esc(rlText("刷新","Refresh"))+'</button></div>'+
+      (activeFilters?'<p class="booking-filter-summary">'+esc(rlText("当前筛选：","Filtered by: ")+filterSummary())+"</p>":"")+
+      '<p class="booking-records-description">'+esc(view==="upcoming"?rlText("近期优先，含进行中","Soonest first, including in progress"):rlText("按时间从新到旧。","Newest first."))+
+      ' · '+esc(zoneLabel(TZ))+'</p></section><span id="booking-list-status" class="sr" role="status" aria-atomic="true"></span>'+
+      (items.length?'<div class="work-list">'+items.map(b=>{
+        const inProgress=b.status==="confirmed"&&Date.parse(b.start)<=asOf&&Date.parse(b.end)>asOf;
+        const finished=b.status==="confirmed"&&Date.parse(b.end)<=asOf;
+        const label=b.status==="cancelled"?rlText("已取消","Cancelled"):inProgress?rlText("进行中","In progress"):finished?rlText("已结束","Completed"):rlText("已确认","Confirmed");
+        return '<article class="work-list-row"><div><span class="row-heading">'+esc(b.title)+
+        '</span><span class="row-meta">'+esc(bookingTime(b))+'</span><span class="row-meta">'+
+        esc(b.anonymizedAt?rlText("来宾资料已清除","Guest details erased"):b.name)+'</span></div><div class="row-actions"><span class="pill '+
+        (b.status==="confirmed"?"done":"")+'">'+label+'</span><a class="btn quiet small" href="/booking/'+encodeURIComponent(b.id)+'">'+esc(rlText("查看预约","View booking"))+"</a></div></article>";
+      }).join("")+"</div>":
+        '<div class="list-blank"><span class="list-blank-icon" aria-hidden="true">'+ic("calendar",23)+'</span><div><h2>'+esc(emptyTitle)+'</h2><p>'+esc(emptyMessage)+'</p></div></div>')+
+      (page>0||more?'<nav class="actions booking-pages" aria-label="'+esc(rlText("预约分页","Booking pages"))+'"><button class="btn quiet small" id="prev-bookings" '+
+        (page===0?"disabled":"")+'>'+esc(rlText("上一页","Previous"))+'</button><span class="meta" aria-current="page">'+
+        esc(rlText("第 "+(page+1)+" 页","Page "+(page+1)))+'</span><button class="btn quiet small" id="next-bookings" '+
+        (more?"":"disabled")+'>'+esc(rlText("下一页","Next"))+'</button></nav>':"")+"</section>",
+      rlText("预约记录","Bookings")
     );
-    const change = async (nextStatus, nextOffset, focus) => {
-      const trigger = $(focus), list = $(".work-list,.list-blank"),
-        announcement = $("#booking-list-status");
-      if (working || !valid() || !viewDialogReady(trigger) || trigger.disabled) return;
-      working = true;
-      const controls = $$("[data-book-status],#prev-bookings,#next-bookings").filter(x => !x.disabled);
-      const label = trigger.textContent;
-      const loading = rlText("加载中…", "Loading…");
-      const wasFocused = document.activeElement === trigger;
-      const restoreFocus = () => {
-        const active = document.activeElement;
-        return active === document.body || (wasFocused && active === trigger);
-      };
-      for (const control of controls) control.disabled = true;
-      trigger.textContent = loading;
-      list?.setAttribute("aria-busy", "true");
-      announcement.textContent = rlText("正在加载预约…", "Loading bookings…");
-      try {
-        const result = await load(nextStatus, nextOffset);
-        if (!valid()) return;
-        const active = document.activeElement, restore = restoreFocus();
-        const withinList = active?.closest("main");
-        const href = withinList && active.matches("a[href]") ? active.getAttribute("href") : null;
-        apply(result, nextStatus, nextOffset);
+    changed();
+    const change=async(nextView,nextFilters,history,nextPage,instant,focus,kind="read")=>{
+      const trigger=$(focus), list=$(".work-list,.list-blank"), announcement=$("#booking-list-status"),
+        form=$("#booking-filters-form");
+      if(working||!valid()||!viewDialogReady(trigger)||trigger.disabled)return;
+      remember();working=true;
+      const controls=$$("[data-book-status],#prev-bookings,#next-bookings,#refresh-bookings,#booking-filters-form input,#booking-filters-form select,#booking-filters-form button").filter(x=>!x.disabled);
+      const label=trigger.innerHTML, wasFocused=document.activeElement===trigger;
+      const restoreFocus=()=>document.activeElement===document.body||wasFocused&&document.activeElement===trigger;
+      for(const control of controls)control.disabled=true;
+      trigger.textContent=rlText("加载中…","Loading…");
+      form.setAttribute("aria-busy","true");list?.setAttribute("aria-busy","true");announcement.textContent=rlText("正在加载预约…","Loading bookings…");
+      try{
+        const result=await load(nextView,nextFilters,history[nextPage],instant);
+        if(!valid())return;
+        const active=document.activeElement, restore=restoreFocus(), withinList=active?.closest("main");
+        const href=withinList&&active.matches("a[href]")?active.getAttribute("href"):null, activeID=withinList&&active.id;
+        apply(result,nextView,nextFilters,history,nextPage);
+        if(kind==="filter"||kind==="clear")draft={...filters};
+        expanded=$("#booking-filters").open;
         draw();
-        if ((restore || withinList) && viewDialogReady()) {
-          const sameLink = href ? $$("main a[href]").find(a=>a.getAttribute("href")===href) : null;
-          const target = sameLink || $(focus + ":not(:disabled)") ||
-            $(focus === "#next-bookings" ? "#prev-bookings:not(:disabled)" : "#next-bookings:not(:disabled)") ||
+        if((restore||withinList)&&viewDialogReady()){
+          const sameLink=href?$$( "main a[href]").find(a=>a.getAttribute("href")===href):null;
+          const oldControl=activeID?document.getElementById(activeID):null;
+          const sameControl=oldControl&&!oldControl.disabled&&oldControl.getClientRects().length?oldControl:null;
+          const target=sameLink||sameControl||$(focus+":not(:disabled)")||$(focus==="#next-bookings"?"#prev-bookings:not(:disabled)":"#next-bookings:not(:disabled)")||
             $('[data-book-status][aria-pressed="true"]');
-          focusVisible(target, {block:"nearest",blockMargin:8});
+          focusVisible(target,{block:"nearest",blockMargin:8});
         }
-      } catch (e) {
-        if (valid() && viewDialogReady(trigger)) {
-          // Keep the last loaded records and their actual filter/page. No new
-          // screen means the original retry control can retain keyboard focus.
-          toast(e.message);
-        }
-      } finally {
-        working = false;
-        if (trigger.isConnected) {
-          const restore = restoreFocus();
-          trigger.textContent = label;
-          for (const control of controls) if (control.isConnected) control.disabled = false;
-          list?.removeAttribute("aria-busy");
-          announcement.textContent = "";
-          if (valid() && restore && viewDialogReady(trigger))
-            focusVisible(trigger, {block:"nearest",blockMargin:8});
+      }catch(e){if(valid()&&viewDialogReady())toast(e.message);}
+      finally{
+        working=false;
+        if(trigger.isConnected){
+          const restore=restoreFocus();trigger.innerHTML=label;
+          for(const control of controls)if(control.isConnected)control.disabled=false;
+          form.removeAttribute("aria-busy");list?.removeAttribute("aria-busy");announcement.textContent="";
+          if(valid()&&restore&&viewDialogReady(trigger))focusVisible(trigger,{block:"nearest",blockMargin:8});
         }
       }
     };
-    $$("[data-book-status]").forEach(
-      (b) =>
-        (b.onclick = () =>
-          change(
-            b.dataset.bookStatus,
-            0,
-            '[data-book-status="' + b.dataset.bookStatus + '"]',
-          )),
-    );
-    $("#prev-bookings")?.addEventListener("click", () =>
-      change(status, Math.max(0, offset - size), "#prev-bookings"));
-    $("#next-bookings")?.addEventListener("click", () =>
-      change(status, offset + size, "#next-bookings"));
+    $$("[data-book-status]").forEach(b=>b.onclick=()=>change(b.dataset.bookStatus,filters,[null],0,null,'[data-book-status="'+b.dataset.bookStatus+'"]'));
+    $("#refresh-bookings").onclick=()=>change(view,filters,[null],0,null,"#refresh-bookings");
+    $("#prev-bookings")?.addEventListener("click",()=>change(view,filters,cursors.slice(0,page),page-1,asOf,"#prev-bookings"));
+    $("#next-bookings")?.addEventListener("click",()=>change(view,filters,[...cursors.slice(0,page+1),bookingCursor(items.at(-1))],page+1,asOf,"#next-bookings"));
+    const f=$("#booking-filters-form");
+    // These are read-only query controls, not unsaved schedule edits.
+    for(const name of ["input","change"])f.addEventListener(name,e=>{e.stopPropagation();remember();changed();formError(f,"");});
+    f.onsubmit=e=>{
+      e.preventDefault();if(working)return;remember();
+      if(!!draft.from!==!!draft.to){formError(f,rlText("请填写开始和结束日期。","Enter both dates."));focusVisible(draft.from?f.elements.to:f.elements.from);return;}
+      if(draft.from&&(draft.from>draft.to||!f.elements.from.validity.valid||!f.elements.to.validity.valid)){
+        formError(f,rlText("日期无效，结束日期不能早于开始日期。","Enter valid dates, with the end on or after the start."));focusVisible(f.elements.to);return;
+      }
+      formError(f,"");change(view,{...draft},[null],0,null,"#apply-booking-filters","filter");
+    };
+    $("#clear-booking-filters").onclick=()=>change(view,blankBookingFilters(),[null],0,null,"#clear-booking-filters","clear");
   }
   draw();
+  // Back from a booking detail restores the query and page, not cached
+  // private records. The shared history store is bounded and account-scoped.
+  state.translateVote=()=>{remember();draw();};
+  state.captureDraft={owner:state.user?.id,read(){
+    remember();
+    return {kind:"booking-list",value:{view,filters,draft,cursors,page,asOf,expanded}};
+  }};
 }
 async function downloadCalendar(id, key, download, valid) {
   const endpoint = "/api/bookings/" + encodeURIComponent(id) + "/calendar.ics";

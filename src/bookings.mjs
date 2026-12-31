@@ -1,6 +1,7 @@
 import { accountContextRequired } from "./account-context.mjs";
 import { readJSON, json, fail, randomId } from "./http.mjs";
 import { field } from "./polls.mjs";
+import { createCivilCalendar, mapWall, mergeIntervals } from "./civil-time.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
 import {
   defaultSchedule,
@@ -61,6 +62,23 @@ const queryInteger = (params, key, defaultValue, min, max) => {
   if (!/^\d{1,5}$/.test(raw)) invalid("分页或查询范围不正确。");
   return integer(+raw, min, max, "查询范围");
 };
+// The selected dates describe local start dates, inclusive at both ends.
+export function bookingDateRanges(from, to, zone) {
+  const low=dateEpoch(from), last=dateEpoch(to), high=last+DAY;
+  if (last<low) invalid("日期范围不正确。");
+  const calendar=createCivilCalendar(zone);
+  const first=calendar(from).segments, end=from===to?first:calendar(to).segments;
+  // The two civil-day envelopes span 36h on either side of their local day.
+  // Between non-overlapping envelopes, all IANA offsets are safely inside
+  // the requested date interval. Only the boundaries need transition mapping.
+  const spans=mapWall(first,low,high);
+  if(end!==first){
+    spans.push(...mapWall(end,low,high));
+    const left=first.at(-1).b, right=end[0].a;
+    if(left<right)spans.push([left,right]);
+  }
+  return mergeIntervals(spans);
+}
 const typeView = (t) => ({
   id: t.id,
   title: t.title,
@@ -616,20 +634,58 @@ export async function bookings(req, env, ctx) {
   if (path === "/api/bookings") {
     const { id } = assertUser(user);
     if (method !== "GET") fail(405, "不支持此操作。");
-    const status = u.searchParams.get("status") || "all";
-    if (!["all", "confirmed", "cancelled"].includes(status))
-      invalid("预约状态不正确。");
-    const limit = queryInteger(u.searchParams, "limit", 100, 1, 200),
-      offset = queryInteger(u.searchParams, "offset", 0, 0, 99999);
-    const r = await q(
-      `SELECT * FROM bookings WHERE owner_id=? AND (?='all' OR status=?) ORDER BY start_ms DESC,id LIMIT ? OFFSET ?`,
-      id,
-      status,
-      status,
-      limit,
-      offset,
-    ).all();
-    return json({ bookings: rows(r).map(bookingView) });
+    const params=u.searchParams, view=params.get("view");
+    const limit=queryInteger(params, "limit", 100, 1, 200);
+    if(view===null){
+      // Keep the existing status/offset contract for earlier clients.
+      const status=params.get("status")||"all";
+      if(!["all","confirmed","cancelled"].includes(status))invalid("预约状态不正确。");
+      const offset=queryInteger(params,"offset",0,0,99999);
+      const r=await q(
+        `SELECT * FROM bookings WHERE owner_id=? AND (?='all' OR status=?) ORDER BY start_ms DESC,id LIMIT ? OFFSET ?`,
+        id,status,status,limit,offset,
+      ).all();
+      return json({bookings:rows(r).map(bookingView)});
+    }
+    const allowed=new Set(["view","limit","cursor","asOf","typeId","from","to","timezone"]);
+    if(!["upcoming","past","cancelled","all"].includes(view)||
+      [...params.keys()].some(key=>!allowed.has(key)||params.getAll(key).length!==1))
+      invalid("预约筛选格式不正确。");
+    const typeId=params.get("typeId"), from=params.get("from"),to=params.get("to"),
+      zone=params.get("timezone"), at=params.get("asOf"), cursor=params.get("cursor");
+    const asOf=at===null?Date.now():Number(at);
+    if(at!==null&&(!/^\d{1,15}$/.test(at)||!Number.isSafeInteger(asOf)||asOf>253402300799999))
+      invalid("预约筛选格式不正确。");
+    if(typeId!==null&&!/^[a-f0-9]{32}$/.test(typeId))invalid("预约筛选格式不正确。");
+    if((from!==null||to!==null||zone!==null)&&(!from||!to||!zone))
+      invalid("请填写完整的预约日期范围。");
+    const rules=["owner_id=?"], args=[id], ascending=view==="upcoming";
+    if(view==="upcoming"||view==="past"){
+      rules.push("status='confirmed'",ascending?"end_ms>?":"end_ms<=?");args.push(asOf);
+    }else if(view==="cancelled")rules.push("status='cancelled'");
+    if(typeId){rules.push("type_id=?");args.push(typeId);}
+    if(from){
+      const ranges=bookingDateRanges(from,to,zoneName(zone));
+      rules.push(ranges.length?"("+ranges.map(()=>"(start_ms>=? AND start_ms<?)").join(" OR ")+")":"0");
+      args.push(...ranges.flat());
+    }
+    if(cursor!==null){
+      const match=/^(\d{1,15}):([a-f0-9]{32})$/.exec(cursor);
+      if(!match||!Number.isSafeInteger(+match[1])||+match[1]>253402300799999)
+        invalid("分页或查询范围不正确。");
+      rules.push("(start_ms,id)"+(ascending?">":"<")+"(?,?)");args.push(+match[1],match[2]);
+    }
+    // The keyset order agrees with the existing owner/start/id index. A
+    // stable as-of instant keeps 'upcoming' and 'past' from changing just
+    // because a reader moves to the next page while a meeting finishes.
+    const order=ascending?"start_ms ASC,id ASC":"start_ms DESC,id DESC";
+    const [r,types]=await db.batch([
+      q(`SELECT * FROM bookings WHERE ${rules.join(" AND ")} ORDER BY ${order} LIMIT ?`,...args,limit),
+      q(`SELECT t.id,t.title,t.archived FROM appointment_types t WHERE t.owner_id=? AND
+        (t.archived=0 OR t.id=? OR EXISTS(SELECT 1 FROM bookings b WHERE b.type_id=t.id AND b.owner_id=t.owner_id))
+        ORDER BY t.archived,t.title COLLATE NOCASE,t.id`,id,typeId),
+    ]);
+    return json({bookings:rows(r).map(bookingView),bookingTypes:rows(types).map(t=>({id:t.id,title:t.title,archived:!!t.archived})),asOf});
   }
   m =
     /^\/api\/bookings\/([a-f0-9]{32})(?:\/(access|cancel|calendar\.ics|options|reschedule|guest))?$/.exec(
