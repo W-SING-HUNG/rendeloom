@@ -36,7 +36,7 @@ def check(browser, origin, w, h, lang):
         link = page.locator('.jump ol a[href="#calendar"]')
         link.focus()
         page.keyboard.press("Enter")
-        page.wait_for_url("**#calendar")
+        page.wait_for_url(origin + paths[0] + "#calendar")
         current("calendar")
         assert page.locator("#calendar").evaluate("e=>e===document.activeElement")
         assert page.locator("#calendar h2").bounding_box()["y"] >= 0
@@ -46,10 +46,11 @@ def check(browser, origin, w, h, lang):
         localized = page.locator(".guide-lang")
         assert localized.get_attribute("href") == paths[1] + "#calendar"
         localized.click()
-        page.wait_for_url("**" + paths[1] + "#calendar")
+        page.wait_for_url(origin + paths[1] + "#calendar")
         current("calendar")
         assert 0 <= page.locator("#calendar h2").bounding_box()["y"] < h/2
         page.go_back()
+        page.wait_for_url(origin + paths[0] + "#calendar")
         current("calendar")
         # A paragraph reached by scrolling, without changing the old fragment,
         # should determine the language destination.
@@ -62,7 +63,7 @@ def check(browser, origin, w, h, lang):
         open_menu()
         assert localized.get_attribute("href") == paths[1] + "#account-recovery"
         localized.click()
-        page.wait_for_url("**" + paths[1] + "#account-recovery")
+        page.wait_for_url(origin + paths[1] + "#account-recovery")
         assert page.locator("#account-recovery").evaluate("e=>e.open")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not problems,problems
