@@ -62,6 +62,8 @@ A page belongs to the account that opened it, even when another tab changes the 
 - 对会产生真实权限变化的成员角色操作，先展示当前角色、目标角色与权限含义，再明确确认；键盘移动与关闭对话框均不会提交。
 - 预约检索覆盖符合筛选条件的全部记录，不只搜索当前页。搜索词和未提交的筛选值属于当前账号，保持在其页面状态及请求体中。
 - 系列定档后的日历场次选择与原回应、发起人定档互相独立。移动端优先显示确定的时间，再提供清晰的下载动作。
+- 对照时区的共同时间来自各地区配置的工作日和工作时段。紧凑选择控件提供全部匹配的开始时间；查找和预览不会改动邀约，只有明确添加后才进入候选。
+- 预约统计使用已应用筛选和列表的状态判断时间，覆盖匹配记录而不受当前分页限制。CSV 汇总预约类型、状态数量和已确认时长，不复制来宾字段或搜索词。
 
 ## Verification
 
@@ -101,6 +103,7 @@ python scripts/check-booking-focus.py
 python scripts/check-booking-feedback.py
 python scripts/check-booking-list-feedback.py
 python scripts/check-booking-admin.py
+python scripts/check-booking-report.py
 python scripts/check-polish.py
 python scripts/check-workspace-activity.py
 python scripts/check-workspace-lists.py

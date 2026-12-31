@@ -1260,16 +1260,20 @@ export async function renderBookings(valid = () => true) {
     ["cancelled",rlText("已取消","Cancelled")],
     ["all",rlText("全部","All")],
   ];
-  let guestDraft="", dismissReadError=null;
-  const load=(nextView, nextFilters, cursor, instant)=>{
-    const query=new URLSearchParams({view:nextView,limit:String(size+1)});
+  let guestDraft="", dismissReadError=null, reportLoadAttempt=0, dismissReportError=null;
+  const bookingQuery=(nextView,nextFilters,cursor,instant,report=false)=>{
+    const query=new URLSearchParams({view:nextView});
+    if(!report)query.set("limit",String(size+1));
     if(nextFilters.typeId)query.set("typeId",nextFilters.typeId);
     if(nextFilters.from&&nextFilters.to){
       query.set("from",nextFilters.from);query.set("to",nextFilters.to);query.set("timezone",TZ);
     }
     if(cursor)query.set("cursor",cursor);
     if(instant!==null)query.set("asOf",String(instant));
-    const endpoint="/api/bookings?"+query;
+    return "/api/bookings"+(report?"/report":"")+"?"+query;
+  };
+  const load=(nextView,nextFilters,cursor,instant)=>{
+    const endpoint=bookingQuery(nextView,nextFilters,cursor,instant);
     return nextFilters.guestSearch ? api(endpoint,"POST",{guestSearch:nextFilters.guestSearch}) : api(endpoint);
   };
   const apply=(result,nextView,nextFilters,history,nextPage)=>{
@@ -1349,8 +1353,8 @@ export async function renderBookings(valid = () => true) {
       '<span class="hint" id="booking-filter-pending"></span></div></form></details>'+
       '<button type="button" class="btn quiet small" id="refresh-bookings">'+esc(rlText("刷新","Refresh"))+'</button></div>'+
       (activeFilters?'<p class="booking-filter-summary">'+esc(rlText("当前筛选：","Filtered by: ")+filterSummary())+"</p>":"")+
-      '<p class="booking-records-description">'+esc(view==="upcoming"?rlText("近期优先，含进行中","Soonest first, including in progress"):rlText("按时间从新到旧。","Newest first."))+
-      ' · '+esc(zoneLabel(TZ))+'</p></section><span id="booking-list-status" class="sr" role="status" aria-atomic="true"></span>'+
+      '<div class="booking-records-footer"><p class="booking-records-description">'+esc(view==="upcoming"?rlText("近期优先，含进行中","Soonest first, including in progress"):rlText("按时间从新到旧。","Newest first."))+
+      ' · '+esc(zoneLabel(TZ))+'</p><button type="button" class="btn quiet small" id="booking-report">'+esc(rlText("统计","Report"))+'</button></div></section><span id="booking-list-status" class="sr" role="status" aria-atomic="true"></span>'+
       (items.length?'<div class="work-list">'+items.map(b=>{
         const inProgress=b.status==="confirmed"&&Date.parse(b.start)<=asOf&&Date.parse(b.end)>asOf;
         const finished=b.status==="confirmed"&&Date.parse(b.end)<=asOf;
@@ -1375,7 +1379,7 @@ export async function renderBookings(valid = () => true) {
       remember();working=true;
       dismissReadError?.();dismissReadError=null;
       const searchField=$("#booking-guest-query"), enteredFromField=document.activeElement===searchField;
-      const controls=$$("#booking-guest-search input,#booking-guest-search button,#clear-guest-search,[data-book-status],#prev-bookings,#next-bookings,#refresh-bookings,#booking-filters-form input,#booking-filters-form select,#booking-filters-form button").filter(x=>!x.disabled);
+      const controls=$$("#booking-guest-search input,#booking-guest-search button,#clear-guest-search,#booking-report,[data-book-status],#prev-bookings,#next-bookings,#refresh-bookings,#booking-filters-form input,#booking-filters-form select,#booking-filters-form button").filter(x=>!x.disabled);
       const label=trigger.innerHTML, wasFocused=document.activeElement===trigger;
       const restoreFocus=()=>document.activeElement===document.body||wasFocused&&document.activeElement===trigger;
       for(const control of controls)control.disabled=true;
@@ -1422,6 +1426,29 @@ export async function renderBookings(valid = () => true) {
     };
     $("#clear-guest-search")?.addEventListener("click",()=>change(view,{...filters,guestSearch:""},[null],0,null,"#clear-guest-search","search"));
     $$("[data-book-status]").forEach(b=>b.onclick=()=>change(b.dataset.bookStatus,filters,[null],0,null,'[data-book-status="'+b.dataset.bookStatus+'"]'));
+    const reportButton=$("#booking-report");let reportLoading=false;
+    reportButton.onclick=async()=>{
+      if(reportLoading||working||!valid()||reportButton.disabled||!viewDialogReady(reportButton))return;
+      dismissReportError?.();dismissReportError=null;
+      reportLoading=true;reportButton.setAttribute("aria-disabled","true");reportButton.setAttribute("aria-busy","true");
+      let module;
+      try{
+        module=await (reportLoadAttempt?import("./booking-report.js?retry="+reportLoadAttempt):import("./booking-report.js"));
+        if(!valid()||working||!viewDialogReady(reportButton))return;
+        reportButton.removeAttribute("aria-disabled");reportButton.removeAttribute("aria-busy");
+        module.openBookingReport({trigger:reportButton,api,valid,endpoint:bookingQuery(view,filters,null,asOf,true),
+          guestSearch:filters.guestSearch,scope:{asOf,viewLabel:views().find(([key])=>key===view)[1],
+            typeId:filters.typeId,typeLabel:filters.typeId?labelForType(filters.typeId):"",
+            from:filters.from,to:filters.to,zone:TZ,hasSearch:!!filters.guestSearch}});
+      }catch(e){
+        if(!module)reportLoadAttempt++;
+        if(valid()&&viewDialogReady(reportButton))dismissReportError=toast(module?e.message:
+          rlText("暂时无法加载预约统计，请重试。","Booking reports could not load. Try again."));
+      }finally{
+        reportLoading=false;
+        if(reportButton.isConnected){reportButton.removeAttribute("aria-disabled");reportButton.removeAttribute("aria-busy");}
+      }
+    };
     $("#refresh-bookings").onclick=()=>change(view,filters,[null],0,null,"#refresh-bookings");
     $("#prev-bookings")?.addEventListener("click",()=>change(view,filters,cursors.slice(0,page),page-1,asOf,"#prev-bookings"));
     $("#next-bookings")?.addEventListener("click",()=>change(view,filters,[...cursors.slice(0,page+1),bookingCursor(items.at(-1))],page+1,asOf,"#next-bookings"));

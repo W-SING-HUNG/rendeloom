@@ -47,6 +47,7 @@ All endpoints are relative to the deployed site. Mutating requests use JSON and 
 | GET /api/bookings?status=all&limit=100&offset=0 | Signed-in owner; paginated records |
 | GET /api/bookings?view=upcoming | Signed-in owner; upcoming, past, cancelled or all records, with optional type, local dates and cursor |
 | POST /api/bookings?view=all | Same filters and ordering. Send `{"guestSearch":"…" }` in the JSON body to search guest names and contact details across all matching pages. |
+| GET, POST /api/bookings/report | Signed-in owner; counts and confirmed duration for the entire applied booking selection, plus a bounded breakdown by appointment type. Accepts the same `view`, `asOf`, `typeId`, inclusive `from/to/timezone` and POST guest search body as the modern list. No `limit` or `cursor`. |
 | GET /api/bookings/:id | Signed-in owner; individual record |
 | POST /api/bookings/:id/access | Original guest key; private record |
 | POST /api/bookings/:id/cancel | Signed-in owner or original guest key |
@@ -57,6 +58,10 @@ All endpoints are relative to the deployed site. Mutating requests use JSON and 
 | GET, PUT, DELETE /api/busy-blocks/:id | Owner only; inspect occurrences, edit or remove a versioned rule |
 | GET, POST /api/bookings/:id/calendar.ics | Owner GET or guest POST with original key; UTF-8 iCalendar download |
 | GET /api/calendar, /api/calendar.ics?from=YYYY-MM-DD&to=YYYY-MM-DD&timezone=... | Signed-in owner; aggregate confirmed commitments (exclusive end date, 1–62 days, up to 5,000 events; includes private busy periods) |
+
+The booking report reuses the list’s status, type, local start-date range and applied guest search before pagination. Status uses the list’s fixed `asOf` instant, while `generatedAt` marks the report generation. Upcoming, in-progress, completed and cancelled counts are disjoint; confirmed booking time sums the agreed elapsed durations of non-cancelled appointments, excluding the buffers. The report is not attendance or revenue data.
+
+The totals and type breakdown use one database read batch. If more than 1,000 different types match, the totals remain available but the CSV requires a narrower selection; a partial export is never presented as complete. The explicit browser download uses the same returned snapshot and checks the signed-in account again. The UTF-8 CSV contains the report scope, both UTC timestamps, type labels, counts and confirmed minutes. It excludes guest name, contact and message fields, guest search text, individual appointment titles, and private links; custom appointment-type labels remain user-defined. Type labels have a fixed text prefix and all fields are quoted to preserve punctuation and avoid interpreting a label as a spreadsheet formula.
 
 Common responses: 400 for invalid input, 401 for a missing required account session, 404 for unavailable links or a receipt not found, 409 for rule versions, unavailable slots or a key reused with different details, 410 for a revoked booking receipt after guest-detail erasure, and 429 with Retry-After for throttled requests. Aggregate calendars exceeding 5,000 events return 413; use a smaller date range. These lookups never silently truncate a calendar export.
 

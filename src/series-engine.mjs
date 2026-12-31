@@ -4,13 +4,6 @@
  * All time intervals are half-open; touching sessions do not overlap.
  */
 export function chooseSeries(slots, people, count, duration) {
-  // An unanswered option is not a vote against or for a session.
-  // Compare recommendations only when every existing respondent has chosen.
-  const valid = new Set(["yes", "maybe", "no"]);
-  const ordered = slots.filter(slot => people.every(person => valid.has(person.choices[slot.id]))).sort(
-    (a, b) =>
-      Date.parse(a.start) - Date.parse(b.start) || a.id.localeCompare(b.id),
-  );
   if (
     !Number.isInteger(count) ||
     count < 2 ||
@@ -19,75 +12,93 @@ export function chooseSeries(slots, people, count, duration) {
     people.length > 80
   )
     return null;
-  const n = ordered.length,
-    p = people.length,
-    start = ordered.map((x) => Date.parse(x.start)),
-    span = duration * 60000;
-  const next = start.map((v, i) => {
+  const p = people.length;
+  function summarize(slot) {
+    let requiredNo = 0, requiredMaybe = 0, no = 0;
+    const confirmed = [], missed = [];
+    for (let j = 0; j < p; j++) {
+      const person = people[j], vote = person.choices[slot.id];
+      if (vote === "yes") {
+        confirmed.push(j);
+      } else if (vote === "no" || vote === "maybe") {
+        missed.push(j);
+        if (vote === "no") {
+          no++;
+          if (person.required) requiredNo++;
+        } else if (person.required) requiredMaybe++;
+      } else {
+        // Compare only options on which every respondent cast a vote.
+        return null;
+      }
+    }
+    return {id: slot.id, start: Date.parse(slot.start), requiredNo, requiredMaybe,
+      no, yes: confirmed.length, confirmed, missed};
+  }
+  const ordered = slots.map(summarize).filter(Boolean)
+    .sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  const n = ordered.length, span = duration * 60000;
+  if (n < count) return null;
+  const next = ordered.map((slot, i) => {
     let j = i + 1;
-    while (j < n && start[j] < v + span) j++;
+    while (j < n && ordered[j].start < slot.start + span) j++;
     return j;
   });
-  const matrix = ordered.map((s) =>
-    people.map((b) =>
-      b.choices[s.id] === "yes" ? 2 : b.choices[s.id] === "maybe" ? 1 : 0,
-    ),
-  );
-  const yesPerPerson = new Uint8Array(p);
-  const necessary = people.map((b) => !!b.required);
-  const stats = matrix.map((col) => {
-    let requiredNo = 0,
-      requiredMaybe = 0,
-      no = 0,
-      yes = 0;
-    for (let i = 0; i < p; i++) {
-      const v = col[i];
-      if (v === 0) {
-        no++;
-        if (necessary[i]) requiredNo++;
-      } else if (v === 1) {
-        if (necessary[i]) requiredMaybe++;
-      } else yes++;
+  // At a complete choice, confirmed sessions = count - non-confirmed sessions.
+  // Track whichever set is smaller over the ballot; uniformly confirmed or
+  // uniformly unconfirmed ballots need no per-person updates during search.
+  const totalConfirmed = ordered.reduce((sum, slot) => sum + slot.yes, 0);
+  const trackMisses = totalConfirmed > n * p / 2;
+  const movedPeople = ordered.map(slot => trackMisses ? slot.missed : slot.confirmed);
+  // With misses, start each participant in the full-coverage bin and move
+  // down for each miss. Bins only represent final coverage at full depth.
+  const initialBin = trackMisses ? count : 0;
+  const direction = trackMisses ? -1 : 1;
+  const personBin = new Uint8Array(p).fill(initialBin);
+  const bins = new Uint8Array(count + 1);
+  bins[initialBin] = p; // at most 80 participants
+  function move(indexes, delta) {
+    for (const j of indexes) {
+      const from = personBin[j];
+      const to = from + delta;
+      personBin[j] = to;
+      bins[from]--;
+      bins[to]++;
     }
-    return [requiredNo, requiredMaybe, no, yes];
-  });
+  }
   const choice = [];
-  let best = null,
-    score = null,
-    combinations = 0;
-  const better = (a, b) => {
-    if (!b) return true;
-    for (let i = 0; i < a.length; i++) {
-      if (a[i] !== b[i]) return a[i] < b[i];
-    }
-    return false;
-  };
+  let best = null, score = null, combinations = 0;
+  function improves(rn, rm, no, yes) {
+    if (!score) return true;
+    if (rn !== score.rn) return rn < score.rn;
+    if (rm !== score.rm) return rm < score.rm;
+    // Once the first count bins agree, the last follows from the group size.
+    for (let k = 0; k < count; k++)
+      if (bins[k] !== score.bins[k]) return bins[k] < score.bins[k];
+    if (no !== score.no) return no < score.no;
+    return yes > score.yes; // retain the first chronological choice on ties
+  }
   function visit(i, rn, rm, no, yes) {
     const remaining = count - choice.length;
     if (!remaining) {
       combinations++;
-      const histogram = Array(count + 1).fill(0);
-      for (const yesCount of yesPerPerson) histogram[yesCount]++;
-      const s = [rn, rm, ...histogram.slice(0, count), no, -yes];
-      if (better(s, score)) {
-        score = s;
+      if (improves(rn, rm, no, yes)) {
+        score = { rn, rm, bins: bins.slice(), no, yes };
         best = [...choice];
       }
       return;
     }
     for (let at = i; at <= n - remaining; at++) {
-      const col = matrix[at],
-        st = stats[at];
+      const st = ordered[at];
       if (
         score &&
-        (rn + st[0] > score[0] ||
-          (rn + st[0] === score[0] && rm + st[1] > score[1]))
+        (rn + st.requiredNo > score.rn ||
+          (rn + st.requiredNo === score.rn && rm + st.requiredMaybe > score.rm))
       )
         continue;
       choice.push(at);
-      for (let j = 0; j < p; j++) if (col[j] === 2) yesPerPerson[j]++;
-      visit(next[at], rn + st[0], rm + st[1], no + st[2], yes + st[3]);
-      for (let j = 0; j < p; j++) if (col[j] === 2) yesPerPerson[j]--;
+      move(movedPeople[at], direction);
+      visit(next[at], rn + st.requiredNo, rm + st.requiredMaybe, no + st.no, yes + st.yes);
+      move(movedPeople[at], -direction);
       choice.pop();
     }
   }

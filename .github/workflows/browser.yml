@@ -29,6 +29,7 @@ jobs:
           python scripts/check-workspace-lists.py
           python scripts/check-booking-list-feedback.py
           python scripts/check-booking-admin.py
+          python scripts/check-booking-report.py
       - name: Run the responsive matrix
         run: python scripts/check-viewport.py
       - name: Run the bilingual user journey matrix

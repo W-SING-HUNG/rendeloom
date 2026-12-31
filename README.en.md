@@ -47,7 +47,9 @@ These are screenshots of the running application, populated entirely with fictio
 
 [Mobile time-zone comparison](docs/screenshots/zone-comparison-mobile-zh.png) · [Long response: go to save](docs/screenshots/long-response-progress-mobile-zh.png) · [Upcoming booking management](docs/screenshots/booking-records-mobile-zh.png) (Chinese screens)
 
-[Find a booking by guest](docs/screenshots/booking-search-mobile-zh.png) · [Confirm a team member’s role](docs/screenshots/team-role-confirmation-mobile-zh.png) · [Choose series sessions for your calendar](docs/screenshots/series-calendar-selection-desktop-zh.png) (Chinese screens)
+[Find a booking by guest](docs/screenshots/booking-search-mobile-zh.png) · [Confirm a team member’s role](docs/screenshots/team-role-confirmation-mobile-zh.png) · [Choose series sessions for your calendar](docs/screenshots/series-calendar-selection-desktop-zh.png) · [Booking report and export](docs/screenshots/booking-report-mobile-zh.png) (Chinese screens)
+
+[Find shared working hours on a tablet](docs/screenshots/shared-working-hours-tablet-en.png)
 
 [Desktop bulk date and time selection](docs/screenshots/candidate-batch-desktop-en.webp) · [Mobile candidate summary by date](docs/screenshots/candidate-summary-mobile-en.webp)
 
@@ -59,7 +61,7 @@ A single responsive site works across phones, portrait and landscape tablets, an
 
 | Need | RendeLoom |
 | --- | --- |
-| Find time together | Enter candidate times directly or select multiple dates and start times in one batch. Review longer lists by date, compare local working hours across regions before adding a time, share the invitation, collect yes/maybe/no and confirm the result. |
+| Find time together | Enter candidate times directly or select multiple dates and start times in one batch. Review longer lists by date, find matching start times within each region’s chosen working hours before adding a candidate, share the invitation, collect yes/maybe/no and confirm the result. |
 | Plan recurring gatherings | Select 2–5 sessions in one invitation. Prefer fewer conflicts for required members and a more equitable distribution of confirmed attendance. After confirmation, guests can download selected sessions or the whole schedule. Reuse event settings for new dates without reusing participants or private credentials. |
 | Check proposed times | Check commitments already recorded in your own RendeLoom calendar, including booking buffers; series plans show how many sessions fit without overlap. |
 | Adapt an open invitation | Add or withdraw future candidate times without replacing the invitation or existing responses. New times remain unanswered until each guest chooses. |
@@ -67,7 +69,7 @@ A single responsive site works across phones, portrait and landscape tablets, an
 | Manage recurring work | Set a response deadline, pause or reopen replies, and archive or restore a completed or ongoing plan without changing its invitation or calendar. |
 | Collaborate | Create team spaces with separate owner, editor and viewer roles. Invite colleagues using one-use links and organize both group events and series. Owners review the effect of role changes and confirm before saving. |
 | Offer appointments | Set weekly availability, holiday closures or temporary hours across a date range, meeting lengths, booking limits and buffers. Private busy blocks and your confirmed commitments also reserve time. |
-| Manage appointments | See upcoming meetings, including those in progress, first. Filter all records by status, booking type (including archived types with records) and the start date in the displayed time zone. Search by guest name or contact details across all records that match the chosen filters. Choose a new free slot while retaining the original appointment until the change succeeds. Management credentials and calendar identity stay the same. |
+| Manage appointments | See upcoming meetings, including those in progress, first. Filter all records by status, booking type (including archived types with records) and the start date in the displayed time zone. Search by guest name or contact details across all matching records. Review booking counts and confirmed time for the full selection, and export a type-level CSV without guest details. Choose a new free slot while retaining the original appointment until the change succeeds. Management credentials and calendar identity stay the same. |
 | Stay informed | Review activity, team and appointment changes in your signed-in inbox. Messages follow the viewer’s current permissions. |
 | View the calendar | See your own confirmed group commitments, series sessions, appointments and busy intervals in one monthly calendar. Download `.ics` files or create a private read-only subscription for a calendar app. |
 

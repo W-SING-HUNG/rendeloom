@@ -333,11 +333,19 @@
 .zone-planner input,.zone-planner select,.zone-planner label{min-width:0;max-width:100%}
 .zp-status{font-size:.9rem;font-weight:650}
 .zp-cards{list-style:none;padding:0;margin:0;display:grid;gap:6px}
-.zp-cards li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)}
+.zp-cards li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:2px 8px;padding:9px 0;border-bottom:1px solid var(--border)}
 .zp-cards li>div{min-width:0;overflow-wrap:anywhere}
-.zp-cards li>div:last-child{text-align:end}
+.zp-cards li>div:nth-child(2){text-align:end}
 .zp-cards small{display:block;color:var(--muted);font-size:.8rem}
-.zp-cards li[data-fit="true"]>div:last-child small{color:var(--ink)}
+.zp-cards li[data-fit="true"]>div:nth-child(2) small{color:var(--ink)}
+.zp-cards .zp-rule-summary{grid-column:1/-1;padding-top:2px;font-variant-numeric:tabular-nums}
+.zp-discovery{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-soft,#edf2f7);min-width:0}
+.zp-discovery[hidden],.zp-discovery [hidden]{display:none!important}
+.zp-search{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px;align-items:end;margin-top:8px}
+.zp-search .btn{min-height:44px;white-space:normal;text-align:center}
+.zp-find-status{margin:8px 0 0;font-size:.85rem;color:var(--ink);line-height:1.45}
+.zp-find-status:empty{margin:0}
+#zp-result{display:block;margin-top:8px}
 .zp-settings summary{min-height:44px;cursor:pointer;font-weight:650}
 .zp-settings[open] >:not(summary){margin-bottom:8px}
 .zp-days{display:flex;flex-wrap:wrap;gap:3px 9px;border:0;padding:0}
@@ -350,7 +358,9 @@
   .zone-planner .zp-when input{padding-inline:6px}
   .zp-cards li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 6px}
   .zp-cards li>div:first-child{grid-area:1/1;display:flex;align-items:baseline;gap:2px 6px;flex-wrap:wrap}
-  .zp-cards li>div:last-child{display:contents}
-  .zp-cards li>div:last-child span{grid-area:2/1/3/3;text-align:start}
-  .zp-cards li>div:last-child small{grid-area:1/2;justify-self:end}
+  .zp-cards li>div:nth-child(2){display:contents}
+  .zp-cards li>div:nth-child(2) span{grid-area:2/1/3/3;text-align:start}
+  .zp-cards li>div:nth-child(2) small{grid-area:1/2;justify-self:end}
+  .zp-cards .zp-rule-summary{grid-area:3/1/4/3}
+  .zp-discovery{padding:10px}
 }

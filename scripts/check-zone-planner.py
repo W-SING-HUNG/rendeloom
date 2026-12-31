@@ -29,12 +29,36 @@ def check(browser,origin,size,lang,series):
         expect(d.locator("#zp-cards li")).to_have_count(2)
         assert "14:45" in d.locator("#zp-cards li").nth(1).inner_text()
         assert "2 / 2" in d.locator("#zp-status").inner_text() or "2 of 2" in d.locator("#zp-status").inner_text()
+        # Whole-day suggestions use an explicit local search and list every
+        # eligible start at the chosen interval, without changing manual time.
+        assert "09:00" in d.locator(".zp-rule-summary").nth(1).inner_text()
+        find=d.locator("#zp-find");step=d.locator("#zp-step");choices=d.locator("#zp-suggestion")
+        status=d.locator("#zp-find-status")
+        find.focus();find.press("Enter")
+        expect(choices).to_be_visible();expect(choices).to_be_focused()
+        assert choices.evaluate("""e=>{const r=e.getBoundingClientRect(),b=e.closest('.candidate-batch-body').getBoundingClientRect(),s=document.querySelector('#zp-find-status').getBoundingClientRect();return s.top>=b.top+3&&r.top>=s.bottom&&r.bottom<=b.bottom-3&&e===document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)}""")
+        options=lambda:choices.locator("option").evaluate_all("xs=>xs.map(o=>o.value).filter(Boolean)")
+        assert options()==["09:00","09:15","09:30","09:45","10:00","10:15"],(lang,size,options())
+        assert d.locator("#zp-time").input_value()=="09:00" and choices.input_value()=="" and rows.count()==before and not writes
+        choices.select_option("10:00")
+        assert d.locator("#zp-time").input_value()=="10:00" and rows.count()==before and not writes
+        assert "2 / 2" in d.locator("#zp-status").inner_text() or "2 of 2" in d.locator("#zp-status").inner_text()
+        step.select_option("60");expect(choices).to_be_hidden()
+        find.click();expect(choices).to_be_visible();assert options()==["09:00","10:00"]
+        choices.select_option("09:00")
+        step.select_option("15");expect(choices).to_be_hidden()
+        find.click();expect(choices).to_be_visible()
         if os.getenv("ZONE_SCREENSHOTS") and lang=="zh" and not series:
             path=Path(os.environ["ZONE_SCREENSHOTS"])/f"zones-{size[0]}.png"
             page.screenshot(path=str(path),animations="disabled")
         d.locator("summary").click()
         d.locator("#zp-to").fill("15:00");d.locator("#zp-to").press("Tab")
         expect(d.locator("#zp-cards li").nth(1)).to_have_attribute("data-fit","false")
+        expect(choices).to_be_hidden()
+        find.click()
+        expect(choices).to_be_hidden()
+        expect(status).to_contain_text("没有全程符合" if lang=="zh" else "No start at this interval")
+        assert d.locator("#zp-time").input_value()=="09:00" and rows.count()==before and not writes
         assert d.evaluate("(e)=>e.getBoundingClientRect().width<=innerWidth&&e.scrollWidth<=e.clientWidth+1")
         page.keyboard.press("Escape");expect(d).to_have_count(0);expect(trigger).to_be_focused()
         assert rows.count()==before and not writes
@@ -46,8 +70,13 @@ def check(browser,origin,size,lang,series):
         d.locator("#zp-apply").click();expect(d).to_have_count(0);expect(rows).to_have_count(before+1)
         assert rows.last.locator("[name=time]").input_value()=="09:00"
         form.locator(".candidate-batch-feedback button").click();expect(rows).to_have_count(before)
-        trigger.click();d.locator("#zp-date").fill(local_date.isoformat());d.locator("#zp-time").fill("09:30")
+        trigger.click();d.locator("#zp-date").fill(local_date.isoformat());d.locator("#zp-time").fill("09:00")
+        d.locator("summary").click();d.locator("#zp-edit").select_option("1");d.locator("#zp-to").fill("17:00");d.locator("#zp-to").press("Tab")
+        d.locator("#zp-find").click();expect(d.locator("#zp-suggestion")).to_be_visible()
+        d.locator("#zp-suggestion").select_option("09:30")
+        assert rows.count()==before and not writes
         d.locator("#zp-apply").click();expect(rows).to_have_count(before+1)
+        assert rows.last.locator("[name=time]").input_value()=="09:30"
         with page.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/api/series" if series else "/api/polls")) as saved:
             form.locator('button[type=submit]').last.click()
         assert saved.value.ok,(saved.value.status,saved.value.text())
@@ -74,6 +103,9 @@ def boundaries(browser,origin):
             d.locator("#zp-picker").select_option(z);d.locator("#zp-add").click()
             expect(d.locator("#zp-cards li")).to_have_count(n+2)
         expect(d.locator("#zp-picker")).to_be_disabled()
+        d.locator("#zp-find").click()
+        expect(d.locator("#zp-suggestion")).to_be_hidden()
+        expect(d.locator("#zp-find-status")).to_contain_text("No start at this interval")
         first=d.locator("#zp-cards li").first.inner_text()
         assert "23:45" in first and "Mar 8" in first and "Mar 9" in first,first
         assert d.evaluate("e=>e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().right<=innerWidth+1")
@@ -100,12 +132,13 @@ if __name__=="__main__":
         with base["service"]["application"]() as isolated_origin:
             boundaries(browser,isolated_origin)
             for language in ["zh","en"]:
-                check(browser,isolated_origin,(320,710),language,False)
-            print("PASS 320px zh/en: compare, add, undo and submit",flush=True)
+                for series in [False,True]:
+                    check(browser,isolated_origin,(320,710),language,series)
+            print("PASS 320px zh/en poll and series: compare, suggest, add, undo and submit",flush=True)
         print("PASS date transitions, 8-zone cap, keyboard, overnight rules, route departure",flush=True)
         for size in [(390,844),(834,1194),(1440,900)]:
             for lang in ["zh","en"]:
                 for series in [False,True]:
                     check(browser,origin,size,lang,series)
                     print("PASS",size[0],lang,"series" if series else "poll",flush=True)
-        browser.close();print("12",name,"planner flows passed")
+        browser.close();print("16",name,"planner flows and clock boundary checks passed")

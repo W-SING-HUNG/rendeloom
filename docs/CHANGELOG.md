@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.17.0
+
+- 发起邀约时，在「对照时区」按所选日期、开始间隔、活动时长及各地区设定的工作日和时段，查找全程都符合工作时段的开始时间。可查看所有匹配的开始时间逐个对照，再明确添加到候选。
+- 预约记录可打开「统计」，查看符合当前已应用筛选的全部预约数量、各状态数量及已确认时长，不受当前分页限制。可下载按预约类型汇总的 CSV；来宾姓名、联系方式、备注及搜索词不进入文件。
+- 多场系列的推荐计算减少重复读取和逐组合统计，仍按完全相同的必要成员优先、公平性、总出席及等分规则选择组合。
+- 系列日历的手机界面使用更紧凑的提示和操作文字。从 1.16.0 升级无需迁移数据库。
+
+### English
+
+- When creating an invitation, compare time zones and find starts that keep the entire meeting within the regions’ chosen working hours. Use the selected date, start interval, duration and each region’s working days. Review matching times, then explicitly add a candidate.
+- Open Report in booking records to review counts by status and confirmed booking time across all records matching the applied filters, regardless of pagination. Export a CSV grouped by booking type without guest names, contact details, notes or search terms.
+- Multi-session recommendations avoid repeated reads and repeated counting of each combination while preserving the same required-attendee, fairness, attendance and tie-breaking rules.
+- The mobile series calendar uses more compact guidance and action labels. Upgrading from 1.16.0 requires no database migration.
+
 ## 1.16.0
 
 - 系列定档后，参与者可以选择要加入日历的场次，也可按本人保存的「可以」回应快捷选择。所选场次保留原日历标识和修订号；下载全部场次的方式不变。

@@ -2082,6 +2082,27 @@ body.workbench .booking-records-page .page-heading { margin-bottom:16px; }
 .booking-filter-actions { flex-wrap:wrap; gap:8px; align-items:center; }
 .booking-filter-actions .btn { min-height:44px; }
 .booking-filter-actions .hint { margin:0; }
+.booking-records-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.booking-records-footer .booking-records-description { min-width:0; }
+#booking-report { min-height:44px; flex:none; }
+.booking-report-dialog { width:min(520px,calc(100% - 32px)); max-height:calc(100dvh - 32px); padding:clamp(16px,3vw,26px); overflow:auto; overscroll-behavior:contain; }
+.booking-report-dialog h2 { margin:0 0 8px; }
+.booking-report-dialog .hint,.booking-report-scope { margin:6px 0; overflow-wrap:anywhere; line-height:1.5; }
+.booking-report-dialog .booking-report-scope { color:var(--ink); font-size:.88rem; font-weight:600; }
+.booking-report-total { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:14px 0 8px; border-bottom:1px solid var(--border); }
+.booking-report-total strong { color:var(--ink); font-size:2rem; line-height:1.1; font-variant-numeric:tabular-nums; }
+.booking-report-breakdown { margin:0; }
+.booking-report-breakdown > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; padding:7px 0; align-items:baseline; }
+.booking-report-breakdown dd { text-align:right; margin:0; font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.booking-report-duration { border-top:1px solid var(--border); font-weight:650; }
+.booking-report-generated { margin:9px 0 0; font-size:12px; color:var(--muted); }
+.booking-report-dialog .actions { display:grid; grid-template-columns:auto auto; justify-content:end; gap:8px; margin-top:12px; }
+.booking-report-dialog button { min-height:44px; }
+.booking-report-dialog .actions .btn { min-width:0; padding-inline:12px; }
+@media (max-width:420px) {
+  .booking-report-dialog .actions { grid-template-columns:minmax(0,1fr) minmax(0,1.7fr); }
+  .booking-report-dialog .actions .btn { font-size:.88rem; padding-inline:8px; }
+}
 .booking-filter-summary,.booking-records-description { font-size:13px; color:var(--muted); line-height:1.5; overflow-wrap:anywhere; margin-block:5px 0; }
 .booking-filter-summary { color:var(--ink); }
 @media (max-width:600px) {

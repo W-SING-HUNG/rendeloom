@@ -454,7 +454,7 @@ export async function renderSeriesDetail(id, valid) {
           : rlText("当前组合 · 尚需协调", "Current combination · coordination needed")) +
       '</h2><p class="hint">' +
       (s.status === "final"
-        ? rlText("以下时间已确定，选择要加入日历的场次。", "These times are confirmed. Choose which sessions to add to your calendar.")
+        ? rlText("选择要加入日历的场次。", "Choose sessions to add to your calendar.")
         : rlText("优先必到成员，尽量让更多人有确认可参与的场次。", "Prioritize required attendees and give more participants a chance to attend.")) +
       '</p></div></div>' + returnToResponse() + '<ol class="series-sessions">' +
       chosen + '</ol>' + (s.status==="final"?calendarExport.tools():"");

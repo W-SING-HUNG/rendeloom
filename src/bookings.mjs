@@ -631,12 +631,12 @@ export async function bookings(req, env, ctx) {
     if (!current || !current.active || current.archived) missing();
     unavailable();
   }
-  if (path === "/api/bookings") {
-    const { id } = assertUser(user);
+  if (path === "/api/bookings" || path === "/api/bookings/report") {
+    const { id } = assertUser(user), report=path.endsWith("/report");
     const params=u.searchParams, view=params.get("view");
     if (method !== "GET" && !(method === "POST" && view!==null)) fail(405, "不支持此操作。");
-    const limit=queryInteger(params, "limit", 100, 1, 200);
-    if(view===null){
+    const limit=report?0:queryInteger(params, "limit", 100, 1, 200);
+    if(view===null&&!report){
       // Keep the existing status/offset contract for earlier clients.
       const status=params.get("status")||"all";
       if(!["all","confirmed","cancelled"].includes(status))invalid("预约状态不正确。");
@@ -647,7 +647,7 @@ export async function bookings(req, env, ctx) {
       ).all();
       return json({bookings:rows(r).map(bookingView)});
     }
-    const allowed=new Set(["view","limit","cursor","asOf","typeId","from","to","timezone"]);
+    const allowed=new Set(["view","asOf","typeId","from","to","timezone",...report?[]:["limit","cursor"]]);
     if(!["upcoming","past","cancelled","all"].includes(view)||
       [...params.keys()].some(key=>!allowed.has(key)||params.getAll(key).length!==1))
       invalid("预约筛选格式不正确。");
@@ -687,6 +687,29 @@ export async function bookings(req, env, ctx) {
       const ranges=bookingDateRanges(from,to,zoneName(zone));
       rules.push(ranges.length?"("+ranges.map(()=>"(start_ms>=? AND start_ms<?)").join(" OR ")+")":"0");
       args.push(...ranges.flat());
+    }
+    if(report){
+      // Both the whole-selection totals and the bounded type breakdown read
+      // one committed snapshot. Neither selects the guest's private fields.
+      const groupedLimit=1000;
+      const aggregate=`count(*) AS total,
+        COALESCE(sum(CASE WHEN status='cancelled' THEN 1 ELSE 0 END),0) AS cancelled,
+        COALESCE(sum(CASE WHEN status='confirmed' AND end_ms<=? THEN 1 ELSE 0 END),0) AS completed,
+        COALESCE(sum(CASE WHEN status='confirmed' AND start_ms<=? AND end_ms>? THEN 1 ELSE 0 END),0) AS ongoing,
+        COALESCE(sum(CASE WHEN status='confirmed' AND start_ms>? THEN 1 ELSE 0 END),0) AS upcoming,
+        COALESCE(sum(CASE WHEN status='confirmed' THEN end_ms-start_ms ELSE 0 END),0) AS confirmedMs`;
+      const values=[asOf,asOf,asOf,asOf,...args], where=rules.join(" AND ");
+      const [total,types]=await db.batch([
+        q(`SELECT ${aggregate} FROM bookings WHERE ${where}`,...values),
+        q(`SELECT g.*,t.title,t.archived FROM (
+          SELECT type_id,${aggregate} FROM bookings WHERE ${where}
+          GROUP BY type_id ORDER BY type_id LIMIT ?
+        ) g JOIN appointment_types t ON t.id=g.type_id AND t.owner_id=?
+        ORDER BY t.title COLLATE NOCASE,g.type_id`,...values,groupedLimit+1,id),
+      ]);
+      const breakdown=rows(types);
+      return json({asOf,generatedAt:created(),totals:rows(total)[0],groups:breakdown.length>groupedLimit?null:
+        breakdown.map(({type_id,title,archived,...counts})=>({title,archived:!!archived,...counts}))});
     }
     if(cursor!==null){
       const match=/^(\d{1,15}):([a-f0-9]{32})$/.exec(cursor);

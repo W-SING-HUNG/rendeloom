@@ -75,7 +75,7 @@ export function createSeriesCalendarExport({getView,valid,path,refresh}){
     const choices=slots.filter(x=>mine?.choices?.[x.id]==="yes");
     return '<div class="series-calendar-tools" role="group" aria-label="'+esc(t("加入日历","Add to calendar"))+'"><div class="actions series-calendar-shortcuts">'+
       '<button class="btn quiet small" type="button" id="series-calendar-all">'+esc(selection.size===slots.length?t("清除选择","Clear selection"):t("全选场次","Select all"))+'</button>'+
-      (choices.length?'<button class="btn quiet small" id="series-calendar-yes" type="button">'+esc(t("选择我可以的 · "+choices.length+" 场","Select my Yes times · "+choices.length))+'</button>':"")+
+      (choices.length?'<button class="btn quiet small" id="series-calendar-yes" type="button">'+esc(t("选择我可以的 · "+choices.length+" 场","Use my Yes times · "+choices.length))+'</button>':"")+
       '</div><div class="actions series-calendar-actions"><button class="btn primary" type="button" id="series-calendar-download" '+(!selection.size||task||stale?"disabled":"")+'>'+
       ic("save")+esc(" "+selectedLabel(selection.size))+'</button>'+
       '<a class="btn quiet" id="series-calendar-download-all" href="'+esc(path)+'" download>'+esc(t("下载全部 "+slots.length+" 场","Download all "+slots.length))+'</a>'+
