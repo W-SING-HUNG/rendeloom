@@ -4,13 +4,13 @@
 
 **Find a time together.** Share one invitation and let each guest mark availability in their own time zone. RendeLoom compares the options, shows which required guests can attend, and gives everyone a calendar file when you confirm. Group plans and personal bookings share one schedule so confirmed time is no longer offered for appointments.
 
-[Try a poll without signing up](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en) · [User guide](https://rendeloom.aurora-starl-7757.chatgpt.site/en/guide) · [Browse the source](https://github.com/W-SING-HUNG/rendeloom) · [Release packages](https://github.com/W-SING-HUNG/rendeloom/releases/latest)
+[Try the hosted demo (1.7.2), no account required](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en) · [User guide](https://rendeloom.aurora-starl-7757.chatgpt.site/en/guide) · [Browse the source](https://github.com/W-SING-HUNG/rendeloom) · [Release packages](https://github.com/W-SING-HUNG/rendeloom/releases/latest)
 
 ![RendeLoom — Group plans and personal bookings](docs/cover.svg)
 
 ## Run it on your computer
 
-Install [Node.js 24](https://nodejs.org/en/download), then extract the [named source ZIP](https://github.com/W-SING-HUNG/rendeloom/releases/latest). From the folder containing `package.json`, run:
+Install [Node.js 24](https://nodejs.org/en/download), then download and extract the [current main-branch source ZIP](https://github.com/W-SING-HUNG/rendeloom/archive/refs/heads/main.zip) for the features described on this page. For a tagged version instead, get the named ZIP and matching checksum from [GitHub Releases](https://github.com/W-SING-HUNG/rendeloom/releases/latest). From the folder containing `package.json`, run:
 
 ```sh
 npm start
@@ -62,7 +62,7 @@ A single responsive site works across phones, portrait and landscape tablets, an
 | Continue on another device | Move your saved response and its editing access with a private, one-time link valid for 15 minutes, without creating an extra response. |
 | Manage recurring work | Set a response deadline, pause or reopen replies, and archive or restore a completed or ongoing plan without changing its invitation or calendar. |
 | Collaborate | Create team spaces with separate owner, editor and viewer roles. Invite colleagues using one-use links and organize both group events and series. |
-| Offer appointments | Set weekly availability, date exceptions, meeting lengths, booking limits and buffers. Private busy blocks and your confirmed commitments also reserve time. |
+| Offer appointments | Set weekly availability, holiday closures or temporary hours across a date range, meeting lengths, booking limits and buffers. Private busy blocks and your confirmed commitments also reserve time. |
 | Change an appointment | Choose a new free slot while retaining the original booking until the change succeeds. The booking's management credential and calendar identity remain the same. |
 | Stay informed | Review activity, team and appointment changes in your signed-in inbox. Messages follow the viewer’s current permissions. |
 | View the calendar | See your own confirmed group commitments, series sessions, appointments and busy intervals in one monthly calendar. Download `.ics` files or create a private read-only subscription for a calendar app. |

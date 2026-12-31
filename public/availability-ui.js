@@ -9,13 +9,15 @@ import {
   kicker,
   zones,
   localDate,
-  bindForm,
+  bindForm, state, formError, viewDialogReady,
   errbox,
   confirmAction,
   toast,
   linkButton,
 } from "./ui.js";
 import { focusVisible } from "./mobile-flow.js";
+import { applyDateChanges } from "./availability-range.js";
+import { editDateRange, rangeError } from "./availability-range-editor.js";
 import { revealSequence } from "./motion.js";
 const weekdays = localizedValues(() => [
   rlText("周日", "Sunday"),
@@ -193,7 +195,8 @@ export async function renderAvailability(valid = () => true) {
   if (!valid()) return;
   let draft = structuredClone(schedule);
   if (draft.version === 0) draft.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || draft.timezone;
-  let view = "week", selected = null, page = 0, filter = "";
+  let savedDraft=structuredClone(draft);
+  let view = "week", selected = null, page = 0, filter = "", lastRange = null;
   put(
     '<section class="wrap page availability-page"><div class="page-heading"><div>' +
     kicker(rlText("个人预约", "Personal bookings")) +
@@ -268,7 +271,11 @@ export async function renderAvailability(valid = () => true) {
         '<div class="panel-heading"><div><h2>' + rlText("特定日期","Specific dates") + '</h2><p>' +
         rlText("覆盖当天的每周规则。休假可不设时段。","Override weekly hours for individual dates. Leave holidays without time ranges.") +
         '</p></div><button type="button" class="btn quiet" data-add-exception ' + (total >= 366 ? "disabled" : "") + '>' +
-        ic("plus",17) + rlText(" 添加日期"," Add date") + '</button></div>' +
+        ic("plus",17) + rlText(" 添加日期"," Add date") + '</button><button type="button" class="btn quiet" data-add-range>' +
+        rlText("设置日期范围","Set a date range") + '</button></div>' +
+        (lastRange ? '<div class="actions availability-range-receipt"><span role="status">'+
+        esc(rlText(lastRange.length+" 个日期已调整，尚未保存。",lastRange.length+(lastRange.length===1?" date changed.":" dates changed.")+" Not saved yet."))+
+        '</span><button type="button" class="text-button" data-undo-range>'+rlText("撤销范围更改","Undo range changes")+'</button></div>' : "") +
         (total ? '<div class="availability-exception-tools"><label>' +
         rlText("查找日期","Find date") + '<input type="date" id="exception-search" value="' +
         esc(filter) + '"></label>' +(filter?'<button type="button" class="btn quiet" data-clear-exception-search>'+rlText("清除","Clear")+'</button>':"")+
@@ -326,6 +333,32 @@ export async function renderAvailability(valid = () => true) {
       const next=$('[data-exception-page="'+b.dataset.exceptionPage+'"]',content);
       focusVisible(next?.disabled?$(".availability-summary button",content):next);return;
     }
+    if(b.hasAttribute("data-add-range")){
+      editDateRange({trigger:b,today:localDate(Date.now(),draft.timezone),timezone:draft.timezone,exceptions:draft.exceptions,
+        valid,windowsHTML,validateWindows,onApply(plan){
+          if(!valid()||form.dataset.busy)return;
+          const result=applyDateChanges(draft.exceptions,plan.changes);
+          if(result.error){toast(rangeError(result.error));return;}
+          draft.exceptions=result.exceptions;lastRange=plan.changes;selected=null;
+          filter="";page=Math.max(0,Math.floor(entries().findIndex(({item})=>item.date>=plan.changes[0].date)/EXCEPTION_PAGE));
+          markEdited();drawContent();focusVisible($("[data-undo-range]",content));
+        },
+      });return;
+    }
+    if(b.hasAttribute("data-undo-range")&&lastRange){
+      const result=applyDateChanges(draft.exceptions,lastRange,true);
+      if(result.error){toast(rangeError(result.error));return;}
+      draft.exceptions=result.exceptions;lastRange=null;selected=null;markEdited();drawContent();
+      // Undoing a range must not mark an untouched schedule as unsaved.
+      // Unrelated incomplete field edits still belong to the current draft.
+      try{
+        if(JSON.stringify(cleanAvailability(draft))===JSON.stringify(cleanAvailability(savedDraft))){
+          state.formTouched=false;$("#availability-draft-status").textContent=rlText("没有未保存的更改","No unsaved changes");
+        }
+      }catch{}
+      focusVisible($("[data-add-range]",content));
+      toast(result.skipped?rlText("已撤销范围更改；之后单独编辑的日期已保留。","Range changes undone. Later date edits were kept."):rlText("已撤销范围更改","Range changes undone"));return;
+    }
     if(b.hasAttribute("data-add-exception")){
       if(draft.exceptions.length>=366)return;
       let date=new Date(localDate(Date.now(),draft.timezone)+"T00:00:00Z");
@@ -382,7 +415,7 @@ export async function renderAvailability(valid = () => true) {
     try {
       const res=await api("/api/availability","PUT",payload);
       if(!valid())return;
-      draft=structuredClone(res.schedule); selected=null; drawContent();
+      draft=structuredClone(res.schedule); savedDraft=structuredClone(draft); lastRange=null; selected=null; drawContent();
       $("#availability-draft-status").textContent=rlText("已保存","Saved");
       toast(rlText("可用时间已保存","Availability saved"));
     } catch(e){
@@ -393,15 +426,29 @@ export async function renderAvailability(valid = () => true) {
   $("#discard-schedule").onclick=async()=>{
     if(form.dataset.busy)return;
     if(!(await confirmAction(rlText("重新加载可用时间？","Reload availability?"),rlText("本次未保存的编辑会被清除。","Unsaved changes will be discarded."),rlText("重新加载","Reload"))))return;
+    if(!valid()||form.dataset.busy||!viewDialogReady(form))return;
+    form.dataset.busy="reload";form.setAttribute("aria-busy","true");
+    const controls=$$("input,select,button",form).map(el=>[el,el.disabled]);
+    const original=$("#discard-schedule"),status=$("#availability-draft-status"),priorStatus=status.textContent;
+    const live=form.nextElementSibling, loading=rlText("正在重新加载…","Reloading…");
+    status.textContent=loading;if(live?.hasAttribute("data-form-status"))live.textContent=loading;
+    controls.forEach(([el])=>{el.disabled=true;});let succeeded=false;
     try{
       const latest=await api("/api/availability");
       if(valid()){
-        draft=structuredClone(latest.schedule);form.elements.timezone.value=draft.timezone;
-        view="week";selected=null;page=0;filter="";drawContent();focusVisible($("#discard-schedule"));
+        draft=structuredClone(latest.schedule);savedDraft=structuredClone(draft);lastRange=null;form.elements.timezone.value=draft.timezone;
+        view="week";selected=null;page=0;filter="";drawContent();state.formTouched=false;formError(form,"");succeeded=true;
         $("#availability-draft-status").textContent="";
         toast(rlText("已加载最新设置","Latest settings loaded"));
       }
-    }catch(e){toast(e.message);}
+    }catch(e){
+      if(valid()){status.textContent=priorStatus;formError(form,e.message);}
+    }finally{
+      delete form.dataset.busy;form.removeAttribute("aria-busy");
+      controls.forEach(([el,previous])=>{if(el.isConnected)el.disabled=previous;});
+      if(live?.hasAttribute("data-form-status"))live.textContent="";
+      if(succeeded&&valid()&&viewDialogReady(original)&&(document.activeElement===document.body||document.activeElement===original))focusVisible(original);
+    }
   };
   drawContent();
 }

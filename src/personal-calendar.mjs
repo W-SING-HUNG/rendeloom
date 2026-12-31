@@ -2,7 +2,7 @@ import { json, fail, readJSON } from "./http.mjs";
 import { instant } from "./lifecycle.mjs";
 import { previewConflicts } from "./event-occupancy.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
-import {dateEpoch,plusDate,zoneName,createAvailability,defaultSchedule} from "./availability-engine.mjs";
+import {dateEpoch,plusDate,zoneName,createCivilCalendar} from "./civil-time.mjs";
 import {eventPermission,accessArgs,assertExpectedAccount} from "./event-access.mjs";
 const dayMs=86400000,encoder=new TextEncoder();
 const iso=ms=>new Date(ms).toISOString();
@@ -28,9 +28,9 @@ const combine=ranges=>{
 export function personalDateRanges(from,to,timezone){
  const days=(dateEpoch(to)-dateEpoch(from))/dayMs;
  if(days<1||days>62)fail(400,"一次可查看 1 至 62 天的日程。");
- const engine=createAvailability({...defaultSchedule(),timezone}),dates=[],ranges=[];
+ const civilDay=createCivilCalendar(timezone),dates=[],ranges=[];
  for(let i=0;i<days;i++){
-   const date=plusDate(from,i),list=engine.dateRanges(date);
+   const date=plusDate(from,i),list=civilDay(date).full;
    dates.push({date,ranges:list.map(([a,b])=>({start:iso(a),end:iso(b)}))});ranges.push(...list);
  }
  return {dates,ranges:combine(ranges)};

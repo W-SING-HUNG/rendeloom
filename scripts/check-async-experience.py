@@ -27,7 +27,7 @@ async def run(base):
    await page.route("**/api/availability",delay)
    t=time.monotonic()
    await page.goto(base+"/appointment-types?lang=en",wait_until="domcontentloaded")
-   await page.get_by_role("heading",name="Booking links").wait_for()
+   await page.get_by_role("heading",name="Booking links",level=1,exact=True).wait_for()
    print("INITIAL_TYPES_PAGE_MS",round((time.monotonic()-t)*1000),"REQUEST_TIMES_NORMALIZED",{k:{a:v-min(x["start"] for x in observed.values()) for a,v in d.items()} for k,d in observed.items()},flush=True)
    assert observed["/api/appointment-types"]["start"] < observed["/api/availability"]["finish"]
    assert observed["/api/availability"]["start"] < observed["/api/appointment-types"]["finish"], "Independent appointment reads must overlap"

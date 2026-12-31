@@ -164,3 +164,64 @@ test("last-seen metadata never blocks a validated session; expiry and revocation
   assert.equal((await request("/api/me","GET",undefined,relogin.cookie)).data.user,null);
   assert.equal((await request("/api/account/profile","GET",undefined,relogin.cookie)).status,401);
 });
+
+test("inbox reads do not compete with a writer; expiry, ownership and unread totals share a snapshot",async t=>{
+  const {db,peer}=fixture(t);
+  const {createWorker}=await import("../src/worker.mjs");
+  const app=createWorker(async()=>null),origin="https://inbox.example.invalid";
+  const call=async(path,method,body,cookie="",database=db,execution)=>{
+    const r=await app.fetch(new Request(origin+path,{method,headers:{origin,"content-type":"application/json",cookie},
+      ...(body?{body:JSON.stringify(body)}:{})}),{DB:database,CLIENT_IP:"192.0.2.2"},execution);
+    assert.equal(r.status,method==="POST"?201:200);
+    return {body:await r.json(),cookie:r.headers.getSetCookie().map(h=>h.split(";")[0]).join("; ")};
+  };
+  const one=await call("/api/auth/register","POST",{name:"One",email:"one@example.invalid",password:"Calendar Window Example 9135!"});
+  const two=await call("/api/auth/register","POST",{name:"Two",email:"two@example.invalid",password:"Calendar Window Example 9135!"});
+  const week=7*86400,now=Math.floor(Date.now()/1000),records=[];
+  for(const user of [one,two]){
+    const w=(await call("/api/workspaces","POST",{name:"Original workspace"},user.cookie)).body.workspace.id;
+    const insert=peer.prepare("INSERT INTO inbox_items(user_id,kind,subject_id,scope_id,action,bucket,created_at) VALUES (?,'workspace',?,?,'member_joined',?,?)");
+    for(const n of [1,2])insert.run(user.body.user.id,w,w,n,now);
+    records.push(w);
+  }
+  // The insertion trigger normally handles expiry as new notices arrive.
+  // Age existing rows to model a recipient returning after 90 days.
+  peer.prepare("UPDATE inbox_items SET created_at=? WHERE bucket=1").run(now-14*week);
+  const expired=id=>peer.prepare("SELECT count(*) AS n FROM inbox_items WHERE user_id=? AND bucket=1").get(id).n;
+  const get=()=>call("/api/inbox","GET",null,one.cookie);
+  await db.prepare("PRAGMA busy_timeout=25").run();
+  peer.exec("BEGIN IMMEDIATE");
+  peer.prepare("UPDATE inbox_items SET read_at=? WHERE user_id=? AND bucket=2").run(now,one.body.user.id);
+  const snapshot=(await get()).body;
+  assert.equal(snapshot.items.length,1);assert.equal(snapshot.items[0].subject,records[0]);
+  assert.equal(snapshot.items[0].read,false);assert.equal(snapshot.unreadCount,1);
+  assert.equal(expired(one.body.user.id),1,"cleanup defers while another connection holds the writer");
+  assert.equal(await db.prepare("PRAGMA busy_timeout").first("timeout"),25);
+  peer.exec("COMMIT");
+  const fresh=(await get()).body;
+  assert.equal(fresh.items[0].read,true);assert.equal(fresh.unreadCount,0);
+  assert.equal(expired(one.body.user.id),0);
+  assert.equal(expired(two.body.user.id),1,"opening one account must not purge another account's history");
+
+  // The hosted interface has waitUntil, but no local tryRun. A read with
+  // nothing to expire must not queue a write; stale rows remain invisible
+  // even before the maintenance promise is released.
+  let cleanupWrites=0,release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const portable={...db,prepare(sql){
+    const prepared=db.prepare(sql);
+    if(!sql.startsWith("DELETE FROM inbox_items"))return prepared;
+    return {...prepared,bind(...args){
+      const bound=prepared.bind(...args);
+      return {...bound,tryRun:undefined,run:async()=>{cleanupWrites++;await gate;return bound.run();}};
+    }};
+  }};
+  const pending=[],execution={waitUntil:p=>pending.push(p)};
+  await call("/api/inbox","GET",null,one.cookie,portable,execution);
+  assert.equal(cleanupWrites,0);
+  const hosted=(await call("/api/inbox","GET",null,two.cookie,portable,execution)).body;
+  assert.equal(hosted.items.length,1);assert.equal(hosted.items[0].subject,records[1]);assert.equal(hosted.unreadCount,1);
+  assert.equal(cleanupWrites,1);assert.equal(pending.length,1);assert.equal(expired(two.body.user.id),1);
+  release();await Promise.all(pending);
+  assert.equal(expired(two.body.user.id),0);
+});

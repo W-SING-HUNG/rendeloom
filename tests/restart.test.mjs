@@ -56,3 +56,34 @@ test('a clean restart retains sessions, ballots, account recovery and the existi
  await stop();await start();
  assert.equal((await call(path)).status,404);assert.equal((await call('/api/me','GET',undefined,recovered.cookie)).body.user,null);
 });
+
+test('an already migrated service starts and serves health during an independent write', {timeout:20000}, async t=>{
+  const {openDatabase}=await import('../server/database.mjs');
+  const {DatabaseSync}=await import('node:sqlite');
+  const dir=await mkdtemp(join(tmpdir(),'rendeloom-rolling-start-'));
+  const file=join(dir,'current.sqlite');
+  openDatabase(file).close();
+  const writer=new DatabaseSync(file);
+  let child;
+  t.after(async()=>{
+    if(child&&child.exitCode===null&&child.signalCode===null){
+      const exit=once(child,'exit');child.kill('SIGTERM');await exit;
+    }
+    writer.close();await rm(dir,{recursive:true,force:true});
+  });
+  writer.exec('BEGIN IMMEDIATE');
+  child=spawn(process.execPath,['server/start.mjs'],{cwd:new URL('../',import.meta.url),
+    env:{...process.env,HOST:'127.0.0.1',PORT:'0',PUBLIC_ORIGIN:'',DATABASE_PATH:file},
+    stdio:['ignore','pipe','pipe']});
+  const origin=await new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(Error('startup did not finish with concurrent writer')),12000);
+    let stdout='',stderr='';
+    child.on('error',e=>{clearTimeout(timeout);reject(e);});
+    child.once('exit',()=>{clearTimeout(timeout);reject(Error('server exited: '+stderr));});
+    child.stderr.on('data',s=>{stderr=(stderr+s).slice(-500);});
+    child.stdout.on('data',s=>{stdout+=s;const m=/http:\/\/127\.0\.0\.1:\d+/.exec(stdout);if(m){clearTimeout(timeout);resolve(m[0]);}});
+  });
+  const health=await fetch(origin+'/healthz');assert.equal(health.status,200);
+  assert.deepEqual(await health.json(),{status:'ok'});
+  writer.exec('ROLLBACK');
+});

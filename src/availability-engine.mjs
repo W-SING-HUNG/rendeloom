@@ -1,80 +1,10 @@
 import { fail } from "./http.mjs";
 
-const MIN = 60000,
-  DAY = 86400000;
-const fmtCache = new Map();
+import { dateAt, localWall, dateEpoch, plusDate, zoneName, wallInstants, mapWall,
+  atWall, mergeIntervals as merge, createCivilCalendar } from "./civil-time.mjs";
+export { dateAt, localWall, dateEpoch, plusDate, zoneName, wallInstants };
+const MIN = 60000;
 const invalid = (message) => fail(400, message);
-const fmt = (zone) => {
-  if (!fmtCache.has(zone)) {
-    if (fmtCache.size >= 64) fmtCache.clear();
-    fmtCache.set(
-      zone,
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: zone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23",
-      }),
-    );
-  }
-  return fmtCache.get(zone);
-};
-export function zoneName(value) {
-  if (
-    typeof value !== "string" ||
-    value.length > 80 ||
-    !value.trim() ||
-    /^[+-]/.test(value)
-  )
-    invalid("请选择有效的时区。");
-  try {
-    return fmt(value).resolvedOptions().timeZone;
-  } catch {
-    invalid("请选择有效的时区。");
-  }
-}
-const wallString = (ms, z) => {
-  if (z === "UTC") return new Date(ms).toISOString().slice(0, 19);
-  const p = Object.fromEntries(
-    fmt(z)
-      .formatToParts(ms)
-      .map((x) => [x.type, x.value]),
-  );
-  return (
-    p.year +
-    "-" +
-    p.month +
-    "-" +
-    p.day +
-    "T" +
-    p.hour +
-    ":" +
-    p.minute +
-    ":" +
-    p.second
-  );
-};
-export const dateAt = (ms, z) => wallString(ms, z).slice(0, 10);
-export const localWall = (ms, z) => wallString(ms, z);
-export function dateEpoch(s) {
-  if (
-    typeof s !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(s) ||
-    s < "1000-01-01" ||
-    s > "9998-12-31"
-  )
-    invalid("日期格式无效。");
-  const ms = Date.parse(s + "T00:00:00Z");
-  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== s)
-    invalid("日期格式无效。");
-  return ms;
-}
-export const plusDate = (date, n) =>
-  new Date(dateEpoch(date) + n * DAY).toISOString().slice(0, 10);
 const hhmm = (s, end = false) => {
   if (end && s === "24:00") return 1440;
   if (typeof s !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s))
@@ -126,97 +56,14 @@ export function validateSchedule(input) {
       .sort((a, b) => a.date.localeCompare(b.date));
   return { timezone, weekly, exceptions };
 }
-const offsetAt = (ms, zone) =>
-  zone === "UTC"
-    ? 0
-    : Date.parse(wallString(ms, zone) + "Z") - Math.floor(ms / 1000) * 1000;
-export function wallInstants(wall, zone) {
-  const t = Date.parse(wall + "Z");
-  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 19) !== wall)
-    return [];
-  const offsets = new Set(
-    [-48, -24, 0, 24, 48].map((h) => offsetAt(t + h * 3600000, zone)),
-  );
-  return [...offsets]
-    .map((off) => t - off)
-    .filter((m) => wallString(m, zone) === wall)
-    .sort((a, b) => a - b);
-}
-const merge = (ranges) => {
-  const out = [];
-  for (const r of ranges
-    .filter((x) => x[0] < x[1])
-    .sort((a, b) => a[0] - b[0])) {
-    const last = out.at(-1);
-    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
-    else out.push([...r]);
-  }
-  return out;
-};
-function zoneSegments(date, zone, offsetLookup) {
-  // IANA transitions are piecewise constant in absolute time. Locate each offset change
-  // to the second; no assumption that shifts are whole hours or that local midnight exists.
-  const wall = dateEpoch(date),
-    begin = wall - 36 * 3600000,
-    end = wall + 60 * 3600000;
-  if (zone === "UTC") return [{ a: begin, b: end, offset: 0 }];
-  const out = [];
-  let left = begin,
-    offset = offsetLookup(begin),
-    piece = begin;
-  for (let right = begin + 3600000; right <= end; right += 3600000) {
-    const next = offsetLookup(right);
-    if (next !== offset) {
-      let lo = Math.floor(left / 1000),
-        hi = Math.floor(right / 1000);
-      while (hi - lo > 1) {
-        const mid = Math.floor((hi + lo) / 2);
-        if (offsetLookup(mid * 1000) === offset) lo = mid;
-        else hi = mid;
-      }
-      out.push({ a: piece, b: hi * 1000, offset });
-      piece = hi * 1000;
-      offset = next;
-    }
-    left = right;
-  }
-  out.push({ a: piece, b: end, offset });
-  return out;
-}
-function mapWall(segments, start, end) {
-  return merge(
-    segments.map(({ a, b, offset }) => [
-      Math.max(a, start - offset),
-      Math.min(b, end - offset),
-    ]),
-  );
-}
-function atWall(segments, wall) {
-  return [
-    ...new Set(
-      segments
-        .map(({ a, b, offset }) => {
-          const ms = wall - offset;
-          return ms >= a && ms < b ? ms : null;
-        })
-        .filter((ms) => ms !== null),
-    ),
-  ].sort((a, b) => a - b);
-}
 export const overlap = (a, b, c, d) => a < d && c < b;
 export function createAvailability(schedule) {
   const zone = schedule.timezone,
     exceptions = new Map(schedule.exceptions.map((x) => [x.date, x.windows]));
-  const cache = new Map(),
-    offsetCache = new Map();
-  const offsetLookup = (ms) => {
-    if (!offsetCache.has(ms)) offsetCache.set(ms, offsetAt(ms, zone));
-    return offsetCache.get(ms);
-  };
+  const cache = new Map(), civilDay = createCivilCalendar(zone);
   const day = (date) => {
     if (cache.has(date)) return cache.get(date);
-    const start = dateEpoch(date),
-      segments = zoneSegments(date, zone, offsetLookup);
+    const {start, segments, full} = civilDay(date);
     const local = (
       exceptions.get(date) ?? schedule.weekly[new Date(start).getUTCDay()]
     ).map(([a, b]) => [hhmm(a), hhmm(b, true)]);
@@ -229,7 +76,7 @@ export function createAvailability(schedule) {
           mapWall(segments, start + a * MIN, start + b * MIN),
         ),
       ),
-      full: mapWall(segments, start, start + DAY),
+      full,
     };
     cache.set(date, value);
     return value;

@@ -70,13 +70,6 @@ export async function inbox(req, env, ctx) {
         Number.MAX_SAFE_INTEGER,
         Number.MAX_SAFE_INTEGER,
       );
-    // Retention is applied both on admission and whenever a recipient opens the inbox.
-    await q(
-      db,
-      "DELETE FROM inbox_items WHERE user_id=? AND created_at<?",
-      id,
-      cutoff,
-    ).run();
     const [items, count] = await db.batch([
       q(
         db,
@@ -90,16 +83,29 @@ export async function inbox(req, env, ctx) {
       ),
       q(
         db,
-        `SELECT count(*) AS n FROM inbox_items i WHERE i.user_id=? AND i.created_at>=? AND i.read_at IS NULL AND ${access}`,
+        `SELECT count(*) AS n,
+        EXISTS(SELECT 1 FROM inbox_items WHERE user_id=? AND created_at<?) AS expired
+        FROM inbox_items i WHERE i.user_id=? AND i.created_at>=? AND i.read_at IS NULL AND ${access}`,
+        id,
+        cutoff,
         id,
         cutoff,
       ),
     ]);
+    const summary = rows(count)[0];
+    // Expired rows are never visible, even if physical cleanup must wait.
+    // Ordinarily the indexed check above avoids a write altogether.
+    if (summary?.expired) {
+      const cleanup = q(db, "DELETE FROM inbox_items WHERE user_id=? AND created_at<?", id, cutoff);
+      if (cleanup.tryRun) await cleanup.tryRun();
+      else if (ctx.execCtx?.waitUntil) ctx.execCtx.waitUntil(cleanup.run());
+      else await cleanup.run();
+    }
     const list = rows(items),
       shown = list.slice(0, limit);
     return json({
       items: shown.map(view),
-      unreadCount: Number(rows(count)[0]?.n ?? 0),
+      unreadCount: Number(summary?.n ?? 0),
       nextCursor: list.length > limit ? shown.at(-1).id : null,
     });
   }

@@ -86,7 +86,11 @@ with TemporaryDirectory(prefix="rendeloom-sequence-") as tmp:
                 else:
                     toggle=page.locator("#workspace-menu");links=page.locator("#workbench-links");first=links.locator("a").first
                     assert toggle.get_attribute("aria-expanded")=="false" and not links.is_visible()
+                    heading = page.locator("main h1").first
+                    before = heading.bounding_box()["y"] + page.evaluate("window.scrollY")
                     toggle.tap()
+                    after = heading.bounding_box()["y"] + page.evaluate("window.scrollY")
+                    assert abs(after-before)<1,(lang,w,"menu must not push page content",before,after)
                     assert toggle.get_attribute("aria-expanded")=="true" and links.is_visible()
                     if mode=="normal":
                         page.wait_for_function("()=>window.sequenceCalls.filter(c=>c.target==='menu').length===4")

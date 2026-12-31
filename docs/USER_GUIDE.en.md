@@ -60,7 +60,7 @@ Open a space to find its current events or view archived events. Only people wit
 
 ## 6. Open your time for appointments
 
-- **Availability / 可用时间** (`/availability`): choose the correct time zone, edit a weekday or find specific dates, and save all weekly windows and exceptions together. A date exception replaces the weekly rule on that date. An empty exception closes the day.
+- **Availability / 可用时间** (`/availability`): choose the correct time zone, edit a weekday or find specific dates, and save all weekly windows and exceptions together. Use **Set a date range** for a holiday or a temporary schedule. Choose all days or Monday to Friday, and review how many dates will change. Existing date-specific hours are kept by default. Apply the change to the draft, then save, or undo it before saving.
 - **Booking links / 预约链接** (`/appointment-types`): create a booking type, set meeting length, step, buffers, minimum notice, booking horizon and daily limit. If your first booking link creates a default availability profile, it uses the time zone you selected; an existing profile is not changed.
 - **Bookings / 预约记录** (`/bookings`): view confirmed and cancelled appointments. A public booking link reveals the available time slots, not the other appointments or private event details.
 

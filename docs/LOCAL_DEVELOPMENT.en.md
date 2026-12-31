@@ -6,18 +6,19 @@
 
 | Goal | Start here |
 | --- | --- |
-| Try a guest invitation | Open the [live example](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en). No account required. |
-| Run or edit a local copy | Download the named source ZIP and matching SHA-256 list from [GitHub releases](https://github.com/W-SING-HUNG/rendeloom/releases), verify, then extract. |
-| Work with branches and updates | Clone the [GitHub repository](https://github.com/W-SING-HUNG/rendeloom) and check out the release tag you intend to maintain. |
+| Try a guest invitation | Open the [hosted example (1.7.2)](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en). No account required. |
+| Run or edit a local copy | Download and extract the [current main-branch source ZIP](https://github.com/W-SING-HUNG/rendeloom/archive/refs/heads/main.zip). |
+| Use a tagged release | Get the named ZIP and matching SHA-256 list from [GitHub Releases](https://github.com/W-SING-HUNG/rendeloom/releases/latest), verify, then extract. |
+| Work with branches and updates | Clone the [GitHub repository](https://github.com/W-SING-HUNG/rendeloom) and develop on main, or check out the tag for the release you maintain. |
 | Host the service for others | Follow the [deployment guide](DEPLOYMENT.md) for HTTPS, persistent storage and backups. |
 
-Checksums for each release apply to its named ZIP. GitHub's automatic source archives use a different packaging format. Keep the ZIP and checksum file together; the examples below use version 1.13.0.
+Checksums for each release apply to its named ZIP. GitHub's automatic source archives use a different packaging format. Keep the ZIP and checksum file together; the examples below use the [1.8.0 release](https://github.com/W-SING-HUNG/rendeloom/releases/tag/v1.8.0).
 
 | Platform | Verification |
 | --- | --- |
-| Windows PowerShell | Run `Get-FileHash .\rendeloom-1.13.0.zip -Algorithm SHA256`. Compare the Hash value with the first column in the checksum list, ignoring letter case. |
-| macOS | `shasum -a 256 -c SHA256SUMS-1.13.0.txt` |
-| Linux | `sha256sum -c SHA256SUMS-1.13.0.txt` |
+| Windows PowerShell | Run `Get-FileHash .\rendeloom-1.8.0.zip -Algorithm SHA256`. Compare the Hash value with the first column in the checksum list, ignoring letter case. |
+| macOS | `shasum -a 256 -c SHA256SUMS-1.8.0.txt` |
+| Linux | `sha256sum -c SHA256SUMS-1.8.0.txt` |
 
 ## Start, stop and reopen
 

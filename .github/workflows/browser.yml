@@ -105,6 +105,8 @@ jobs:
         run: python scripts/check-candidate-batch.py
       - name: Check calendar navigation and date selection
         run: python scripts/check-calendar-navigation.py
+      - name: Check date-range availability and published booking slots
+        run: python scripts/check-availability-range.py
       - name: Run full availability, settings and session regressions
         run: python scripts/check-settings-flow.py
       - name: Run dense actual time-picker and pagination regressions

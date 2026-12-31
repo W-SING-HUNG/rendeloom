@@ -95,6 +95,32 @@ with TemporaryDirectory(prefix='rl-settings-') as tmp:
      with host.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/appointment-types')) as created:click(form.locator('button[type=submit]'))
      assert created.value.ok
      record=created.value.json()['type'];assert all(record[k]==v for k,v in {'location':'Reading room','description':'Bring a book','step':10,'duration':40,'bufferBefore':5}.items())
+     def focused(selector):
+      host.wait_for_function("(s)=>document.activeElement?.matches(s)",arg=selector)
+     def verify_editor(new,edit,close,formsel):
+      fresh=host.locator(new); editbtn=host.locator(edit).first
+      click(editbtn);f=host.locator(formsel);field=f.locator('[name=title]')
+      assert not fresh.is_visible() and host.locator('.work-card').count()==0
+      original=field.input_value();click(host.locator(close));focused(edit)
+      click(editbtn);field.fill(original+" changed");click(host.locator(close))
+      dialog=host.locator('dialog[open]');dialog.wait_for();host.keyboard.press('Escape')
+      assert field.input_value()==original+" changed"
+      click(host.locator(close));dialog.locator('button[value=ok]').click();focused(edit)
+      assert host.locator('article h2').first.inner_text()==original
+     host.locator('[data-copy-type]').first.wait_for();focused('[data-copy-type]')
+     verify_editor('#new-type','[data-edit-type]','#close-type','#type-form')
+     route('/busy','#new-busy')
+     assert host.locator('main button.btn.primary').count()==1 and host.locator('[data-busy-filter]').count()==0
+     click(host.locator('#new-busy'));f=host.locator('#busy-form')
+     f.locator('[name=title]').fill('Library visit')
+     future=(today+timedelta(days=10)).isoformat()
+     for key,value in {'startDate':future,'endDate':future,'startTime':'13:00','endTime':'14:00'}.items():f.locator('[name='+key+']').fill(value)
+     with host.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/busy-blocks')) as added:click(f.locator('[type=submit]'))
+     assert added.value.ok; focused('[data-edit-busy]')
+     verify_editor('#new-busy','[data-edit-busy]','#close-busy','#busy-form')
+     click(host.locator('[data-busy-filter="past"]'));focused('[data-busy-filter="past"]')
+     assert host.locator('.list-blank').is_visible()
+     click(host.locator('[data-busy-filter="all"]'));assert host.locator('[data-edit-busy]').count()==1
      no_overflow()
      # Bulk session action is reachable before scrolling unrelated session rows.
      if w==320:

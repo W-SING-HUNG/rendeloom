@@ -4,13 +4,13 @@
 
 **一起，找个好时间。** 发起人给大家一条链接，参与者按各自时区标出空闲。RendeLoom 把可行时间排在一起，显示哪些必要成员能到场；选定后，每个人都能把安排加入自己的日历。个人预约和多人邀约共用一份日程，已占用的时间不再开放预约。
 
-[试填一份邀约，无需注册](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=zh) · [使用指南](https://rendeloom.aurora-starl-7757.chatgpt.site/guide) · [查看源码](https://github.com/W-SING-HUNG/rendeloom) · [正式发行包](https://github.com/W-SING-HUNG/rendeloom/releases/latest)
+[在线演示（1.7.2），无需注册](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=zh) · [使用指南](https://rendeloom.aurora-starl-7757.chatgpt.site/guide) · [查看源码](https://github.com/W-SING-HUNG/rendeloom) · [正式发行包](https://github.com/W-SING-HUNG/rendeloom/releases/latest)
 
 ![RendeLoom — 多人邀约与个人预约](docs/cover.svg)
 
 ## 在自己的电脑上运行
 
-装好 [Node.js 24](https://nodejs.org/en/download) 后，下载并解压[发布版源码 ZIP](https://github.com/W-SING-HUNG/rendeloom/releases/latest)。在含有 `package.json` 的目录运行：
+装好 [Node.js 24](https://nodejs.org/en/download) 后，下载并解压[当前主分支源码 ZIP](https://github.com/W-SING-HUNG/rendeloom/archive/refs/heads/main.zip)，即可使用本页介绍的功能。需要固定的发行版本时，从[正式发行页](https://github.com/W-SING-HUNG/rendeloom/releases/latest)下载同一版本的具名 ZIP 和校验清单。在含有 `package.json` 的目录运行：
 
 ```sh
 npm start
@@ -68,7 +68,7 @@ npm start
 | 跨设备继续 | 使用 15 分钟有效的私人一次性链接，把已有回应与编辑权限转移到另一设备，不会重复统计或覆盖其他回应。 |
 | 重复组织 | 设置回应截止、暂停或恢复回应；归档只整理工作台，原链接和定档日历不变。复制活动到新日期，生成全新链接，不带旧回应及凭据。 |
 | 多次活动 | 一次征集 2–5 场活动的安排；从 3–18 个候选时间里找出互不重叠的组合。先减少必要成员缺席与不确定，再尽量照顾参加机会最少的人。组织者保留最终选择权，可下载包含多场日程的 `.ics` 文件。 |
-| 长期可用时间 | 按周设置可用时段和日期例外；添加单次或每周重复的私人忙时段，标题仅本人可见。预约类型设置时长、间隔、前后留白、提前量、开放天数和每日上限。 |
+| 长期可用时间 | 按周设置可用时段，也可为一段日期设置休假或临时营业时间；添加单次或每周重复的私人忙时段，标题仅本人可见。预约类型设置时长、间隔、前后留白、提前量、开放天数和每日上限。 |
 | 对外预约 | 将预约链接发给来宾，对方选时间、填称呼及联系方式后即可预约。各预约类型之间共享已占用时间；个人预约、预约前后留白与本人创建且已定档的单次及系列活动互相防止时间重叠。来宾保存确认后的私人管理链接，用它查询、改期、取消及下载日历。 |
 
 个人月历把自己创建并已确定的单次邀约、系列场次、确认预约和私人忙时段排在一起，可选择显示时区并按月或按日下载日历。账户设置可更新称呼、管理登录会话、更换恢复码并导出自己的账户资料。有相关操作权限的登录用户可以在站内通知中查看活动与预约变化。

@@ -1,3 +1,5 @@
+import { focusVisible } from "./mobile-flow.js";
+import { revealSequence } from "./motion.js";
 import { t as rlText } from "./i18n.js";
 import {
   $,
@@ -283,9 +285,11 @@ export async function renderBusy(valid = () => true) {
       )));
   const close = async () => {
     if (!(await leaveDraft())) return;
+    if (!valid()) return;
+    const id = edit?.id;
     edit = null;
     draw();
-    $("#new-busy")?.focus();
+    focusVisible($$("[data-edit-busy]").find(x=>x.dataset.editBusy===id) || $("#new-busy"), {block:"nearest",blockMargin:8});
   };
   function draw() {
     if (!valid()) return;
@@ -303,11 +307,11 @@ export async function renderBusy(valid = () => true) {
       '<section class="wrap page"><div class="page-heading"><div>' +
         kicker(rlText("个人日程", "Personal schedule")) +
         rlText(
-          '<h1>私人忙时段</h1><p>把线下安排、课程和休息时间加入月历，为自己保留这些时间。</p></div><button class="btn primary" id="new-busy">',
-          '<h1>Private busy blocks</h1><p>Add offline commitments, classes and breaks to your calendar to reserve time for yourself.</p></div><button class="btn primary" id="new-busy">',
+          '<h1>私人忙时段</h1><p>为课程、外出或休息留出时间。别人不能在这些时段预约。</p></div>',
+          '<h1>Private busy blocks</h1><p>Set aside time for classes, errands or a break. It won’t be available to book.</p></div>',
         ) +
-        ic("plus") +
-        rlText(" 添加忙时段</button></div>", " Add busy block</button></div>") +
+        (edit ? "" : '<button class="btn primary" id="new-busy">' +
+          ic("plus") + rlText(" 添加忙时段", " Add busy block") + "</button>") + "</div>" +
         '<div class="workbench-subnav"><a href="/calendar">' +
         ic("calendar", 15) +
         rlText(
@@ -322,7 +326,7 @@ export async function renderBusy(valid = () => true) {
         ic("link", 15) +
         rlText(" 预约链接</a></div>", " Booking links</a></div>") +
         (edit ? editor(edit) : "") +
-        rlText(
+        (!blocks.length || edit ? "" : rlText(
           '<div class="panel"><div class="panel-heading"><div><h2>我的忙时段 <span class="pill">',
           '<div class="panel"><div class="panel-heading"><div><h2>My busy blocks <span class="pill">',
         ) +
@@ -354,24 +358,15 @@ export async function renderBusy(valid = () => true) {
               "</button>",
           )
           .join("") +
-        "</div></div>" +
-        (visible.length
+        "</div></div>") +
+        (edit ? "" : visible.length
           ? '<div class="work-grid">' + visible.map(card).join("") + "</div>"
-          : '<div class="empty"><span class="tile-icon">' +
-            ic("lock", 28) +
-            rlText("</span><h2>暂时没有", "</span><h2>No ") +
-            (filter === "past"
-              ? rlText("已结束的", "completed ")
-              : rlText("符合条件的", "matching ")) +
-            rlText(
-              '忙时段</h2><p>添加自己的安排后，对应时段便不会再接受其他新预约或定档。</p><button class="btn primary" id="empty-new-busy">',
-              'busy blocks</h2><p>After adding a commitment, its times will no longer accept new bookings or confirmed group plans.</p><button class="btn primary" id="empty-new-busy">',
-            ) +
-            ic("plus") +
-            rlText(
-              " 添加忙时段</button></div>",
-              " Add busy block</button></div>",
-            )) +
+          : '<div class="list-blank"><span class="list-blank-icon" aria-hidden="true">' + ic("lock", 22) +
+            '</span><div><h2>' + (!blocks.length ? rlText("还没有私人忙时段", "No busy blocks yet") :
+              filter === "past" ? rlText("没有已结束的忙时段", "No completed busy blocks") :
+              rlText("没有当前或未来的忙时段", "No current or upcoming busy blocks")) + '</h2><p>' +
+            (!blocks.length ? rlText("添加单次或每周重复的安排。名称只有你自己可见。", "Add a one-off or weekly commitment. Only you can see its name.") :
+              rlText("切换到「全部」即可查看其他时段。", "Choose All to see your other blocks.")) + "</p></div></div>") +
         "</section>",
       rlText("私人忙时段", "Private busy blocks"),
     );
@@ -381,15 +376,17 @@ export async function renderBusy(valid = () => true) {
       draw();
       $("#busy-form input[name=title]")?.focus();
     };
-    $("#new-busy").onclick = newBlock;
-    if ($("#empty-new-busy")) $("#empty-new-busy").onclick = newBlock;
+    const newBusy = $("#new-busy");
+    if (newBusy) newBusy.onclick = newBlock;
     $$("[data-busy-filter]").forEach(
       (b) =>
         (b.onclick = async () => {
           if (!(await leaveDraft())) return;
+          if (!valid()) return;
           filter = b.dataset.busyFilter;
           edit = null;
           draw();
+          focusVisible($("[data-busy-filter][aria-pressed=true]"), {block:"nearest",blockMargin:8});
         }),
     );
     $$("[data-edit-busy]").forEach(
@@ -461,7 +458,9 @@ export async function renderBusy(valid = () => true) {
         edit = null;
         filter = "current";
         draw();
-        $("#new-busy")?.focus();
+        const next = $$("[data-edit-busy]").find(x=>x.dataset.editBusy===result.block.id);
+        focusVisible(next || $("#new-busy"), {block:"nearest",blockMargin:8});
+        revealSequence([next?.closest("article")?.querySelector(".tile-icon"), next?.closest("article")?.querySelector(".pill")].filter(Boolean), {kind:"confirmation"});
         toast(rlText("忙时段已保存", "Busy block saved"));
       });
     }

@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.14.0
+
+- 设置假期或临时营业时间时，可以一次选择整段日期，也可以只选其中的工作日。应用前可预览变更；原有的单日安排默认保留。撤销最近一次批量设置，不会覆盖后来单独修改的日期。
+- 重新加载预约规则时，页面会等待读取完成再开放编辑，避免慢网络下把刚保存的时间显示成旧值。
+- 在手机和平板上展开工作台菜单时，正在阅读的内容保持原位。创建预约链接、编辑私人忙时段后，键盘焦点回到对应条目；尚未修改的表单可以直接关闭。
+- 月历和预约共用当地日期边界的计算。自托管服务在数据库结构已是最新时启动，或用户打开通知列表时，其他进程可以继续写入。从 1.13.0 升级无需迁移数据库。
+
+### English
+
+- Set holiday closures or temporary opening hours for a date range, with the option to include only weekdays. Preview the changes and keep existing date-specific hours by default. Undoing a range leaves subsequent edits to individual dates intact.
+- Reloading availability now waits for the latest hours before enabling edits, so a delayed response no longer puts outdated hours back on screen.
+- On phones and tablets, opening the workspace menu keeps the page in place. After saving an appointment link or busy block, keyboard focus returns to its entry. Unchanged forms can be closed without a discard prompt.
+- Calendars and booking availability share local date-boundary calculations. Other processes can continue writing while a self-hosted instance starts with an up-to-date schema or someone opens their notifications. No database migration is required when upgrading from 1.13.0.
+
 ## 1.13.0
 
 - 首页用一次邀约的三个步骤说明如何约到共同时间；三种约时间方式仍可直接进入。登录、注册和找回账户共用紧凑的表单布局。

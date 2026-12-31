@@ -257,36 +257,18 @@ export async function renderAppointmentTypes(valid = () => true) {
     const current =
       editor === "new" ? typeDefaults : types.find((t) => t.id === editor);
     put(
-      '<section class="wrap page"><div class="page-heading"><div>' +
+      '<section class="wrap page booking-links-page"><div class="page-heading"><div>' +
         kicker(rlText("个人预约", "Personal bookings")) +
         rlText(
-          '<h1>预约链接</h1><p>创建可反复使用的预约链接，让访客按可用规则与已确定的活动，选择可约时间。</p></div><button class="btn primary" id="new-type">',
-          '<h1>Booking links</h1><p>Create reusable booking links so guests can select available times based on your rules and confirmed commitments.</p></div><button class="btn primary" id="new-type">',
-        ) +
-        ic("plus") +
-        rlText(
-          ' 新建链接</button></div><div class="workbench-subnav"><a href="/availability">',
-          ' New link</button></div><div class="workbench-subnav"><a href="/availability">',
-        ) +
-        ic("clock", 15) +
-        rlText(
-          ' 设置可用时间</a><a href="/bookings">',
-          ' Set availability</a><a href="/bookings">',
-        ) +
-        ic("calendar", 15) +
-        rlText(" 查看预约记录</a></div>", " View bookings</a></div>") +
-        rlText(
-          '<p class="hint">当前规则时区：',
-          '<p class="hint">Availability time zone: ',
-        ) +
-        esc(zoneLabel(schedule.timezone)) +
-        (schedule.version === 0
-          ? rlText(
-              " · 首次使用，建议先设置并保存可用时间。",
-              "  · We recommend saving your availability before sharing your first link.",
-            )
-          : "") +
-        "</p>" +
+          "<h1>预约链接</h1><p>把链接发给对方，让对方从你的空闲时段里选时间。</p>",
+          "<h1>Booking links</h1><p>Share a link so people can choose a time when you’re free.</p>",
+        ) + "</div>" +
+        (current ? "" : '<button class="btn primary" id="new-type">' + ic("plus") + rlText(" 新建链接", " New link") + "</button>") +
+        '</div><div class="workbench-subnav"><a href="/availability">' + ic("clock", 15) +
+        rlText(" 设置可用时间", " Set availability") + '</a><a href="/bookings">' + ic("calendar", 15) +
+        rlText(" 查看预约记录", " View bookings") + "</a></div>" +
+        (!current && (types.length || schedule.version) ? '<p class="hint">' +
+          rlText("可预约时段按此时区显示：", "Availability time zone: ") + esc(zoneLabel(schedule.timezone)) + "</p>" : "") +
         (current
           ? '<section class="panel booking-editor"><div class="panel-heading"><div><h2>' +
             (editor === "new"
@@ -316,7 +298,7 @@ export async function renderAppointmentTypes(valid = () => true) {
               '<button class="btn primary" type="submit">Save booking link</button></form></section>',
             )
           : "") +
-        (types.length
+        (current ? "" : types.length
           ? '<div class="work-grid">' +
             types
               .map(
@@ -370,14 +352,10 @@ export async function renderAppointmentTypes(valid = () => true) {
               )
               .join("") +
             "</div>"
-          : current
-            ? ""
-            : '<div class="empty"><div class="tile-icon">' +
-              ic("calendar", 28) +
-              rlText(
-                '</div><h2>把你的空闲时间变成可预约的链接</h2><p>创建一个会面项目，设定时长和可用日期。收到链接的人可以直接选择时间。</p><button class="btn primary" id="empty-new">创建第一个预约链接</button></div>',
-                '</div><h2>Turn your available time into a booking link</h2><p>Create a meeting type with a duration and available dates. Guests can choose a time directly from its link.</p><button class="btn primary" id="empty-new">Create your first booking link</button></div>',
-              )) +
+          : '<div class="list-blank"><span class="list-blank-icon" aria-hidden="true">' +
+              ic("link", 22) + '</span><div><h2>' + rlText("还没有预约链接", "No booking links yet") + '</h2><p>' +
+              (schedule.version ? rlText("新建链接时，选择会面时长即可沿用已保存的可用时间。", "Choose a meeting length. Your link will use your saved availability.") :
+                rlText("新建时可以选择时长和时区，再把链接发给对方。", "Choose a meeting length and time zone, then share the link.")) + "</p></div></div>") +
         "</section>",
       rlText("预约链接", "Booking links"),
     );
@@ -386,8 +364,8 @@ export async function renderAppointmentTypes(valid = () => true) {
       draw();
       $("#type-form input[name=title]")?.focus();
     }
-    $("#new-type").onclick = () => open("new");
-    if ($("#empty-new")) $("#empty-new").onclick = () => open("new");
+    const newType = $("#new-type");
+    if (newType) newType.onclick = () => open("new");
     $$("[data-edit-type]").forEach(
       (b) => (b.onclick = () => open(b.dataset.editType)),
     );
@@ -431,9 +409,13 @@ export async function renderAppointmentTypes(valid = () => true) {
         }),
     );
     if (current) {
+      const typeForm = $("#type-form");
+      const snapshot = () => JSON.stringify([...new FormData(typeForm)]);
+      const initial = snapshot();
       $("#close-type").onclick = async () => {
+        if (typeForm.dataset.busy || !valid()) return;
         if (
-          !(await confirmAction(
+          snapshot() !== initial && !(await confirmAction(
             rlText("关闭编辑？", "Close the editor?"),
             rlText(
               "本次未保存的内容会被清除。",
@@ -443,11 +425,12 @@ export async function renderAppointmentTypes(valid = () => true) {
           ))
         )
           return;
+        if (!valid() || !typeForm.isConnected || typeForm.dataset.busy) return;
+        const previous = editor;
         editor = null;
         draw();
-        $("#new-type").focus();
+        focusVisible($$("[data-edit-type]").find(x => x.dataset.editType === previous) || $("#new-type"), {block:"nearest",blockMargin:8});
       };
-      const typeForm = $("#type-form");
       typeForm.addEventListener("input",()=>{
         const f=typeForm.elements;
         $("[data-optional-filled]",typeForm).textContent=(f.location.value.trim()||f.description.value.trim())?" · "+rlText("已填写","Provided"):"";
@@ -487,7 +470,10 @@ export async function renderAppointmentTypes(valid = () => true) {
             : types.map((t) => (t.id === result.type.id ? result.type : t));
           editor = null;
           draw();
-          $("#new-type").focus();
+          const next = $$(fresh && result.type.active ? "[data-copy-type]" : "[data-edit-type]")
+            .find(x => x.dataset.copyType === result.type.id || x.dataset.editType === result.type.id);
+          focusVisible(next || $("#new-type"), {block:"nearest",blockMargin:8});
+          revealSequence([next?.closest("article")?.querySelector(".tile-icon"), next?.closest("article")?.querySelector(".pill")].filter(Boolean), {kind:"confirmation"});
           toast(rlText("预约链接已保存", "Booking link saved"));
         } catch (e) {
           if (e.code === "update_conflict")

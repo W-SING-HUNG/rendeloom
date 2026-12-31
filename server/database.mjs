@@ -8,23 +8,39 @@ export function openDatabase(path = ":memory:") {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const sqlite = new DatabaseSync(path);
   try{
-    // Install the busy timeout before any journal operation. Check and apply the
-    // migration ledger only under the same write lock; concurrent startup cannot
-    // see a stale "not applied" record and execute an ALTER twice.
     sqlite.exec("PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;");
-    sqlite.exec("BEGIN IMMEDIATE");
-    try{
+    const files = migrationFiles();
+    const transaction = (mode, action) => {
+      sqlite.exec("BEGIN " + mode);
+      try {
+        const result = action();
+        sqlite.exec("COMMIT");
+        return result;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    };
+    // A current installation only needs a consistent read. A second worker
+    // can start while another connection is committing ordinary application data.
+    const current = transaction("DEFERRED", () => {
+      const ledger = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='rl_migrations'").get();
+      if (!ledger || recordedMigrations(sqlite, files).length !== files.length) return false;
+      verifyDatabaseSchema(sqlite);
+      return true;
+    });
+    if (!current) transaction("IMMEDIATE", () => {
+      // The read transaction has ended. Another worker may have completed the
+      // upgrade; always read the ledger again under the exclusive writer lock.
       sqlite.exec("CREATE TABLE IF NOT EXISTS rl_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
-      const files=migrationFiles();
-      const applied=recordedMigrations(sqlite,files);
-      verifyDatabaseSchema(sqlite,{minimum:0});
-      for(const file of files.slice(applied.length)){
+      const applied = recordedMigrations(sqlite, files);
+      verifyDatabaseSchema(sqlite, {minimum: 0});
+      for (const file of files.slice(applied.length)) {
         sqlite.exec(migrationSource(file));
         sqlite.prepare("INSERT INTO rl_migrations (name) VALUES (?)").run(file);
       }
-      if(applied.length<files.length)verifyDatabaseSchema(sqlite);
-      sqlite.exec("COMMIT");
-    }catch(error){sqlite.exec("ROLLBACK");throw error;}
+      if (applied.length < files.length) verifyDatabaseSchema(sqlite);
+    });
   }catch(error){sqlite.close();throw error;}
   function result(results = [], changes = 0, last = 0) {
     return {
@@ -49,8 +65,8 @@ export function openDatabase(path = ":memory:") {
       },
       all: async () => exec(),
       run: async () => exec(),
-      // Nonessential metadata may skip a contended write instead of blocking
-      // a valid authenticated read. No other statement uses this opt-in path.
+      // Incidental maintenance may defer a contended write; user-requested
+      // mutations continue to use the normal write timeout and error handling.
       tryRun: async () => {
         const timeout = sqlite.prepare("PRAGMA busy_timeout").get().timeout;
         sqlite.exec("PRAGMA busy_timeout=0");

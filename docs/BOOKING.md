@@ -12,6 +12,12 @@ RendeLoom separates a reusable appointment link from a group date poll. A single
 
 The organizer sees the guest's supplied contact details and note. People opening a public appointment link see available slots, not the identities or private details of other bookings. Contact details are not verified. Appointment links do not send email or SMS, connect to external calendar accounts, or take payments.
 
+For a holiday or temporary opening schedule, use **Set a date range** in Specific dates. Choose the first and last date in your schedule’s time zone. The preview counts additions, replacements and unchanged days. Existing exceptions are preserved unless you choose to replace them. **Restore weekly hours** removes the selected exceptions entirely. Applying changes the draft; saving publishes the updated hours. Confirmed bookings retain their agreed times.
+
+## Civil time and personal hours
+
+The calendar and booking engine use the same [IANA time-zone data](https://www.iana.org/time-zones) supplied by the runtime through [ECMA-402](https://tc39.es/ecma402/#sec-intl.datetimeformat.prototype.formattoparts). A local date maps to zero or more UTC intervals, not a presumed 24 hours. Each process keeps at most 256 immutable date/zone entries. Only public UTC offsets and interval boundaries are shared. Weekly hours, exception dates, booking limits, occupied periods and event contents are computed per request. Updating the runtime's time-zone data and restarting loads the revised local rules.
+
 ## First use and receipt
 
 If no personal availability profile exists, the first appointment type may initialize the organizer's browser-selected time zone; otherwise it defaults to UTC. A previously configured profile is never replaced by creating another type.

@@ -1462,7 +1462,8 @@ html[lang="en"] .sample-switch button {
 }
 @media (max-width: 900px) {
   .workbench-rail {
-    position: static;
+    position: relative;
+    top: auto;
     max-height: none;
     overflow: visible;
   }
@@ -1516,8 +1517,15 @@ html[lang="en"] .sample-switch button {
   #app-navigation[data-menu-open="true"] .workbench-nav {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 8px 12px 12px;
-    max-height: calc(100dvh - 110px);
+    /* Anchor the disclosure to its trigger without moving the current task. */
+    position: absolute;
+    inset: 100% max(8px, env(safe-area-inset-right)) auto max(8px, env(safe-area-inset-left));
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 0 0 14px 14px;
+    background: var(--surface, white);
+    box-shadow: 0 12px 28px rgb(29 47 57 / 14%), 0 2px 5px rgb(29 47 57 / 7%);
+    max-height: calc(100dvh - 122px - env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -2018,3 +2026,20 @@ html:lang(zh-CN) .suite-hero .hero-copy h1 { letter-spacing:-.04em; }
 .workbench .list-blank-icon { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:12px; color:var(--blue); background:var(--pale); }
 .workbench .list-blank h2, .workbench .list-blank h3 { margin:1px 0 6px; color:var(--ink); font-size:clamp(1.1rem,1.5vw,1.32rem); line-height:1.35; }
 .workbench .list-blank p { max-width:54ch; margin:0; color:var(--muted); font-size:.94rem; line-height:1.65; }
+
+/* Date-range availability: a bounded editor, with controls sized for touch. */
+.availability-range-dialog { max-height:calc(100dvh - 2rem); overflow:auto; overscroll-behavior:contain; }
+.availability-range-dialog form { display:grid; gap:.8rem; min-width:0; }
+.availability-range-dialog h2,.availability-range-dialog p,.availability-range-dialog .actions { margin:0; }
+.availability-range-dialog .range-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+.availability-range-dialog .range-dates label,.availability-range-dialog .range-dates input { min-width:0; width:100%; }
+.availability-range-dialog .range-check { display:flex; align-items:center; gap:.55rem; min-height:44px; line-height:1.35; }
+.availability-range-dialog input { margin-block-end:0 !important; }
+.availability-range-dialog input[type=checkbox] { width:1.15rem; height:1.15rem; flex:none; }
+.availability-range-dialog [hidden] { display:none !important; }
+.availability-range-dialog .availability-window input { min-width:0; width:100%; }
+.availability-range-receipt { font-size:.9rem; margin-block:.65rem; }
+@media (max-width:400px) {
+  .availability-range-dialog { padding:1rem; }
+  .availability-range-dialog .range-dates { grid-template-columns:minmax(0,1fr); }
+}
