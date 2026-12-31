@@ -56,6 +56,28 @@ const eventReadSQL=Object.fromEntries(["polls","series"].map(table=>{
     `SELECT owner_id AS id,min(start) AS lo,max(end) AS hi FROM proposed GROUP BY owner_id`
   )];
 }));
+// The invitation supplies candidate dates only. Its creator is never the
+// calendar owner here. Keep the invitation metadata and the user's intervals
+// in the same database snapshot without reading a ballot or an event title.
+const invitationIntervals=Object.fromEntries(["polls","series"].map(table=>{
+  const start=utcSQL("json_extract(c.value,'$.start')");
+  return [table,batchConflictSQL(
+    `SELECT CAST(c.key AS INTEGER) AS idx,json_extract(c.value,'$.id') AS id,
+       ${start} AS start,${start}+e.duration*60000 AS end
+     FROM ${table} e CROSS JOIN json_each(e.slots) c
+     WHERE e.id=? AND e.candidate_revision=? AND e.status='open' AND e.replies_paused=0
+       AND (e.reply_deadline IS NULL OR julianday(e.reply_deadline)>julianday('now')) AND julianday(json_extract(c.value,'$.start'))>julianday('now')`,
+    `SELECT u.id,min(r.start) AS lo,max(r.end) AS hi FROM users u CROSS JOIN proposed r WHERE u.id=? GROUP BY u.id`
+  )];
+}));
+export async function invitationConflictSnapshot(db,table,id,revision,account){
+  if(!Object.hasOwn(invitationIntervals,table))throw Error("Unsupported invitation kind");
+  const [metadata,candidates]=await db.batch([
+    db.prepare(`SELECT slots,duration,status,replies_paused,reply_deadline,candidate_revision,${table==="series"?"session_count":"NULL AS session_count"} FROM ${table} WHERE id=?`).bind(id),
+    db.prepare(invitationIntervals[table]).bind(id,revision,account)
+  ]);
+  return {event:metadata.results[0],overlaps:candidates.results};
+}
 export async function previewConflicts(db,owner,intervals){
   const rows=(await db.prepare(previewSQL).bind(JSON.stringify(intervals),owner).all()).results||[];
   return rows.map(row=>Boolean(row.conflict));

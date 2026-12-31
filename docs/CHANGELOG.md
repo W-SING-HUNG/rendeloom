@@ -1,5 +1,13 @@
 # 版本说明 / Release notes
 
+## 1.19.0
+
+- 已登录的参与者在回应单次邀约或系列计划时，可主动「核对站内日程」。与本人 RendeLoom 日程重叠的候选时间会单独标记，折叠的已回应时段也显示冲突数量并可主动定位查看；结果不会改变已选意向或向其他参与者展示。原免登录回应和本地日历文件核对仍可正常使用。从 1.18.0 升级无需迁移数据库。
+
+### English
+
+- Signed-in participants can choose Check my RendeLoom calendar when responding to a group invitation or series. Overlaps with their own stored commitments are marked privately, including an overlap count and review shortcut for collapsed earlier answers, without changing their response choices or showing the comparison to other participants. Guest voting and local calendar-file checks remain available without an account. Upgrading from 1.18.0 requires no database migration.
+
 ## 1.18.0
 
 - 系列定档时直接检查已选场次是否重叠，标明冲突时段并给出定位操作。只在场次数量与时间均符合安排时启用确认；相邻的场次可以选择，现有选择不会自动被删掉。

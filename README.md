@@ -41,7 +41,7 @@ npm start
 
 [手机生成私人回应转移链接](docs/screenshots/response-transfer-mobile-zh.webp) · [电脑确认接收](docs/screenshots/response-transfer-desktop-zh.webp)
 
-[手机邀约候选日历核对](docs/screenshots/calendar-check-poll-mobile-zh.webp) · [电脑版系列可安排场次核对](docs/screenshots/calendar-check-series-desktop-zh.webp)
+[手机邀约候选日历核对](docs/screenshots/calendar-check-poll-mobile-zh.webp) · [电脑版系列可安排场次核对](docs/screenshots/calendar-check-series-desktop-zh.webp) · [参与者核对站内日程](docs/screenshots/participant-calendar-mobile-zh.png) · [折叠已回应时段的冲突定位](docs/screenshots/participant-calendar-earlier-overlaps-tablet-zh.png)
 
 [手机跨时区对照](docs/screenshots/zone-comparison-mobile-zh.png) · [长回应快速前往保存](docs/screenshots/long-response-progress-mobile-zh.png) · [近期预约管理](docs/screenshots/booking-records-mobile-zh.png)
 
@@ -62,7 +62,7 @@ npm start
 3. **比较。** 发起人可将已回应的人标为必要成员。例如读书会的领读人周六无法出席，即使周六人数更多，能让领读人到场的周日也会优先。未回应不计作缺席。
 4. **定档。** 发起人确认候选时间。所有收到链接的人可以查看结果并下载 `.ics` 日历文件。若活动改期，重新开放并确认后，在原链接下载新的日历文件。
 
-访客只看汇总和自己的回应。需要核对档期时，可以在「对照我的日历」中选择自己的 `.ics` 文件。文件在本机读取，不会上传到服务器，也不会自动替你回应。
+访客只看汇总和自己的回应。已登录的参与者可主动「核对站内日程」，在候选时间旁查看与本人 RendeLoom 日程的重叠标记，标记不向其他人展示，也不改变回应。折叠的已回应时段若有冲突，摘要会显示数量，可主动定位查看。无需登录也可在「对照我的日历」中选择自己的 `.ics` 文件；文件在本机读取，不会上传到服务器，你仍可自行选择意向。
 
 ## 从一次见面到持续协作
 

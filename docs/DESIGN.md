@@ -32,6 +32,10 @@ Keep the existing direct input for short lists. A separate bulk-date chooser all
 
 A long candidate list may be summarized by date, preserving each exact time and corresponding calendar-conflict information. The summary is a view of the editable fields rather than a second copy of the schedule. Open a date to edit its original row, and reveal the relevant input when native or scheduling validation identifies an error. Keep focus clear of fixed navigation on compact screens. References: [Doodle group poll creation](https://help.doodle.com/en/articles/9457353-how-do-i-create-a-group-poll), [Rallly poll creation](https://support.rallly.co/polls/create), [WAI-ARIA date picker dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/), [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html), and [focus not obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html).
 
+### Checking a participant's own calendar
+
+A signed-in respondent may explicitly check the currently offered future intervals against their own RendeLoom commitments. This is a separate, account-scoped action from the local calendar-file comparison and the guest response form. Use a textual mark at each overlapping time and a status summary, without changing the participant’s existing or unanswered choices. When earlier responses are collapsed, their summary still identifies the overlap count; an explicit review action opens the group and moves focus to the relevant choice. The comparison never expands an earlier-response group on its own. Remove obsolete results on account or page changes, and let the person check again or hide the marks. [Outlook Scheduling Poll voting](https://support.microsoft.com/en-us/outlook/scheduling-poll-voting) presents personal availability alongside meeting choices, and [Doodle’s calendar connection guidance](https://help.doodle.com/en/articles/9457232-calendar-connection-faq) distinguishes calendar access from participation. RendeLoom's comparison uses only records already in the account, without connecting external services or making calendar holds. See [WCAG status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) and the [minimum target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html).
+
 ### Confirming several sessions
 
 State the selected and required counts beside the series choices. Identify overlapping selected intervals beside the affected native checkboxes, with a textual explanation that does not rely on color. Preserve the user's choices, allow adjacent sessions, and offer a shortcut to the one confirmation action when the selection is valid. The confirmation request still checks current scheduling conflicts on the server. References: [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) and [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
@@ -67,6 +71,7 @@ A page belongs to the account that opened it, even when another tab changes the 
 - 预约检索覆盖符合筛选条件的全部记录，不只搜索当前页。搜索词和未提交的筛选值属于当前账号，保持在其页面状态及请求体中。
 - 系列定档时在选择区显示场次数量及重叠反馈，按实际时间区间标明冲突；选齐互不重叠的有效场次后快速定位唯一确定操作。系列定档后的日历场次选择与原回应、发起人定档互相独立。移动端优先显示确定的时间，再提供清晰的下载动作。
 - 对照时区的共同时间来自各地区配置的工作日和工作时段。紧凑选择控件提供全部匹配的开始时间；查找和预览不会改动邀约，只有明确添加后才进入候选。
+- 参与者主动核对站内本人日程，结果仅以文字标记重叠时段，与本地日历文件核对和免登录回应分别处理；已有回应和未选时段保持不变。
 - 预约统计使用已应用筛选和列表的状态判断时间，覆盖匹配记录而不受当前分页限制。汇总与类型明细使用同一份数据，按类型查找和分页不改变统计总数，下载操作保持可见。CSV 汇总全部预约类型、状态数量和已确认时长，不复制来宾字段或搜索词。
 
 ## Verification
@@ -91,6 +96,7 @@ python scripts/check-candidate-errors.py
 python scripts/check-candidate-expiry.py
 python scripts/check-candidate-revisions.py
 python scripts/check-calendar-candidates.py
+python scripts/check-invitation-calendar.py
 python scripts/check-candidate-batch.py
 python scripts/check-zone-planner.py
 python scripts/check-availability-range.py

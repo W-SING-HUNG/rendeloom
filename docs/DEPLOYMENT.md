@@ -43,7 +43,7 @@ schedule.example.org {
 }
 ```
 
-Replace the example domain. Test registration and guest voting through **the final HTTPS URL**, not the local HTTP port. Do not cache API or calendar subscription responses, or log invitation and subscription URLs at the reverse proxy. Someone with an invitation URL can view the event and vote.
+Replace the example domain. Test registration and guest voting through **the final HTTPS URL**, not the local HTTP port. Do not cache API or calendar subscription responses, or log invitation, invitation calendar comparison and subscription URLs at the reverse proxy. Someone with an invitation URL can view the event and vote.
 
 The local service uses the connected peer’s IP by default. To keep different visitors in separate rate-limit buckets behind a proxy, configure the proxy to **overwrite** `X-Real-IP` with the client’s address (as in the direct Caddy example above), restrict access to the application port, and set `TRUSTED_PROXY_IP` to that proxy’s exact address **as seen by Node**. For Caddy and Node on the same host without containers, this may be `127.0.0.1`; with containers the peer may be a separate bridge address. Never guess or trust a shared subnet. Only a request from that exact peer with one valid IP is accepted as forwarded. All other requests use the socket address. `Forwarded` and `X-Forwarded-For` are not used. If a CDN sits in front of the proxy, configure the proxy's trusted ingress separately so it normalizes the actual visitor IP.
 
@@ -122,7 +122,7 @@ npm run release:source
 npm run build
 ```
 
-The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.18.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0, 1.13.0, 1.14.0, 1.15.0, 1.16.0 and 1.17.0, keep all fifteen original distributions available:
+The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.19.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0, 1.13.0, 1.14.0, 1.15.0, 1.16.0, 1.17.0 and 1.18.0, keep all sixteen original distributions available:
 
 ```sh
 RENDELOOM_LEGACY_160=/path/to/rendeloom-1.6.0.zip \
@@ -139,7 +139,8 @@ RENDELOOM_LEGACY_1130=/path/to/rendeloom-1.13.0.zip \
 RENDELOOM_LEGACY_1140=/path/to/rendeloom-1.14.0.zip \
 RENDELOOM_LEGACY_1150=/path/to/rendeloom-1.15.0.zip \
 RENDELOOM_LEGACY_1160=/path/to/rendeloom-1.16.0.zip \
-RENDELOOM_LEGACY_1170=/path/to/rendeloom-1.17.0.zip npm run release:source
+RENDELOOM_LEGACY_1170=/path/to/rendeloom-1.17.0.zip \
+RENDELOOM_LEGACY_1180=/path/to/rendeloom-1.18.0.zip npm run release:source
 npm run build
 ```
 
@@ -149,11 +150,11 @@ Each supplied file must match its published digest. Subsequent builds in the sam
 
 ### Updating an existing installation
 
-Versions 1.10.0 through 1.18.0 introduce no new database migration; installations already on 1.9.0 keep the existing schema. Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
+Versions 1.10.0 through 1.19.0 introduce no new database migration; installations already on 1.9.0 keep the existing schema. Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
 
 1. Verify a private backup using the previous release. For SQLite, run the upgrade preflight from the target release; a complete older schema reports the exact remaining migrations, whereas a rejected database must not be upgraded. In staging, start the new release on a separate copy and check its preflight, health, existing invitations, permissions, responses and calendar downloads. Exercise candidate editing and response transfer.
 2. Put the live installation into maintenance mode: stop the service or block all requests, including reads that can refresh sessions or other state. Take and verify a new snapshot at the maintenance boundary, keeping the original release and data snapshot available. Run the target SQLite preflight against that snapshot and compare the result to the successfully rehearsed schema. For managed D1, first establish an authorized complete backup and an independently verified recovery procedure; a Worker version rollback alone does not restore database state.
-3. From 1.9.0–1.17.0, no new migrations are needed. From 1.8.0, apply migration 0012. From 1.7.2, apply migrations 0011 and 0012 in order. On Workers use the host's authorized [migration](https://developers.cloudflare.com/d1/reference/migrations/) and [point-in-time recovery](https://developers.cloudflare.com/d1/reference/time-travel/) procedures. Verify health and the upgrade before reopening traffic. Do not change the existing database binding. Existing invitation links remain valid; previously opened response forms must refresh before submitting or withdrawing, so a cached form cannot overwrite a transferred response. Reload previously opened signed-in pages to use the current account-bound forms and private downloads.
+3. From 1.9.0–1.18.0, no new migrations are needed. From 1.8.0, apply migration 0012. From 1.7.2, apply migrations 0011 and 0012 in order. On Workers use the host's authorized [migration](https://developers.cloudflare.com/d1/reference/migrations/) and [point-in-time recovery](https://developers.cloudflare.com/d1/reference/time-travel/) procedures. Verify health and the upgrade before reopening traffic. Do not change the existing database binding. Existing invitation links remain valid; previously opened response forms must refresh before submitting or withdrawing, so a cached form cannot overwrite a transferred response. Reload previously opened signed-in pages to use the current account-bound forms and private downloads.
 4. If the upgrade fails before reopening to writes, restore the verified maintenance snapshot with its matching application. An older self-hosted release rejects an unfamiliar migration ledger. Once users make new changes, retain the current schema and deploy a compatible corrective release. A point-in-time restore after reopening would discard subsequent writes and may revive formerly invalid short-lived access credentials; use it only as a deliberate recovery procedure with a fresh snapshot and a reconciliation plan. With a release containing migration 0012, remove all response transfer tickets from a restored copy before reopening:
 
 ```sql

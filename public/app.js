@@ -475,6 +475,7 @@ function checkAccount({suspend=false,react=true,initial=false,force=false,signed
   if(suspend) {
     // Hide old account data until this real identity check settles; the DOM
     // and unsent fields remain intact when the same account returns.
+    window.dispatchEvent(new Event("rl:account-check-start"));
     suspendAccountView();state.identityKnown=false;chrome();
   }
   if(accountCheck&&!force)return accountCheck;

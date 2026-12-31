@@ -1,3 +1,4 @@
+import { personalComparisonControl, bindPersonalComparison } from "./invitation-calendar.js";
 import { mountCandidateCalendarCheck, candidateCalendarRows } from "./lifecycle-ui.js";
 import { captureCompose, composeChanged, restoreCompose, restoredMessage } from "./compose-draft.js";
 import { transferAction, bindResponseTransfer } from "./response-transfer-entry.js";
@@ -520,6 +521,7 @@ export async function renderSeriesDetail(id, valid) {
         rlText('<label>你的称呼<input name="name" required maxlength="60" aria-describedby="series-name-help" value="', '<label>Your name<input name="name" required maxlength="60" aria-describedby="series-name-help" value="') +
         esc(draftName) + rlText('"></label><p class="hint" id="series-name-help">管理者可见你的称呼与参与场次统计；其他参与者只能看自己的回应、参与场次及汇总。</p><div id="series-busy-check"></div>', '"></label><p class="hint" id="series-name-help">People who manage this plan can see your name and your attendance totals. Other participants see their own responses, their attendance totals, and the group results.</p><div id="series-busy-check"></div>'), profileExpanded) +
       (data.mine && !data.isOwner && !pendingSlots(s,data.mine).length ? '<button type="button" class="btn quiet small series-result-jump" id="series-view-results">' + rlText("查看组合结果", "View results") + " " + ic("right",16) + "</button>" : "") +
+      (!data.isOwner ? personalComparisonControl() : "") +
       responseProgress(respondableSlots(s), values) +
       responseGroups(s, data.mine, slots => '<div class="series-ballot vote-matrix">' +
         voteMatrixRows(slots, zone, {
@@ -805,6 +807,7 @@ export async function renderSeriesDetail(id, valid) {
         onBatch(id, value) { if (value) values[id] = value; else delete values[id]; },
       });
       bindCandidateProfile(vote);
+      bindPersonalComparison(vote,{kind:"series",id,event:s,slots:respondableSlots(s),valid});
       vote.oninput = (e) => {
         if (e.target.name === "name") draftName = e.target.value;
       };

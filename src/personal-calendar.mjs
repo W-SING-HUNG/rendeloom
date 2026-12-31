@@ -1,7 +1,8 @@
 import { json, fail, readJSON } from "./http.mjs";
-import { instant } from "./lifecycle.mjs";
-import { previewConflicts } from "./event-occupancy.mjs";
+import { instant,requireReplies } from "./lifecycle.mjs";
+import { previewConflicts,invitationConflictSnapshot } from "./event-occupancy.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
+import { candidateConflict } from "./candidates.mjs";
 import {dateEpoch,plusDate,zoneName,createCivilCalendar} from "./civil-time.mjs";
 import {eventPermission,accessArgs,assertExpectedAccount} from "./event-access.mjs";
 const dayMs=86400000,encoder=new TextEncoder();
@@ -89,8 +90,28 @@ export function calendarContent(records,{calendarName="",locale="zh-CN"}={}){
 }
 export async function personalCalendar(req,env,ctx){
  const url=new URL(req.url),path=url.pathname;
- if(path!=="/api/calendar"&&path!=="/api/calendar.ics"&&path!=="/api/calendar/conflicts")return null;
+ const invitation=/^\/api\/calendar\/invitations\/(polls|series)\/([\w-]{16,64})$/.exec(path);
+ if(!invitation&&path!=="/api/calendar"&&path!=="/api/calendar.ics"&&path!=="/api/calendar/conflicts")return null;
  if(!ctx.user)fail(401,"请先登录。");
+ if(invitation){
+   if(req.method!=="GET")fail(405,"不支持此操作。");
+   if(req.headers.get("X-RL-Expected-Account")!==ctx.user.id)
+     fail(403,"暂时无法确认操作身份，请重新打开页面后再试。","account_context_required");
+   const values=[...url.searchParams],revision=Number(url.searchParams.get("revision"));
+   if(values.length!==1||values[0][0]!=="revision"||!Number.isSafeInteger(revision)||revision<1||String(revision)!==values[0][1])
+     fail(400,"候选时间版本不正确。","invalid_candidate_revision");
+   await rateLimit(env,[
+     {scope:"calendar:conflicts:network",identity:clientNetwork(req,env),window:300,max:600},
+     {scope:"calendar:conflicts:owner",identity:ctx.user.id,window:300,max:120}
+   ],"日程检查次数较多，请稍后再试。",{deferOnBusy:true});
+   const {event,overlaps}=await invitationConflictSnapshot(env.DB,invitation[1],invitation[2],revision,ctx.user.id);
+   if(!event)fail(404,"找不到这个活动。");
+   requireReplies(event);
+   if(event.candidate_revision!==revision)candidateConflict();
+   const checkedAt=new Date(),starts=JSON.parse(event.slots).filter(s=>Date.parse(s.start)>checkedAt.getTime());
+   if(!starts.length||overlaps.length!==starts.length||starts.some((s,i)=>s.id!==overlaps[i].id))candidateConflict();
+   return json({revision,checkedAt:checkedAt.toISOString(),slots:overlaps.map(r=>({id:r.id,overlap:!!r.conflict}))});
+ }
  if(path==="/api/calendar/conflicts"){
    if(req.method!=="POST")fail(405,"不支持此操作。");
    const data=await readJSON(req,{maxBytes:4096}), keys=Object.keys(data).sort();

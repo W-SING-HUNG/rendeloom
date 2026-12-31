@@ -43,7 +43,7 @@ These are screenshots of the running application, populated entirely with fictio
 
 [Create a private response transfer link on a phone](docs/screenshots/response-transfer-mobile-en.webp) · [Confirm receipt on a computer](docs/screenshots/response-transfer-desktop-en.webp)
 
-[Mobile candidate calendar check](docs/screenshots/calendar-check-poll-mobile-en.webp) · [Desktop series calendar check](docs/screenshots/calendar-check-series-desktop-en.webp)
+[Mobile candidate calendar check](docs/screenshots/calendar-check-poll-mobile-en.webp) · [Desktop series calendar check](docs/screenshots/calendar-check-series-desktop-en.webp) · [Participant’s private calendar comparison](docs/screenshots/participant-calendar-mobile-zh.png) · [Review overlaps in earlier responses](docs/screenshots/participant-calendar-earlier-overlaps-tablet-zh.png) (Chinese screens)
 
 [Mobile time-zone comparison](docs/screenshots/zone-comparison-mobile-zh.png) · [Long response: go to save](docs/screenshots/long-response-progress-mobile-zh.png) · [Upcoming booking management](docs/screenshots/booking-records-mobile-zh.png) (Chinese screens)
 
@@ -73,7 +73,7 @@ A single responsive site works across phones, portrait and landscape tablets, an
 | Stay informed | Review activity, team and appointment changes in your signed-in inbox. Messages follow the viewer’s current permissions. |
 | View the calendar | See your own confirmed group commitments, series sessions, appointments and busy intervals in one monthly calendar. Download `.ics` files or create a private read-only subscription for a calendar app. |
 
-A guest may compare candidate times with an exported `.ics` file. The file is processed on their own device; its contents are not uploaded. A calendar subscription lets a calendar app retrieve your RendeLoom schedule at its own refresh intervals. Its default mode reveals only busy times; detailed mode still excludes private busy-block titles and guest contact information. Downloaded files and read-only feeds do not import external events or modify the service.
+A signed-in participant may explicitly check their own RendeLoom calendar for overlaps with invitation times. Only that participant sees the private marks; the check does not change their response. If earlier answers are collapsed, their overlap count remains visible and a shortcut opens and locates those conflicts when requested. Any guest may also compare candidate times with an exported `.ics` file. The file is processed on their own device; its contents are not uploaded. A calendar subscription lets a calendar app retrieve your RendeLoom schedule at its own refresh intervals. Its default mode reveals only busy times; detailed mode still excludes private busy-block titles and guest contact information. Downloaded files and read-only feeds do not import external events or modify the service.
 
 ## Host it for a team
 

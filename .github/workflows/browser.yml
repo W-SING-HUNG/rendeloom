@@ -102,7 +102,9 @@ jobs:
           python scripts/check-candidate-revisions.py
           python scripts/check-candidate-expiry.py
       - name: Check candidate calendar previews and account changes
-        run: python scripts/check-calendar-candidates.py
+        run: |
+          python scripts/check-calendar-candidates.py
+          python scripts/check-invitation-calendar.py
       - name: Check bulk candidate selection, editing and keyboard navigation
         run: |
           python scripts/check-candidate-batch.py

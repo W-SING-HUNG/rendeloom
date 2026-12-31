@@ -58,6 +58,7 @@ All endpoints are relative to the deployed site. Mutating requests use JSON and 
 | GET, PUT, DELETE /api/busy-blocks/:id | Owner only; inspect occurrences, edit or remove a versioned rule |
 | GET, POST /api/bookings/:id/calendar.ics | Owner GET or guest POST with original key; UTF-8 iCalendar download |
 | GET /api/calendar, /api/calendar.ics?from=YYYY-MM-DD&to=YYYY-MM-DD&timezone=... | Signed-in owner; aggregate confirmed commitments (exclusive end date, 1–62 days, up to 5,000 events; includes private busy periods) |
+| GET /api/calendar/invitations/{polls,series}/:id?revision=N | Matching signed-in account; compare current open invitation candidates with the account's occupied intervals, returning only candidate IDs, overlap flags, revision and check time |
 
 The booking report reuses the list’s status, type, local start-date range and applied guest search before pagination. Status uses the list’s fixed `asOf` instant, while `generatedAt` marks the report generation. Upcoming, in-progress, completed and cancelled counts are disjoint; confirmed booking time sums the agreed elapsed durations of non-cancelled appointments, excluding the buffers. The report is not attendance or revenue data.
 

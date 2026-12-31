@@ -1,3 +1,4 @@
+import { personalComparisonControl, bindPersonalComparison } from "./invitation-calendar.js";
 import { t as rlText, locale, publicLink } from "./i18n.js";
 import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, revealRecordedResponse, focusVisible } from "./mobile-flow.js";
 import {
@@ -340,6 +341,7 @@ export async function pollPage(id, valid = () => true) {
         rlText('<label class="voter-name">你的称呼<input name="name" required maxlength="60" autocomplete="nickname" aria-describedby="voter-name-help" value="', "<label class=\"voter-name\">Your name<input name=\"name\" required maxlength=\"60\" autocomplete=\"nickname\" aria-describedby=\"voter-name-help\" value=\"") +
         esc(selected.name) +
         rlText('" placeholder="大家怎么称呼你？"></label><p class="hint" id="voter-name-help">管理者可见你的称呼；其他参与者只看自己的回应与时段汇总。</p><div id="busy-check"></div>', "\" placeholder=\"How should the organizer address you?\"></label><p class=\"hint\" id=\"voter-name-help\">People who manage this poll can see your name. Other participants see their own responses and the time-slot totals.</p><div id=\"busy-check\"></div>"),profileExpanded) +
+      (!demo && !host ? personalComparisonControl() : "") +
         responseProgress(respondableSlots(p), selected.choices) +
         responseGroups(p, mine, slots => '<div class="ballot-slots vote-matrix">' +
           voteMatrixRows(slots, zone, {
@@ -638,6 +640,7 @@ export async function pollPage(id, valid = () => true) {
         history: ballotHistory, scope: JSON.stringify([state.user?.id, mine?.id, p.candidateRevision]), saved: mine?.choices,
       });
       bindCandidateProfile(f);
+      bindPersonalComparison(f,{kind:"polls",id,event:p,slots:respondableSlots(p),valid});
       const mount = $("#busy-check");
       import("./busy-calendar.js")
         .then((x) => {

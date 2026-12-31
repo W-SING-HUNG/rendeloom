@@ -79,6 +79,7 @@ const policyRoutes={
       ["GET","/api/bookings"],["GET","/api/bookings/"+id],["GET","/api/bookings/"+id+"/calendar.ics"],["DELETE","/api/bookings/"+id+"/guest"],
       ["GET","/api/inbox"],["PUT","/api/inbox/read-all"],["PUT","/api/inbox/42/read"],
       ["GET","/api/calendar"],["GET","/api/calendar.ics"],["POST","/api/calendar/conflicts"],
+      ...["polls","series"].map(k=>["GET","/api/calendar/invitations/"+k+"/"+id]),
       ...["GET","POST","PUT","DELETE"].map(m=>[m,"/api/calendar/subscription"]),
       // Prefix lookalikes and unsupported verbs must not inherit a guest policy.
       ["DELETE","/api/workspaces/invitation/"+capability],["POST","/api/polls/"+id+"/calendar.ics"],

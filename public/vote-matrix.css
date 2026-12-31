@@ -199,3 +199,27 @@
   .ballot-shortcuts .ballot-fill-choices button:hover { border-color: #35558d; background: #f5f8ff; }
   .ballot-shortcuts summary:hover, .ballot-shortcuts .ballot-navigation button:hover { color: #183f91; }
 }
+
+rl-personal-comparison { display: block; margin: .6rem 0; }
+rl-personal-comparison [data-clear][hidden], rl-personal-comparison [data-compare-earlier][hidden], rl-personal-comparison p:empty { display: none; }
+rl-personal-comparison .actions { margin: 0; }
+rl-personal-comparison .actions button:is(.btn, .text-button),
+rl-personal-comparison .btn[data-compare-earlier] { min-height: 44px; }
+.candidate-answered:not([open]):has(> summary > .personal-overlap-count) { margin-bottom: 10px; }
+.candidate-answered > summary > .personal-overlap-count {
+  display: block;
+  padding-inline-start: 1em;
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: .82rem;
+  font-weight: 650;
+}
+.vote-matrix .personal-overlap {
+  grid-column: 1 / -1;
+  justify-self: start;
+  color: var(--ink);
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: .45rem;
+  font-size: .82rem;
+  font-weight: 650;
+}
