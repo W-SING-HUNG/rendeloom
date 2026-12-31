@@ -44,7 +44,7 @@ Open **Series plans / 系列计划** (`/series`) for multiple future gatherings.
 
 For a reading group, a plan that maximizes total attendance can repeatedly exclude the same people. RendeLoom ranks valid combinations by reducing conflicts and uncertainty for necessary attendees first, then improving confirmed attendance of participants who would otherwise attend the fewest sessions; the remaining preferences break ties. The organizer can review the recommendation and confirm the combination that fits the group's needs.
 
-After confirmation, attendees can download all sessions in one calendar file. Managers may edit title, location and description; updated downloads retain calendar identities and use a newer revision. The downloaded file is not a live calendar subscription.
+After confirmation, attendees can select the sessions to put in their own calendar or download them all. Use saved Yes responses to fill the selection if useful, then choose the exact sessions to download. This does not change the confirmed series or any saved responses. Managers may edit title, location and description; updated downloads retain calendar identities and use a newer revision. The downloaded file is not a live calendar subscription.
 
 ## 5. Create a collaboration space
 
@@ -56,13 +56,13 @@ Open **Teams / 团队协作** (`/workspaces`) and create a team. An owner create
 | 编辑者 — Editor | Create and manage the events in the space. |
 | 查看者 — Viewer | Read shared events without managing them. |
 
-Open a space to find its current events or view archived events. Only people with the appropriate role can manage the space or its activities. An ordinary event invitation is not a membership invitation. A member who leaves stops accessing the space; an event that they shared stays in that team unless the creator moves it back to their personal area before leaving. Deleting a space returns its other creators' events to their personal areas.
+Open a space to find its current events or view archived events. Only people with the appropriate role can manage the space or its activities. To change a member’s role as owner, choose Change role beside that member, review the permissions and confirm. An ordinary event invitation is not a membership invitation. A member who leaves stops accessing the space; an event that they shared stays in that team unless the creator moves it back to their personal area before leaving. Deleting a space returns its other creators' events to their personal areas.
 
 ## 6. Open your time for appointments
 
 - **Availability / 可用时间** (`/availability`): choose the correct time zone, edit a weekday or find specific dates, and save all weekly windows and exceptions together. Use **Set a date range** for a holiday or a temporary schedule. Choose all days or Monday to Friday, and review how many dates will change. Existing date-specific hours are kept by default. Apply the change to the draft, then save, or undo it before saving.
 - **Booking links / 预约链接** (`/appointment-types`): create a booking type, set meeting length, step, buffers, minimum notice, booking horizon and daily limit. If your first booking link creates a default availability profile, it uses the time zone you selected; an existing profile is not changed.
-- **Bookings / 预约记录** (`/bookings`): start with upcoming meetings, including those in progress. Switch to past, cancelled or all. Filter by booking type, including archived types with records, and by start date in the displayed time zone (both date boundaries are inclusive). Returning from a booking opens the previous filtered list. Choose Refresh to see the latest results. A public booking link reveals the available time slots, not the other appointments or private event details.
+- **Bookings / 预约记录** (`/bookings`): start with upcoming meetings, including those in progress. Switch to past, cancelled or all. Filter by booking type, including archived types with records, and by start date in the displayed time zone (both date boundaries are inclusive). Search by part of a guest’s name or contact details across all pages of the current selection. Choose All to search across statuses. Separate words with spaces to match each word; booking notes are not searched. Returning from a booking opens the previous filtered list. Choose Refresh to see the latest results. A public booking link reveals the available time slots, not the other appointments or private event details.
 
 A guest selects an available time and enters a name, contact information and optional note. The confirmed page provides a private management link. Keep that link private. It is the guest's way to see, cancel or change the appointment and download its calendar record. If the internet connection is interrupted during submission, return to the same booking link in the original browser and choose **Check for existing booking / 检查已有预约**.
 

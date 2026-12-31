@@ -1260,6 +1260,7 @@ export async function renderBookings(valid = () => true) {
     ["cancelled",rlText("已取消","Cancelled")],
     ["all",rlText("全部","All")],
   ];
+  let guestDraft="", dismissReadError=null;
   const load=(nextView, nextFilters, cursor, instant)=>{
     const query=new URLSearchParams({view:nextView,limit:String(size+1)});
     if(nextFilters.typeId)query.set("typeId",nextFilters.typeId);
@@ -1268,7 +1269,8 @@ export async function renderBookings(valid = () => true) {
     }
     if(cursor)query.set("cursor",cursor);
     if(instant!==null)query.set("asOf",String(instant));
-    return api("/api/bookings?"+query);
+    const endpoint="/api/bookings?"+query;
+    return nextFilters.guestSearch ? api(endpoint,"POST",{guestSearch:nextFilters.guestSearch}) : api(endpoint);
   };
   const apply=(result,nextView,nextFilters,history,nextPage)=>{
     if(!Array.isArray(result?.bookings)||!Array.isArray(result?.bookingTypes)||!Number.isSafeInteger(result?.asOf))
@@ -1278,7 +1280,7 @@ export async function renderBookings(valid = () => true) {
   };
   const previous=state.navigationDraft?.take("booking-list");
   if(previous){
-    ({view,filters,draft,cursors,page,asOf,expanded}=previous);
+    ({view,filters,draft,cursors,page,asOf,expanded,guestDraft=""}=previous);
   }
   const first=await load(view,filters,cursors[page],asOf);
   if(!valid())return;
@@ -1291,14 +1293,15 @@ export async function renderBookings(valid = () => true) {
     return parts.join(" · ");
   }
   function remember(){
-    const form=$("#booking-filters-form");
+    const form=$("#booking-filters-form"), guest=$("#booking-guest-query");
+    if(guest)guestDraft=guest.value;
     if(form){
       draft={typeId:form.elements.typeId.value,from:form.elements.from.value,to:form.elements.to.value};
       expanded=$("#booking-filters").open;
     }
   }
   function changed(){
-    const pending=JSON.stringify(draft)!==JSON.stringify(filters);
+    const pending=["typeId","from","to"].some(key=>draft[key]!==filters[key]);
     $("#booking-filter-pending").textContent=pending?rlText("筛选条件尚未应用","Filter changes not applied"):"";
   }
   function draw(){
@@ -1307,11 +1310,13 @@ export async function renderBookings(valid = () => true) {
       esc(type.title+(type.archived?rlText("（已归档）"," (Archived)"):""))+"</option>").join("");
     const selectedOption=draft.typeId&&!types.some(t=>t.id===draft.typeId)?
       '<option selected value="'+esc(draft.typeId)+'">'+esc(labelForType(draft.typeId))+"</option>":"";
-    const emptyTitle=activeFilters?rlText("没有符合条件的预约","No matching bookings"):
+    const hasCriteria=activeFilters||filters.guestSearch;
+    const emptyTitle=hasCriteria?rlText("没有符合条件的预约","No matching bookings"):
       view==="upcoming"?rlText("没有近期预约","No upcoming bookings"):
       view==="past"?rlText("没有历史预约","No past bookings"):
       view==="cancelled"?rlText("没有已取消的预约","No cancelled bookings"):rlText("还没有预约","No bookings yet");
     const emptyMessage=page>0?rlText("此页已无记录，可返回上一页或刷新。","This page is empty. Go back or refresh the list."):
+      filters.guestSearch?rlText("换个姓名或联系方式，或查看其他预约状态。","Try another name or contact detail, or choose a different booking status."):
       activeFilters?rlText("调整筛选条件，查看其他预约。","Adjust the filters to find other bookings."):
       view==="upcoming"?rlText("来宾确认预约后，尚未结束的会面会列在这里。","Confirmed meetings that have not finished will appear here."):
       view==="past"?rlText("已完成的会面会列在这里。","Completed meetings will appear here."):
@@ -1326,7 +1331,13 @@ export async function renderBookings(valid = () => true) {
       '<section class="booking-records-tools"><div class="tabs booking-records-tabs" role="group" aria-label="'+
       esc(rlText("预约状态","Booking status"))+'">'+views().map(([key,label])=>
         '<button type="button" data-book-status="'+key+'" aria-pressed="'+(view===key)+'">'+esc(label)+"</button>").join("")+
-      '</div><div class="booking-filter-wrap"><details id="booking-filters"'+(expanded?" open":"")+'><summary><span>'+esc(rlText("筛选预约","Filter bookings"))+
+      '</div><form id="booking-guest-search" role="search" aria-label="'+esc(rlText("搜索预约","Search bookings"))+'">'+
+      '<label for="booking-guest-query">'+esc(rlText("来宾姓名或联系方式","Guest name or contact details"))+'</label>'+
+      '<div class="booking-search-fields"><input type="search" id="booking-guest-query" maxlength="128" enterkeyhint="search" autocomplete="off" placeholder="'+esc(rlText("搜索当前范围内的全部预约","Search all matching bookings"))+'" value="'+esc(guestDraft)+'">'+
+      '<button type="submit" id="find-guest-bookings" class="btn quiet small">'+esc(rlText("搜索","Search"))+'</button></div></form>'+
+      (filters.guestSearch?'<div class="booking-search-summary"><span>'+esc(rlText("搜索：","Search: ")+filters.guestSearch)+'</span>'+
+      '<button type="button" id="clear-guest-search" class="btn quiet small">'+esc(rlText("清除搜索","Clear search"))+'</button></div>':"")+
+      '<div class="booking-filter-wrap"><details id="booking-filters"'+(expanded?" open":"")+'><summary><span>'+esc(rlText("筛选预约","Filter bookings"))+
       (activeFilters?' <span class="filter-count">'+activeFilters+'</span>':"")+'</span>'+ic("chevronDown",16)+'</summary>'+
       '<form id="booking-filters-form" novalidate><div class="booking-filter-fields"><label class="booking-filter-type">'+esc(rlText("预约类型","Booking type"))+
       '<select id="booking-filter-type" name="typeId"><option value="">'+esc(rlText("所有类型","All types"))+'</option>'+selectedOption+options+'</select></label>'+
@@ -1362,7 +1373,9 @@ export async function renderBookings(valid = () => true) {
         form=$("#booking-filters-form");
       if(working||!valid()||!viewDialogReady(trigger)||trigger.disabled)return;
       remember();working=true;
-      const controls=$$("[data-book-status],#prev-bookings,#next-bookings,#refresh-bookings,#booking-filters-form input,#booking-filters-form select,#booking-filters-form button").filter(x=>!x.disabled);
+      dismissReadError?.();dismissReadError=null;
+      const searchField=$("#booking-guest-query"), enteredFromField=document.activeElement===searchField;
+      const controls=$$("#booking-guest-search input,#booking-guest-search button,#clear-guest-search,[data-book-status],#prev-bookings,#next-bookings,#refresh-bookings,#booking-filters-form input,#booking-filters-form select,#booking-filters-form button").filter(x=>!x.disabled);
       const label=trigger.innerHTML, wasFocused=document.activeElement===trigger;
       const restoreFocus=()=>document.activeElement===document.body||wasFocused&&document.activeElement===trigger;
       for(const control of controls)control.disabled=true;
@@ -1374,28 +1387,40 @@ export async function renderBookings(valid = () => true) {
         const active=document.activeElement, restore=restoreFocus(), withinList=active?.closest("main");
         const href=withinList&&active.matches("a[href]")?active.getAttribute("href"):null, activeID=withinList&&active.id;
         apply(result,nextView,nextFilters,history,nextPage);
-        if(kind==="filter"||kind==="clear")draft={...filters};
+        if(kind==="filter"||kind==="clear")draft={typeId:filters.typeId,from:filters.from,to:filters.to};
+        if(kind==="search")guestDraft=filters.guestSearch||"";
         expanded=$("#booking-filters").open;
         draw();
         if((restore||withinList)&&viewDialogReady()){
           const sameLink=href?$$( "main a[href]").find(a=>a.getAttribute("href")===href):null;
           const oldControl=activeID?document.getElementById(activeID):null;
           const sameControl=oldControl&&!oldControl.disabled&&oldControl.getClientRects().length?oldControl:null;
-          const target=sameLink||sameControl||$(focus+":not(:disabled)")||$(focus==="#next-bookings"?"#prev-bookings:not(:disabled)":"#next-bookings:not(:disabled)")||
+          const target=(kind==="search"&&(enteredFromField||focus==="#clear-guest-search")?$("#booking-guest-query"):null)||sameLink||sameControl||$(focus+":not(:disabled)")||$(focus==="#next-bookings"?"#prev-bookings:not(:disabled)":"#next-bookings:not(:disabled)")||
             $('[data-book-status][aria-pressed="true"]');
           focusVisible(target,{block:"nearest",blockMargin:8});
         }
-      }catch(e){if(valid()&&viewDialogReady())toast(e.message);}
+        if(kind==="search")$("#booking-list-status").textContent=items.length
+          ?rlText("本页有 "+items.length+" 条预约。",items.length===1?"1 booking on this page.":items.length+" bookings on this page.")
+          :rlText("没有符合条件的预约。","No matching bookings.");
+      }catch(e){if(valid()&&viewDialogReady())dismissReadError=toast(e.message);}
       finally{
         working=false;
         if(trigger.isConnected){
           const restore=restoreFocus();trigger.innerHTML=label;
           for(const control of controls)if(control.isConnected)control.disabled=false;
           form.removeAttribute("aria-busy");list?.removeAttribute("aria-busy");announcement.textContent="";
-          if(valid()&&restore&&viewDialogReady(trigger))focusVisible(trigger,{block:"nearest",blockMargin:8});
+          if(valid()&&restore&&viewDialogReady(trigger))focusVisible(enteredFromField?searchField:trigger,{block:"nearest",blockMargin:8});
         }
       }
     };
+    const search=$("#booking-guest-search");
+    for(const name of ["input","change"])search.addEventListener(name,e=>{e.stopPropagation();remember();});
+    search.onsubmit=e=>{
+      e.preventDefault();if(working)return;
+      const guestSearch=$("#booking-guest-query").value.trim().replace(/\s+/gu," ");
+      change(view,{...filters,guestSearch},[null],0,null,"#find-guest-bookings","search");
+    };
+    $("#clear-guest-search")?.addEventListener("click",()=>change(view,{...filters,guestSearch:""},[null],0,null,"#clear-guest-search","search"));
     $$("[data-book-status]").forEach(b=>b.onclick=()=>change(b.dataset.bookStatus,filters,[null],0,null,'[data-book-status="'+b.dataset.bookStatus+'"]'));
     $("#refresh-bookings").onclick=()=>change(view,filters,[null],0,null,"#refresh-bookings");
     $("#prev-bookings")?.addEventListener("click",()=>change(view,filters,cursors.slice(0,page),page-1,asOf,"#prev-bookings"));
@@ -1409,9 +1434,9 @@ export async function renderBookings(valid = () => true) {
       if(draft.from&&(draft.from>draft.to||!f.elements.from.validity.valid||!f.elements.to.validity.valid)){
         formError(f,rlText("日期无效，结束日期不能早于开始日期。","Enter valid dates, with the end on or after the start."));focusVisible(f.elements.to);return;
       }
-      formError(f,"");change(view,{...draft},[null],0,null,"#apply-booking-filters","filter");
+      formError(f,"");change(view,{...filters,...draft},[null],0,null,"#apply-booking-filters","filter");
     };
-    $("#clear-booking-filters").onclick=()=>change(view,blankBookingFilters(),[null],0,null,"#clear-booking-filters","clear");
+    $("#clear-booking-filters").onclick=()=>change(view,{...filters,...blankBookingFilters()},[null],0,null,"#clear-booking-filters","clear");
   }
   draw();
   // Back from a booking detail restores the query and page, not cached
@@ -1419,7 +1444,7 @@ export async function renderBookings(valid = () => true) {
   state.translateVote=()=>{remember();draw();};
   state.captureDraft={owner:state.user?.id,read(){
     remember();
-    return {kind:"booking-list",value:{view,filters,draft,cursors,page,asOf,expanded}};
+    return {kind:"booking-list",value:{view,filters,draft,cursors,page,asOf,expanded,guestDraft}};
   }};
 }
 async function downloadCalendar(id, key, download, valid) {

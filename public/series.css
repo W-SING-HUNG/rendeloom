@@ -297,3 +297,37 @@
 @media (max-width: 850px) {
   .series-result-jump { display: inline-flex; min-height: 44px; align-items: center; margin: 6px 0 12px; max-width: 100%; white-space: normal; }
 }
+
+/* The confirmed sessions themselves are the selection controls; no second
+   calendar grid or copy of the original ballot is needed. */
+.series-calendar-session > div:first-child { flex:1 1 210px; align-items:flex-start; }
+.series-calendar-choice {
+  display:flex; align-items:center; gap:12px; min-height:44px; min-width:0; width:100%;
+  cursor:pointer; margin:0; padding:5px 0;
+}
+.series-calendar-choice input[type=checkbox] { width:20px; height:20px; flex:none; margin:0; }
+.series-calendar-choice > span { min-width:0; }
+.series-calendar-choice strong { display:block; line-height:1.5; font-size:.92rem; overflow-wrap:anywhere; }
+.series-calendar-time { display:block; font-size:.9rem; line-height:1.5; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.series-calendar-choice small { display:block; margin-top:2px; font-size:.82rem; font-weight:500; color:var(--muted); }
+.series-calendar-session .series-count { flex-wrap:wrap; }
+.series-calendar-tools { display:grid; gap:8px; padding:0 0 18px; margin-bottom:18px; border-bottom:1px solid var(--border); }
+.series-calendar-tools .hint { margin:0; }
+.series-calendar-primary .series-calendar-tools { border-bottom:0; padding-bottom:0; margin-bottom:0; }
+.series-calendar-tools .actions { flex-wrap:wrap; gap:8px; }
+.series-calendar-tools .btn { min-height:44px; }
+.series-calendar-tools #series-calendar-refresh { justify-self:start; }
+.series-calendar-tools #series-calendar-refresh[hidden] { display:none; }
+.series-calendar-snapshot { font-size:.8rem; }
+.series-final-response-tools { display:grid; gap:12px; min-width:0; }
+.series-final-response-tools .series-attendance { margin:0; }
+.series-attendance > h2:first-child { margin-top:0; }
+.series-attendance > :last-child { margin-bottom:0; }
+.series-original-response { margin:0; }
+.series-original-response > summary { min-height:44px; cursor:pointer; display:list-item; padding:10px 0; font-weight:650; }
+.series-original-response > .lifecycle-readonly { padding:10px 0 0; box-shadow:none; border:0; margin:0; }
+.series-final-response-tools .response-transfer-actions .btn { min-height:44px; }
+@media(max-width:600px){
+  .series-calendar-session .series-count { margin-left:30px; }
+  .series-calendar-actions .btn { flex:1 1 auto; justify-content:center; }
+}

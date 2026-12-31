@@ -170,6 +170,7 @@ const messages=new Map(`
 团队空间数量已达上限。|The team workspace limit has been reached.
 找不到此团队空间。|This team workspace could not be found.
 找不到该成员。|This member could not be found.
+成员角色已变化，请核对后重新操作。|The member role changed. Review it before trying again.
 未使用的邀请数量已达上限。|The limit on unused invitations has been reached.
 请选择编辑者或查看者。|Choose the Editor or Viewer role.
 邀请已失效或已被使用。|This invitation has expired or has already been used.

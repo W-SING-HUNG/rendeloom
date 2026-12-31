@@ -633,8 +633,8 @@ export async function bookings(req, env, ctx) {
   }
   if (path === "/api/bookings") {
     const { id } = assertUser(user);
-    if (method !== "GET") fail(405, "不支持此操作。");
     const params=u.searchParams, view=params.get("view");
+    if (method !== "GET" && !(method === "POST" && view!==null)) fail(405, "不支持此操作。");
     const limit=queryInteger(params, "limit", 100, 1, 200);
     if(view===null){
       // Keep the existing status/offset contract for earlier clients.
@@ -660,6 +660,25 @@ export async function bookings(req, env, ctx) {
     if((from!==null||to!==null||zone!==null)&&(!from||!to||!zone))
       invalid("请填写完整的预约日期范围。");
     const rules=["owner_id=?"], args=[id], ascending=view==="upcoming";
+    if(method==="POST"){
+      // Guest details belong in the request body, not in URLs or access logs.
+      const body=await readJSON(req,{maxBytes:1024});
+      if(Object.keys(body).length!==1||typeof body.guestSearch!=="string"||body.guestSearch.length>128)
+        invalid("预约筛选格式不正确。");
+      const terms=[...new Set(body.guestSearch.trim().split(/\s+/u).filter(Boolean))];
+      if(!terms.length)invalid("预约筛选格式不正确。");
+      rules.push("anonymized_at IS NULL");
+      // Match literal substrings, including %, _ and apostrophes. Every term
+      // must occur in one of the two guest fields already visible to this owner.
+      // Bind a single array for long queries to stay below D1 parameter limits.
+      if(terms.length===1){
+        rules.push("(instr(lower(guest_name),lower(?))>0 OR instr(lower(guest_contact),lower(?))>0)");
+        args.push(terms[0],terms[0]);
+      }else{
+        rules.push("NOT EXISTS(SELECT 1 FROM json_each(?) AS term WHERE instr(lower(guest_name),lower(term.value))=0 AND instr(lower(guest_contact),lower(term.value))=0)");
+        args.push(JSON.stringify(terms));
+      }
+    }
     if(view==="upcoming"||view==="past"){
       rules.push("status='confirmed'",ascending?"end_ms>?":"end_ms<=?");args.push(asOf);
     }else if(view==="cancelled")rules.push("status='cancelled'");

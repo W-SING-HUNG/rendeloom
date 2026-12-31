@@ -378,17 +378,29 @@ export async function workspaces(req, env, ctx) {
     fail(409, "团队所有者不可移除或更改权限。", "owner_immutable");
   if (section === "members" && item && method === "PUT") {
     const data = await readJSON(req),
+      next = role(data.role),
+      expected = data.expectedRole === undefined ? null : role(data.expectedRole),
       r = await q(
         db,
         "UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=? AND " +
-          ownerGuard,
-        role(data.role),
+          ownerGuard + (expected ? " AND role=?" : ""),
+        next,
         id,
         item,
         id,
         viewer,
+        ...(expected ? [expected] : []),
       ).run();
-    if (!changed(r)) fail(404, "找不到该成员。", "member_not_found");
+    if (!changed(r)) {
+      // Older clients can still submit a role directly. A client that shows
+      // and confirms the previous role may additionally require that it has
+      // not changed at the actual update, under the same owner guard.
+      if (expected && await q(db,
+        "SELECT role FROM workspace_members WHERE workspace_id=? AND user_id=? AND " + ownerGuard,
+        id,item,id,viewer).first())
+        fail(409,"成员角色已变化，请核对后重新操作。","member_role_conflict");
+      fail(404, "找不到该成员。", "member_not_found");
+    }
     return json({ ok: true });
   }
   if (section === "members" && item && method === "DELETE") {

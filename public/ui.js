@@ -391,11 +391,15 @@ async function scopeAfter(valid,account,epoch,method,lateWrites) {
     await waitForAccountCheck();
   scopeGuard(valid,account,epoch,true,method,lateWrites);
 }
+// A guest search uses a body to keep personal information out of URLs.
+function requestEffect(method,path) {
+  return method==="POST" && path==="/api/bookings" ? "GET" : method;
+}
 async function request(url,method,data,timeoutMs,{expected=null,valid=()=>true,epoch=null,lateWrites=false,binary=false}={}) {
   method=String(method).toUpperCase();
   const target=ownURL(url),modern=target.pathname.startsWith("/api/"),
-    account=accountIdPattern.test(expected||"")?expected:null;
-  scopeGuard(valid,account,epoch,false,method,lateWrites);
+    account=accountIdPattern.test(expected||"")?expected:null, effect=requestEffect(method,target.pathname);
+  scopeGuard(valid,account,epoch,false,effect,lateWrites);
   if(expected && !modern)throw contextError("account_context_required");
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -446,18 +450,18 @@ async function request(url,method,data,timeoutMs,{expected=null,valid=()=>true,e
       e.status = result.status;
       e.code = payload?.code;
       // Do not display an obsolete request's error in a newly opened account.
-      await scopeAfter(valid,account,epoch,method,lateWrites);
+      await scopeAfter(valid,account,epoch,effect,lateWrites);
       throw e;
     }
-    await scopeAfter(valid,account,epoch,method,lateWrites);
+    await scopeAfter(valid,account,epoch,effect,lateWrites);
     return expected==="observe"?{data:payload,account:tag==="none"?null:tag}:payload;
   } catch (e) {
     // This check applies to network failures too: old requests cannot expose
     // a result (successful or failed) after their account scope is gone.
-    await scopeAfter(valid,account,epoch,method,lateWrites);
+    await scopeAfter(valid,account,epoch,effect,lateWrites);
     if (controller.signal.aborted)
       throw Error(
-        method === "GET"
+        effect === "GET"
           ? t(
               "连接超时，请检查网络后再试。",
               "The connection timed out. Check your connection and try again.",
@@ -469,7 +473,7 @@ async function request(url,method,data,timeoutMs,{expected=null,valid=()=>true,e
       );
     if (e instanceof TypeError)
       throw Error(
-        method === "GET"
+        effect === "GET"
           ? t(
               "网络连接失败，请检查后再试。",
               "Unable to connect. Check your connection and try again.",
@@ -540,7 +544,7 @@ function scopedRequest(expected,valid,{lateWrites=false,binary=false,sessionMuta
     // A generated recovery code cannot be reconstructed after a transient
     // connection failure. Keep it solely in the receipt's in-memory closure;
     // that receipt performs its own actual account check before drawing it.
-    if(account&&!sessionMutation&&!deferCredentialDelivery)await verify(method,true);
+    if(account&&!sessionMutation&&!deferCredentialDelivery)await verify(requestEffect(method,ownURL(url).pathname),true);
     return payload;
   };
   scoped.verify=()=>verify();
@@ -672,10 +676,13 @@ export function toast(s) {
   n.textContent = s;
   n.classList.add("show");
   clearTimeout(timer);
-  timer = setTimeout(() => {
+  const hide=()=>{
     n.classList.remove("show");
-    n.textContent = "";
-  }, 4000);
+    n.textContent="";
+  };
+  const current=timer=setTimeout(hide,4000);
+  // A retry can dismiss its own message, never a newer notification.
+  return ()=>{if(timer===current){clearTimeout(current);hide();}};
 }
 export function formError(f, s) {
   let e = $("[data-error]", f);

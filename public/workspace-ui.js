@@ -22,6 +22,7 @@ import {
   durationLabel,
   copy,
   confirmAction,
+  viewDialogReady,
 } from "./ui.js";
 
 const labels = localizedValues(() => ({
@@ -232,8 +233,22 @@ export async function renderWorkspace(id, valid = () => true) {
   const cache = { polls: null, series: null };
   const errors = { polls: "", series: "" };
   const signatures = new WeakMap();
+  const uncertainRoles = new Set();
+  let roleOperation = false;
   const inScope = () => valid() && !accessLost && state.user?.id === scopeUser;
   const denied = (e) => [401, 403, 404].includes(e?.status);
+  const lockMembership = value => {
+    roleOperation = value;
+    for (const control of $$("[data-member-role],[data-remove]")) {
+      if (value && !control.disabled) {
+        control.disabled = true;
+        control.dataset.roleLocked = "";
+      } else if (!value && control.hasAttribute("data-role-locked")) {
+        control.disabled = false;
+        delete control.dataset.roleLocked;
+      }
+    }
+  };
   function clearCache() {
     cache.polls = cache.series = null;
     errors.polls = errors.series = "";
@@ -263,6 +278,7 @@ export async function renderWorkspace(id, valid = () => true) {
       if (fresh.workspace.role !== beforeRole) clearCache();
       if(newInvite){await api.verify();if(!inScope())return;generated=newInvite;}
       current = fresh;
+      uncertainRoles.clear();
       draw();
       if (focus) restoreFocus(focus);
     } catch (e) {
@@ -285,33 +301,31 @@ export async function renderWorkspace(id, valid = () => true) {
     const memberMarkup = members
       .map((m) => {
         const mine = m.id === self,
-          manageable = owner && m.role !== "owner" && !mine;
+          manageable = owner && m.role !== "owner" && !mine,
+          uncertain = uncertainRoles.has(m.id);
+        const badge = uncertain
+          ? '<span class="team-role team-role-unavailable">' +
+            esc(rlText("角色暂时无法读取","Role unavailable")) + '</span>'
+          : tag(m.role);
         return (
           '<div class="team-row"><span class="team-member-initial" aria-hidden="true">' +
           initial(m.name) +
-          '</span><div class="team-info"><strong>' +
-          esc(m.name) +
-          (mine
-            ? rlText(
-                ' <small class="team-self">（你）</small>',
-                ' <small class="team-self"> (you)</small>',
-              )
-            : "") +
-          "</strong>" +
-          "</div>" +
+          '</span><div class="team-info' + (manageable ? " team-member-managed" : "") +
+          '"><strong>' + esc(m.name) +
+          (mine ? rlText(' <small class="team-self">（你）</small>',
+            ' <small class="team-self"> (you)</small>') : "") +
+          "</strong>" + (manageable ? badge : "") + "</div>" +
           (manageable
-            ? '<div class="team-role-controls"><select data-member-role="' +
-              esc(m.id) +
-              '" data-role-before="' +
-              esc(m.role) +
-              '" aria-label="' +
-              esc(m.name + rlText(" 的角色", "'s role")) +
-              '">' +
-              roleOptions(m.role) +
-              '</select><button type="button" class="btn quiet small" data-remove="' +
+            ? '<div class="team-role-controls"><button type="button" class="btn quiet small" data-member-role="' +
+              esc(m.id) + '" aria-label="' +
+              esc((uncertain ? rlText("刷新角色：","Refresh role for ") :
+                rlText("更改角色：","Change role for ")) + m.name) + '"' +
+              (uncertain ? "" : ' aria-haspopup="dialog"') + ">" +
+              esc(uncertain ? rlText("刷新角色","Refresh role") : rlText("更改角色","Change role")) +
+              '</button><button type="button" class="btn quiet small" data-remove="' +
               esc(m.id) +
               rlText('">移除</button></div>', '">Remove</button></div>')
-            : tag(m.role)) +
+            : badge) +
           "</div>"
         );
       })
@@ -505,33 +519,124 @@ export async function renderWorkspace(id, valid = () => true) {
           toast(rlText("空间名称已更新", "Space name updated"));
         }
       });
-    $$("[data-member-role]").forEach(
-      (sel) =>
-        (sel.onchange = async () => {
-          const before = sel.dataset.roleBefore;
-          sel.disabled = true;
-          try {
-            await api(
-              base + "/members/" + encodeURIComponent(sel.dataset.memberRole),
-              "PUT",
-              { role: sel.value },
-            );
-            if (valid()) {
-              await reload(
-                '[data-member-role="' +
-                  CSS.escape(sel.dataset.memberRole) +
-                  '"]',
-              );
-              toast(rlText("成员角色已更新", "Member role updated"));
+    $$("[data-member-role]").forEach((b) => {
+      b.onclick = async () => {
+        const member = members.find(x => x.id === b.dataset.memberRole);
+        if (!member || !inScope() || w.role !== "owner" || roleOperation || b.disabled ||
+            !viewDialogReady(b)) return;
+        const target = '[data-member-role="' + CSS.escape(member.id) + '"]';
+        const focus = () => {
+          if (inScope()) focusVisible($(target) || $("#team-members h2"), {block:"nearest",blockMargin:8});
+        };
+        if (uncertainRoles.has(member.id)) {
+          const text = b.textContent;
+          lockMembership(true);
+          b.setAttribute("aria-busy","true");
+          b.textContent = rlText("正在刷新…","Refreshing…");
+          try { await reload(); }
+          catch (e) { if (inScope()) toast(e.message); }
+          finally {
+            if (inScope()) {
+              lockMembership(false);
+              if (b.isConnected) { b.textContent = text; b.removeAttribute("aria-busy"); }
+              focus();
             }
-          } catch (e) {
-            sel.value = before;
-            if (valid()) toast(e.message);
-          } finally {
-            if (sel.isConnected) sel.disabled = false;
           }
-        }),
-    );
+          return;
+        }
+        const next = member.role === "viewer" ? "editor" : "viewer";
+        const permission = next === "editor"
+          ? rlText("编辑者可以创建和管理这个空间中的活动，但不能管理成员或空间设置。",
+            "Editors can create and manage activities in this space, but cannot manage members or space settings.")
+          : rlText("查看者仍可查看空间中的活动，但不能创建或管理这些活动。",
+            "Viewers can still view activities in this space, but cannot create or manage them.");
+        const originalLabel = b.textContent;
+        let approved = false, attempted = false, returnFocus = false;
+        lockMembership(true);
+        try {
+          approved = await confirmAction(
+            rlText("更改成员角色？","Change member role?"),
+            member.name + " · " + roleName(member.role) + " → " + roleName(next) + rlText("。 ", ". ") + permission,
+            next === "editor" ? rlText("设为编辑者","Make editor") : rlText("设为查看者","Make viewer"),
+          );
+          if (!approved || !inScope() || !b.isConnected) return;
+          b.setAttribute("aria-busy","true");
+          b.textContent = rlText("正在更新…","Updating…");
+          // The confirmation describes the exact member and before/after roles.
+          // If the roster was changed elsewhere, show the new state and require
+          // a fresh decision rather than applying the stale confirmation.
+          const fresh = await api(base);
+          if (!inScope() || !b.isConnected) return;
+          const latest = fresh.members.find(x => x.id === member.id);
+          if (fresh.workspace.role !== "owner" || !latest ||
+              latest.role !== member.role || latest.name !== member.name) {
+            if (fresh.workspace.role !== current.workspace.role) clearCache();
+            current = fresh;
+            uncertainRoles.clear();
+            draw();
+            returnFocus = true;
+            toast(rlText("成员信息已变化，请核对当前角色。","Member information changed. Review the current role."));
+            return;
+          }
+          attempted = true;
+          await api(base + "/members/" + encodeURIComponent(member.id), "PUT",
+            { role: next, expectedRole: member.role });
+          if (!inScope()) return;
+          // Acknowledged writes stay acknowledged even if refreshing the
+          // surrounding list fails. Never return to the pre-save role.
+          current = {...current, members:current.members.map(x => x.id === member.id ? {...x,role:next} : x)};
+          try {
+            await reload();
+            if (inScope()) {
+              returnFocus = true;
+              const recorded = current.members.find(x => x.id === member.id);
+              toast(recorded?.role === next
+                ? rlText("成员角色已更新","Member role updated")
+                : rlText("成员列表已更新，请核对当前角色。","Member list updated. Review the current role."));
+            }
+          } catch {
+            if (inScope()) {
+              draw();
+              returnFocus = true;
+              toast(rlText("角色已保存，暂时无法刷新其他成员资料。","Role saved. Other member details could not refresh."));
+            }
+          }
+        } catch (e) {
+          if (!inScope()) return;
+          if (!attempted) {
+            if (denied(e)) loseAccess();
+            else toast(e.message);
+            return;
+          }
+          // A failed transport may have delivered the request. Reconcile
+          // against the actual roster before showing any final role.
+          try {
+            await reload();
+            if (!inScope()) return;
+            returnFocus = true;
+            const actual = current.members.find(x => x.id === member.id);
+            toast(actual?.role === next
+              ? rlText("成员当前角色已为","Current member role: ") + roleName(next)
+              : e.message);
+          } catch {
+            if (!inScope()) return;
+            uncertainRoles.add(member.id);
+            draw();
+            returnFocus = true;
+            toast(rlText("无法读取当前角色，请刷新后再更改。","Could not read the current role. Refresh before changing it."));
+          }
+        } finally {
+          if (inScope()) {
+            lockMembership(false);
+            if (b.isConnected) {
+              b.removeAttribute("aria-busy");
+              b.textContent = originalLabel;
+            }
+            if (returnFocus || (b.isConnected && (!approved || document.activeElement === document.body))) focus();
+          }
+        }
+      };
+    });
     $$("[data-remove]").forEach(
       (b) =>
         (b.onclick = async () => {
@@ -663,6 +768,7 @@ export async function renderWorkspace(id, valid = () => true) {
           void listActivities(w, true);
         }),
     );
+    if (roleOperation) lockMembership(true);
     void listActivities(w);
   }
   const lists = [

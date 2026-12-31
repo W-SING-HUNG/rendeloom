@@ -4,6 +4,7 @@ import { transferAction, bindResponseTransfer } from "./response-transfer-entry.
 import { t as rlText, publicLink } from "./i18n.js";
 import { reveal } from "./motion.js";
 import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, focusVisible, revealRecordedResponse } from "./mobile-flow.js";
+import { createSeriesCalendarExport, seriesScheduleText } from "./series-calendar-ui.js";
 import { activityMode, activityMatches, activityCounts, activityLabel, activityFilterOptions } from "./activity-overview.js";
 import {
   $,
@@ -24,6 +25,7 @@ import {
   confirmAction,
   copy,
   shareInvitation,
+  canShareInvitation,
   dt,
   zones,
   TZ,
@@ -327,6 +329,10 @@ export async function renderSeriesDetail(id, valid) {
     return data;
   }
   const guestShareState = { compactOpen: false }, ballotHistory = {};
+  let originalResponseOpen=false;
+  const calendarExport=createSeriesCalendarExport({
+    getView:()=>({event:data.series,mine:data.mine,account:state.user?.id||null}),valid,path:url+"/calendar.ics",refresh:()=>refresh(),
+  });
   const restore = () => {
     selected = new Set(
       data.series.status === "final"
@@ -396,7 +402,7 @@ export async function renderSeriesDetail(id, valid) {
   }
   const returnToResponse = () => !data.isOwner && data.mine && repliesOpen(data.series)
     ? '<button type="button" class="btn quiet small series-result-jump" id="series-back-response">' + rlText("返回我的回应", "Return to my response") + "</button>" : "";
-  function resultHTML() {
+  function resultHTML({split=false,asideContent=""}={}) {
     const r = data.result,
       s = data.series;
     if (!r)
@@ -411,11 +417,10 @@ export async function renderSeriesDetail(id, valid) {
         const slot = s.slots.find((x) => x.id === sid),
           a = r.perSession[i];
         return (
-          '<li class="series-session"><div><span class="chapter">0' +
-          (i + 1) +
-          "</span><strong>" +
-          esc(fmt(slot, zone)) +
-          '</strong></div><div class="series-count"><span class="pill done">' +
+          '<li class="series-session'+(s.status==="final"?' series-calendar-session':'')+'"><div>'+
+          (s.status==="final"?calendarExport.choicesFor(slot,i,zone):
+            '<span class="chapter" aria-hidden="true">0'+(i+1)+'</span><strong>'+esc(fmt(slot,zone))+"</strong>") +
+          '</div><div class="series-count"><span class="pill done">' +
           a.yes +
           rlText(' 可以</span><span class="pill">', " yes</span><span class=\"pill\">") +
           a.maybe +
@@ -439,8 +444,8 @@ export async function renderSeriesDetail(id, valid) {
           rlText(" 人</b></div>", (n === 1 ? " participant" : " participants") + "</b></div>"),
       )
       .join("");
-    return (
-      '<section class="panel series-results"><div class="panel-heading">' +
+    const primary =
+      '<section class="panel series-results'+(split?' series-calendar-primary':'')+'"><div class="panel-heading">' +
       ic("calendar", 25) +
       '<div><h2 id="series-results-heading">' +
       (s.status === "final" ? rlText("系列已定档", "Series confirmed") :
@@ -449,11 +454,15 @@ export async function renderSeriesDetail(id, valid) {
           : rlText("当前组合 · 尚需协调", "Current combination · coordination needed")) +
       '</h2><p class="hint">' +
       (s.status === "final"
-        ? rlText("以下时间已确定。", "These times have been confirmed.")
+        ? rlText("以下时间已确定，选择要加入日历的场次。", "These times are confirmed. Choose which sessions to add to your calendar.")
         : rlText("优先必到成员，尽量让更多人有确认可参与的场次。", "Prioritize required attendees and give more participants a chance to attend.")) +
       '</p></div></div>' + returnToResponse() + '<ol class="series-sessions">' +
-      chosen +
-      rlText('</ol><h3>每个人能确认参与几场</h3><div class="series-bars" role="group" aria-label="参与场次人数分布">', "</ol><h3>Number of sessions each participant can attend</h3><div class=\"series-bars\" role=\"group\" aria-label=\"Distribution of confirmed attendance\">") +
+      chosen + '</ol>' + (s.status==="final"?calendarExport.tools():"");
+    const stats =
+      (split?'<h2 id="series-attendance-heading">':'<h3>')+
+      rlText("每个人能确认参与几场","Number of sessions each participant can attend")+
+      (split?'</h2>':'</h3>')+
+      '<div class="series-bars" role="group" aria-label="'+esc(rlText("参与场次人数分布","Distribution of confirmed attendance"))+'">'+
       hist +
       '</div><div class="series-outcome"><span><strong>' +
       r.totalYes +
@@ -486,25 +495,18 @@ export async function renderSeriesDetail(id, valid) {
             )
             .join("") +
           "</ul></details>"
-        : "") +
-      (s.status === "final"
-        ? '<a class="btn primary" href="' +
-          url +
-          '/calendar.ics" download>' +
-          ic("save") +
-          rlText(" 下载全部 ", " Download all ") +
-          s.sessionCount +
-          rlText(" 场日历</a>", " sessions</a>")
-        : "") +
-      "</section>"
-    );
+        : "");
+    return split?primary+'</section><aside class="series-final-response-tools"><section class="panel series-attendance" aria-labelledby="series-attendance-heading">'+stats+'</section>'+asideContent+'</aside>':
+      primary+stats+'</section>';
   }
   function voteHTML() {
     const s = data.series;
     if (s.status === "final")
-      return (
-        (data.mine ? readOnlyResponses(s, data.mine, zone) + '<div class="actions response-transfer-actions">'+transferAction(data.mine)+"</div>" : "") + resultHTML()
-      );
+      return resultHTML({split:true,asideContent:data.mine?
+        '<details id="series-original-response" class="panel series-original-response"'+(originalResponseOpen?" open":"")+
+        '><summary>'+esc(rlText("查看原回应","View your earlier responses"))+'</summary>'+readOnlyResponses(s,data.mine,zone)+'</details>'+
+        '<div class="actions response-transfer-actions">'+transferAction(data.mine)+"</div>":""});
+
     if (!repliesOpen(s))
       return readOnlyResponses(s, data.mine, zone) + (data.mine ? '<div class="actions response-transfer-actions">'+transferAction(data.mine)+"</div>" : "") + resultHTML();
     return (
@@ -675,7 +677,12 @@ export async function renderSeriesDetail(id, valid) {
     if ($("#candidate-answered")) answeredExpanded = $("#candidate-answered").open;
     if ($("#candidate-profile")) profileExpanded = $("#candidate-profile").open;
     if ($("#candidate-past")) pastExpanded = $("#candidate-past").open;
+    if($("#series-original-response"))originalResponseOpen=$("#series-original-response").open;
+    calendarExport.sync();
     const s = data.series, guest = !data.isOwner;
+    const invitationLink=publicLink("/s/"+slug(id)), invitationText=s.status==="final"?seriesScheduleText(s,invitationLink):shareText(s,invitationLink),
+      shareInfo={title:s.title,text:invitationText.split("\n").slice(0,-1).join("\n"),url:invitationLink};
+    const shareLabel=s.status==="final"?(canShareInvitation(shareInfo)?rlText("分享安排","Share schedule"):rlText("复制确定安排","Copy schedule")):rlText("分享","Share");
     put(
       '<section class="wrap page series-page' + (guest ? " guest-poll-page" : "") + '"><div class="page-heading' + (guest ? " series-guest-header" : "") + '"><div>' +
         kicker(rlText("多场系列计划", "Multi-session plan")) +
@@ -703,7 +710,7 @@ export async function renderSeriesDetail(id, valid) {
         eventLabel(s) +
         '</span></div><div class="actions' + (guest ? " series-guest-actions" : "") + '">' +
         (guest ? '<details id="series-guest-share" class="compact-disclosure guest-share"' + (compactDisclosureOpen(guestShareState) ? " open" : "") + '><summary><span>' + ic("link",16) + " " + rlText("分享邀请", "Share invitation") + '</span></summary><div class="compact-disclosure-body">' : "") +
-        button(ic("link") + rlText(" 分享", " Share"), "series-share", "btn primary") +
+        button(ic("link")+" "+shareLabel, "series-share", "btn primary") +
         button(rlText("复制链接", "Copy link"), "series-copy") +
         (guest ? "</div></details>" : "") +
         button(rlText("刷新", "Refresh"), "series-refresh", "btn quiet") +
@@ -727,6 +734,7 @@ export async function renderSeriesDetail(id, valid) {
       s.title,
     );
     state.translateVote = guest ? draw : null;
+    calendarExport.bind($(".series-results"));
     const sourceMine=data.mine;
     $("#check-invitation-account")?.addEventListener("click",e=>checkManagementAccount(e.currentTarget));
     bindResponseTransfer({base:url,route:"/s/"+slug(id),mine:sourceMine,event:s,valid,request:visitorRequest,
@@ -735,7 +743,7 @@ export async function renderSeriesDetail(id, valid) {
       onClaimed:()=>{
         recoveredDraft=false;candidateDraftStale=false;responseChangedNotice="";navigation?.forget();
         navigation?.forgetUnsubmittedResponse("vote-series");mode="vote";restore();
-        draw();focusVisible($(".candidate-response-notice")||$("#series-response-heading")||$(".lifecycle-readonly h2")||$("#main"));
+        draw();focusVisible($("#series-results-heading")&&data.series.status==="final"?$("#series-results-heading"):($(".candidate-response-notice")||$("#series-response-heading")||$(".lifecycle-readonly h2")||$("#main")));
       }});
     if (data.isOwner && mode === "manage")
       bindCandidateEditor({event:s,zone,base:url,kind:"series",refresh,valid,
@@ -752,15 +760,7 @@ export async function renderSeriesDetail(id, valid) {
     if (guest) bindCompactDisclosure($("#series-guest-share"), guestShareState);
     $("#series-view-results")?.addEventListener("click", () => focusVisible($("#series-results-heading")));
     $("#series-back-response")?.addEventListener("click", () => focusVisible($("#series-response-heading")));
-    $("#series-share").onclick = () =>
-      shareInvitation({
-        title: s.title,
-        text: shareText(s, publicLink("/s/" + slug(id)))
-          .split("\n")
-          .slice(0, -1)
-          .join("\n"),
-        url: publicLink("/s/" + slug(id)),
-      });
+    $("#series-share").onclick=()=>shareInvitation(shareInfo,navigator,s.status==="final"?()=>copy(invitationText):copy).catch(()=>toast(rlText("暂时无法分享，请使用复制链接。","Could not share. Use Copy link instead.")));
     $("#series-copy").onclick = () => copy(publicLink("/s/" + slug(id)));
     $("#series-refresh").onclick = async () => {
       if (

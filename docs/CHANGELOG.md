@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.16.0
+
+- 系列定档后，参与者可以选择要加入日历的场次，也可按本人保存的「可以」回应快捷选择。所选场次保留原日历标识和修订号；下载全部场次的方式不变。
+- 团队空间的所有者更改成员角色前，会看到当前角色、目标角色及相应权限，确认后才生效。如果该角色已经由其他页面更改，先显示新的状态，再由所有者决定。
+- 发起人可按来宾姓名或联系方式搜索预约记录。查找范围涵盖当前筛选条件下的全部记录，与预约状态、类型、日期及分页配合使用；已经清除的来宾资料不会参与查找。
+- 自托管版本按需分块读取公开静态文件与源码下载。慢速下载不再需要为每位读者一次读入完整归档；缓存验证、文件内容及历史版本校验值保持不变。从 1.15.0 升级无需迁移数据库。
+
+### English
+
+- Once a series is confirmed, participants can select the sessions to add to their calendars or select the times they marked Yes. Selected sessions retain their existing calendar identities and revision numbers; downloading the entire schedule remains available.
+- Team owners review a member’s current and proposed roles and their permissions before confirming a change. If another page has changed the role, review the latest state before making a new decision.
+- Booking owners can search guest names or contact details throughout the records matching their selected status, type and dates, across pages. Erased guest details are excluded.
+- Self-hosted installations stream public assets and source downloads in bounded blocks, instead of reading an entire archive for each slow reader. Cache validation, file contents and historical checksums are preserved. Upgrading from 1.15.0 requires no database migration.
+
 ## 1.15.0
 
 - 发起多人邀约或系列计划时，可以对照最多八个地区的当地时间和自定义工作时段。考虑跨午夜、不同日期及夏令时的变化；合适的时间可直接加入候选。

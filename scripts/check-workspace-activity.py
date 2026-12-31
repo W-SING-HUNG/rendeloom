@@ -2,12 +2,143 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from datetime import datetime,timedelta,timezone
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from secrets import token_hex
 import socket,subprocess,urllib.request,time,os,json,shutil
 root=Path(__file__).resolve().parents[1]
 chrome=os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
 if not chrome:raise SystemExit("Set CHROME_BIN to an installed Chrome/Chromium.")
+def check_roles(browser,origin,admin,auth,api,team,member,language,w,h):
+    """Permission changes must be deliberate, scoped, and reconciled with real data."""
+    base="/api/workspaces/"+team["id"]
+    endpoint=base+"/members/"+member["id"]
+    path="/workspaces/"+team["id"]
+    api(admin,endpoint,{"role":"viewer"},method="PUT")
+    ctx=browser.new_context(viewport={"width":w,"height":h},has_touch=w<1000,
+                            is_mobile=w<1000,storage_state=auth,locale=language,
+                            reduced_motion="reduce")
+    page=ctx.new_page();writes=[];errors=[]
+    page.on("request",lambda r:writes.append(r.post_data_json) if r.method=="PUT" and r.url.endswith(endpoint) else None)
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    try:
+      page.goto(origin+"/workspaces?lang="+language)
+      page.goto(origin+path+"?lang="+language)
+      button=page.locator('[data-member-role="'+member["id"]+'"]')
+      row=page.locator(".team-row").filter(has=button)
+      badge=row.locator(".team-role");dialog=page.locator("dialog[open]")
+      expect(badge).to_have_attribute("data-role","viewer")
+      def actual():
+        return next(x["role"] for x in api(admin,base,method="GET")["members"] if x["id"]==member["id"])
+      def settled(role):
+        expect(badge).to_have_attribute("data-role",role)
+        expect(button).to_be_enabled();expect(button).to_be_focused()
+        assert actual()==role
+        assert page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
+      def open_confirm(old,new):
+        button.focus();button.press("Enter")
+        expect(dialog).to_be_visible()
+        expected_roles=("查看者","编辑者") if language=="zh" else ("Viewer","Editor")
+        role_label={"viewer":expected_roles[0],"editor":expected_roles[1]}
+        expect(dialog).to_contain_text(member["name"])
+        expect(dialog).to_contain_text(role_label[old]+" → "+role_label[new])
+        expect(dialog.locator('button[value="cancel"]')).to_be_focused()
+        expect(button).to_be_disabled()
+        assert dialog.evaluate("e=>e.getBoundingClientRect().width<=innerWidth&&e.scrollWidth<=e.clientWidth+1")
+      def approval():
+        dialog.locator('button[value="ok"]').click()
+      def wait_held(held):
+        for _ in range(200):
+          if held:return
+          page.wait_for_timeout(10)
+        raise AssertionError("Expected the local role update")
+      # The old native select changed a person's actual role on one arrow key.
+      # A role badge/button now has a stable value until explicit confirmation.
+      assert button.evaluate("e=>e.tagName")=="BUTTON"
+      button.focus();button.press("ArrowUp")
+      expect(badge).to_have_attribute("data-role","viewer")
+      assert actual()=="viewer" and not writes and not dialog.count()
+      open_confirm("viewer","editor")
+      page.keyboard.press("Escape");expect(dialog).to_have_count(0)
+      settled("viewer");assert not writes
+      open_confirm("viewer","editor")
+      with page.expect_response(lambda r:r.request.method=="PUT" and r.url.endswith(endpoint)) as result:approval()
+      assert result.value.ok
+      settled("editor")
+      assert writes==[{"role":"editor","expectedRole":"viewer"}]
+      # Fail before delivery: preserve the actual role, not an optimistic
+      # choice, then require another explicit confirmation before retrying.
+      held=[];pattern="**"+endpoint
+      def hold(route):
+        if route.request.method=="PUT":held.append(route)
+        else:route.continue_()
+      page.route(pattern,hold);open_confirm("editor","viewer");approval();wait_held(held)
+      expect(button).to_be_disabled()
+      assert actual()=="editor"
+      held.pop().abort();settled("editor");page.unroute(pattern,hold)
+      open_confirm("editor","viewer")
+      with page.expect_response(lambda r:r.request.method=="PUT" and r.url.endswith(endpoint)) as result:approval()
+      assert result.value.ok;settled("viewer")
+      # The role may have been changed by another owner session while the
+      # confirmation is open. No write is sent on the stale intent.
+      open_confirm("viewer","editor");count=len(writes)
+      api(admin,endpoint,{"role":"editor"},method="PUT")
+      approval();settled("editor");assert len(writes)==count
+      # The atomic expected role also closes the pre-read/write window.
+      page.route(pattern,hold);open_confirm("editor","viewer");approval();wait_held(held)
+      api(admin,endpoint,{"role":"viewer"},method="PUT")
+      with page.expect_response(lambda r:r.request.method=="PUT" and r.url.endswith(endpoint)) as result:
+        held.pop().continue_()
+      assert result.value.status==409
+      settled("viewer");page.unroute(pattern,hold)
+      # A delivered write may lose its response and the reconciliation read.
+      # The UI must not show a guessed role. Refresh reads the real state.
+      lost={"put":False}
+      def delivered_without_reply(route):
+        result=route.fetch();assert result.ok
+        lost["put"]=True;route.abort()
+      def block_reconciliation(route):
+        if lost["put"]:route.abort()
+        else:route.continue_()
+      page.route(pattern,delivered_without_reply)
+      page.route("**"+base,block_reconciliation)
+      open_confirm("viewer","editor");approval()
+      expect(badge).to_contain_text("角色暂时无法读取" if language=="zh" else "Role unavailable")
+      expect(button).to_be_enabled();expect(button).to_be_focused()
+      assert actual()=="editor" and not badge.get_attribute("data-role")
+      count=len(writes)
+      page.unroute(pattern,delivered_without_reply);page.unroute("**"+base,block_reconciliation)
+      button.click();settled("editor")
+      assert len(writes)==count
+      # A received write is confirmed even if refreshing the overall list
+      # fails. Show the acknowledged new role and allow a fresh decision.
+      delivered={"ok":False}
+      def deliver(route):
+        result=route.fetch();assert result.ok;delivered["ok"]=True;route.fulfill(response=result)
+      def after_write(route):
+        if delivered["ok"]:route.abort()
+        else:route.continue_()
+      page.route(pattern,deliver);page.route("**"+base,after_write)
+      open_confirm("editor","viewer");approval();settled("viewer")
+      page.unroute(pattern,deliver);page.unroute("**"+base,after_write)
+      # Leaving a view while the confirmation is open cannot submit it.
+      count=len(writes);open_confirm("viewer","editor");page.go_back()
+      expect(dialog).to_have_count(0)
+      assert actual()=="viewer" and len(writes)==count
+      if w==390:
+        # Changing the authenticated account in the same browser leaves the
+        # former management view without any ability to confirm a write.
+        page.goto(origin+path+"?lang="+language)
+        open_confirm("viewer","editor")
+        api(ctx,"/api/auth/register",{"name":"Different account","email":f"role-other-{token_hex(4)}@example.test","password":"Team-Other-Account-Polish-2026!"})
+        if dialog.count():approval()
+        # The bound account check either closes the dialog or clears the old
+        # membership controls. No update can use the new account.
+        expect(button).to_have_count(0,timeout=12000)
+        assert actual()=="viewer" and len(writes)==count
+      assert not errors,errors
+      print(language,w,"explicit role, stale/cancel, weak network, confirmed update and scoped navigation PASS",flush=True)
+    finally:ctx.close()
+
 with TemporaryDirectory(prefix="rendeloom-team-series-") as td:
  with socket.socket() as sk:sk.bind(("127.0.0.1",0));port=sk.getsockname()[1]
  origin=f"http://127.0.0.1:{port}"
@@ -140,6 +271,13 @@ with TemporaryDirectory(prefix="rendeloom-team-series-") as td:
    assert "Community reading team" not in pg.locator("main").inner_text()
    results.append({"permissionDowngrade":True,"revokedScopeCleared":True,"viewerNoCreate":True})
    print("role downgrade and revoked scope pass",flush=True)
+   # Rejoin the same synthetic collaborator as a viewer for the owner-facing
+   # role-management browser cases, without changing the preceding data.
+   inv=api(admin,"/api/workspaces/"+team["id"]+"/invites",{"role":"viewer"})
+   api(member,"/api/workspaces/accept",{"token":inv["token"]})
+   for language in ("zh","en"):
+    for width,height in ((320,720),(390,844),(834,1194),(1440,900)):
+     check_roles(b,origin,admin,auth,api,team,guest,language,width,height)
    b.close()
  finally:
   proc.terminate();proc.wait(timeout=6)

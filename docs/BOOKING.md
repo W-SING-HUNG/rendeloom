@@ -45,6 +45,8 @@ All endpoints are relative to the deployed site. Mutating requests use JSON and 
 | POST /api/book/:id | Guest name, contact, optional note, exact UTC start and a 64-character lowercase hexadecimal key |
 | POST /api/book/:id/receipt | Key-only receipt lookup; no booking is created |
 | GET /api/bookings?status=all&limit=100&offset=0 | Signed-in owner; paginated records |
+| GET /api/bookings?view=upcoming | Signed-in owner; upcoming, past, cancelled or all records, with optional type, local dates and cursor |
+| POST /api/bookings?view=all | Same filters and ordering. Send `{"guestSearch":"…" }` in the JSON body to search guest names and contact details across all matching pages. |
 | GET /api/bookings/:id | Signed-in owner; individual record |
 | POST /api/bookings/:id/access | Original guest key; private record |
 | POST /api/bookings/:id/cancel | Signed-in owner or original guest key |

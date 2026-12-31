@@ -49,6 +49,37 @@ test("booking administration keeps the legacy contract and uses account-scoped f
  assert.deepEqual(matching.bookings.map(b=>b.title),["Session 155"]);
  assert.deepEqual((await read("view=all&typeId="+types[2])).bookings,[]);
  assert.deepEqual((await read("view=upcoming&asOf="+base,owners[1])).bookings.map(b=>b.title),["Session 304"]);
+ // Search looks through the owner's complete selection, before the page limit.
+ async function identify(n,name,contact,note="",erased=null){
+   await db.prepare("UPDATE bookings SET guest_name=?,guest_contact=?,guest_note=?,anonymized_at=? WHERE id=?").bind(name,contact,note,erased,id(n)).run();
+ }
+ await identify(155,"孙 Élodie O'Neil","ELAINe+55%_desk@example.invalid","private-note-55");
+ await identify(304,"孙 Élodie O'Neil","ELAINe+55%_desk@example.invalid");
+ await identify(303,"孙 陈","cancelled@example.invalid");
+ await identify(302,"孙 老师","past@example.invalid");
+ await identify(154,"已清除","已清除","","2027-02-01");
+ const request=(query,body)=>new Request("https://example.invalid/api/bookings?"+query,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const search=async(term,query="view=all",owner=owners[0])=>{
+   const result=await bookings(request(query,{guestSearch:term}),{DB:db},{user:{id:owner}});
+   assert.equal(result.status,200);assert.equal(result.headers.get("cache-control"),"no-store");return (await result.json()).bookings;
+ };
+ const titles=items=>items.map(b=>b.title);
+ for(const term of ["O'neil","Élodie","%","_","55%_desk","  孙　ELAINe+55%_desk  "])
+   assert.deepEqual(titles(await search(term)),["Session 155"],term);
+ assert.deepEqual(titles(await search("孙","view=upcoming&asOf="+base+"&limit=1")),["Session 155"]);
+ assert.deepEqual(titles(await search("孙","view=past&asOf="+base)),["Session 302"]);
+ assert.deepEqual(titles(await search("孙","view=cancelled")),["Session 303"]);
+ assert.deepEqual(titles(await search("孙","view=all&typeId="+types[1]+"&from="+date+"&to="+date+"&timezone=UTC")),["Session 155"]);
+ assert.deepEqual(titles(await search("孙","view=all&typeId="+types[0]+"&from="+date+"&to="+date+"&timezone=UTC")),[]);
+ for(const term of ["已清除","private-note-55","nonexistent","55-odesk"]) assert.deepEqual(await search(term),[],term);
+ assert.deepEqual(titles(await search("孙","view=all",owners[1])),["Session 304"]);
+ const firstMatches=await search("Guest","view=upcoming&asOf="+base+"&limit=50");
+ const lastMatches=await search("Guest","view=upcoming&asOf="+base+"&limit=50&cursor="+encodeURIComponent(cursor(firstMatches.at(-1))));
+ const allMatches=await search("Guest","view=upcoming&asOf="+base+"&limit=200");
+ assert.equal(firstMatches.length,50);assert.ok(lastMatches.length>0);assert.deepEqual(titles([...firstMatches,...lastMatches]),titles(allMatches));
+ for(const bad of ["", "   ", "x".repeat(129), 7])
+   await assert.rejects(()=>bookings(request("view=all",{guestSearch:bad}),{DB:db},{user:{id:owners[0]}}),e=>e.status===400);
+ await assert.rejects(()=>bookings(request("view=all",{guestSearch:"孙"}),{DB:db},{user:null}),e=>e.status===401);
  for(const bad of ["view=bogus","view=past&status=all","view=all&typeId=bad","view=all&view=past","view=all&from=2027-01-01","view=all&from=2027-01-01&to=2026-01-01&timezone=UTC","view=all&from=2027-03-01&to=2027-03-01&timezone=broken","view=all&asOf=1e12","view=all&cursor=broken"]){
    await assert.rejects(()=>bookings(new Request("https://example.invalid/api/bookings?"+bad),{DB:db},{user:{id:owners[0]}}),e=>e.status===400,bad);
  }

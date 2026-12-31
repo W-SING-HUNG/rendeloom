@@ -41,6 +41,7 @@ def run(browser,origin,db,lang,width,height):
         add("Finished today",now-timedelta(hours=2))
         add("Cancelled ahead",now+timedelta(days=1),1,"cancelled")
         add("Cancelled before",now-timedelta(days=1),0,"cancelled")
+        sql.execute("UPDATE bookings SET guest_name=?,guest_contact=? WHERE id=?",("孙 Elaine O'Neil","desk+55%_tag@example.test",starts["Session 55"][0]))
         sql.execute("UPDATE appointment_types SET archived=1, active=0 WHERE id=?",(types[1],))
     page.goto(origin+"/bookings?lang="+lang)
     rows=page.locator(".work-list-row")
@@ -56,6 +57,31 @@ def run(browser,origin,db,lang,width,height):
             page.screenshot(path=Path(shots)/(lang+"-"+str(width)+"-"+stage+".png"),animations="disabled")
     capture("home")
     assert ("进行中" if lang=="zh" else "In progress") in rows.first.inner_text()
+    query=page.locator("#booking-guest-query");submit=page.locator("#find-guest-bookings")
+    show=lambda:expect(page.locator("#clear-guest-search")).to_be_visible()
+    assert "Session 55" not in names()
+    box=query.bounding_box();assert box and 0<=box["y"]<=height-box["height"] and box["height"]>=44,box
+    search_y=box["y"]
+    term="孙　DESK+55%_tag";normalized="孙 DESK+55%_tag"
+    query.fill(term);held=[];page.route(PATTERN,lambda route:held.append(route));query.press("Enter")
+    for _ in range(200):
+        if held:break
+        page.wait_for_timeout(10)
+    assert len(held)==1 and held[0].request.method=="POST"
+    assert held[0].request.post_data_json=={"guestSearch":normalized} and "desk" not in held[0].request.url.lower()
+    expect(query).to_be_disabled();expect(rows).to_have_count(50);held.pop().abort()
+    expect(page.locator("#toast")).to_have_text("网络连接失败，请检查后再试。" if lang=="zh" else "Unable to connect. Check your connection and try again.")
+    expect(query).to_be_enabled();expect(query).to_have_value(term);expect(query).to_be_focused();expect(rows).to_have_count(50)
+    page.unroute(PATTERN);query.press("Enter");expect(rows).to_have_count(1);show()
+    assert names()==["Session 55"];expect(query).to_have_value(normalized);expect(page.locator("#toast")).to_be_empty();capture("guest-result")
+    assert page.evaluate("needle=>![location.href,JSON.stringify(history.state),JSON.stringify(localStorage),JSON.stringify(sessionStorage)].some(s=>s.toLowerCase().includes(needle))","55%_tag")
+    page.locator("#language-switch").click();expect(query).to_have_value(normalized);assert names()==["Session 55"]
+    page.locator("#language-switch").click()
+    rows.first.locator("a").click();page.wait_for_url("**/booking/"+starts["Session 55"][0]);page.go_back()
+    expect(query).to_have_value(normalized);expect(rows).to_have_count(1);assert names()==["Session 55"]
+    query.fill("nonexistentperson");query.press("Enter");expect(page.locator(".list-blank")).to_be_visible()
+    page.locator("#clear-guest-search").click();expect(rows).to_have_count(50);expect(query).to_have_value("");expect(query).to_be_focused()
+    expect(tab("upcoming")).to_have_attribute("aria-pressed","true")
     assert page.locator("#next-bookings").is_enabled()
     page.locator("#next-bookings").press("Enter");expect(rows).to_have_count(11)
     assert names()==["Session "+str(i) for i in range(50,61)]
@@ -120,14 +146,15 @@ def run(browser,origin,db,lang,width,height):
     # A history entry must not restore the previous account's filter, record,
     # or cursor after the same browser changes to another account.
     select.select_option(types[1]);apply.press("Enter");expect(page.locator(".booking-filter-summary")).to_contain_text("Office hours")
-    rows.first.locator("a").click();page.wait_for_url("**/booking/*");expect(page.locator("main h1")).to_have_text("Session 59")
+    query.fill(" ELaiNE ");query.press("Enter");expect(rows).to_have_count(1);assert names()==["Session 55"]
+    rows.first.locator("a").click();page.wait_for_url("**/booking/*");expect(page.locator("main h1")).to_have_text("Session 55")
     post("/api/auth/register",{"name":"Different owner","email":token_hex(6)+"@example.test","password":"Group dates 135! Private"})
     page.go_back();expect(page.locator(".list-blank")).to_be_visible()
     expect(tab("upcoming")).to_have_attribute("aria-pressed","true")
-    expect(select).to_have_value("");assert not page.locator(".booking-filter-summary").count()
+    expect(select).to_have_value("");expect(query).to_have_value("");assert not page.locator(".booking-filter-summary").count()
     assert not page.locator("main").get_by_text("Office hours",exact=True).count()
     assert not errors,errors
-    ctx.close();print(f"{ENGINE} {lang} {width}: recent-first, complete filters, stable pagination, weak network, back, focus and dates PASS",flush=True)
+    ctx.close();print(f"{ENGINE} {lang} {width}: guest search at y={search_y:.0f}, full-list result, weak network, account changes, dates and pagination PASS",flush=True)
 
 if __name__=="__main__":
     with TemporaryDirectory(prefix="booking-admin-") as tmp:

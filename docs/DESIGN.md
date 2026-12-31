@@ -59,6 +59,9 @@ A page belongs to the account that opened it, even when another tab changes the 
 - 正文、重要图形、控件边界及选中/焦点状态分别判断对比度。颜色不应成为理解日程类型或选择状态的唯一途径。
 - 适配断点依据可用内容空间和任务流程，手机、平板竖横屏及电脑使用同一产品数据。动效用于反馈，不代替状态信息。
 - 预约按真实日期和可用小时定位具体时刻，保留时区变化及重复小时；同一时区、日期与时长不在每行重复。状态筛选和长日期例外使用真实计数、紧凑摘要与可检索分层编辑。
+- 对会产生真实权限变化的成员角色操作，先展示当前角色、目标角色与权限含义，再明确确认；键盘移动与关闭对话框均不会提交。
+- 预约检索覆盖符合筛选条件的全部记录，不只搜索当前页。搜索词和未提交的筛选值属于当前账号，保持在其页面状态及请求体中。
+- 系列定档后的日历场次选择与原回应、发起人定档互相独立。移动端优先显示确定的时间，再提供清晰的下载动作。
 
 ## Verification
 
@@ -83,6 +86,8 @@ python scripts/check-candidate-expiry.py
 python scripts/check-candidate-revisions.py
 python scripts/check-calendar-candidates.py
 python scripts/check-candidate-batch.py
+python scripts/check-zone-planner.py
+python scripts/check-availability-range.py
 python scripts/check-invitation-account-scope.py
 python scripts/check-private-account-scope.py
 python scripts/check-scoped-downloads.py
@@ -95,6 +100,7 @@ python scripts/check-async-experience.py
 python scripts/check-booking-focus.py
 python scripts/check-booking-feedback.py
 python scripts/check-booking-list-feedback.py
+python scripts/check-booking-admin.py
 python scripts/check-polish.py
 python scripts/check-workspace-activity.py
 python scripts/check-workspace-lists.py
@@ -109,6 +115,7 @@ python scripts/check-vote-matrix.py
 python scripts/check-vote-language.py
 python scripts/check-navigation-drafts.py
 python scripts/check-response-transfer.py
+python scripts/check-series-calendar.py
 ```
 
 The browser tests cover measured viewport and pointer profiles, keyboard interactions, actual scheduling workflows, form geometry, language changes and selected accessibility criteria. User agents, operating systems, input methods and user preferences vary; verify relevant behavior on the environments you support.

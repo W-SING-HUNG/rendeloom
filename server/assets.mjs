@@ -1,6 +1,7 @@
+import { constants } from "node:fs";
 import { publicFiles } from "./distribution.mjs";
 import { assertNotDatabaseAsset, assertNotDatabaseBytes } from "./private-path.mjs";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { open, readFile, readdir, stat } from "node:fs/promises";
 import { extname, resolve, join, relative, sep } from "node:path";
 export const mime = {
   ".html": "text/html; charset=utf-8",
@@ -37,6 +38,45 @@ export async function walkPublic(root, verified = () => {}) {
   return files;
 }
 const fileRevision=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(v=>v.toString(36)).join("-");
+const chunkSize = 64 * 1024;
+
+// Open on the first body read, not when the headers are prepared. The async
+// iterator is pulled on demand and its finally block also runs on cancellation.
+async function* fileChunks(file, revision, size) {
+  const flags = process.platform === "win32" ? constants.O_RDONLY :
+    constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
+  const handle = await open(file, flags);
+  let last;
+  try {
+    const verifyRevision = async () => {
+      const info = await handle.stat({bigint:true});
+      if (!info.isFile() || fileRevision(info) !== revision) {
+        // Keep the existing operator diagnosis for a misplaced database.
+        await assertNotDatabaseAsset(file);
+        throw Error("The public file changed during the request.");
+      }
+    };
+    await verifyRevision();
+    for (let position = 0; position < size;) {
+      const chunk = Buffer.allocUnsafe(Math.min(chunkSize, size - position));
+      for (let at = 0; at < chunk.length;) {
+        const {bytesRead} = await handle.read(chunk, at, chunk.length - at, position + at);
+        if (!bytesRead) throw Error("The public file ended before its advertised length.");
+        at += bytesRead;
+      }
+      // Do not release even an intermediate chunk from a file edited in place.
+      await verifyRevision();
+      if (position === 0) assertNotDatabaseBytes(chunk, file);
+      position += chunk.length;
+      if (position === size) last = chunk;
+      else yield chunk;
+    }
+  } finally {
+    await handle.close();
+  }
+  // A reader may pause immediately after its last byte, without requesting EOF.
+  if (last) yield last;
+}
 export async function diskAssets(root) {
   const base = resolve(root),checked=new Map(),
     allowed = new Map(
@@ -67,14 +107,7 @@ export async function diskAssets(root) {
     headers.ETag = 'W/"' + revision + '"';
     if (type === "application/zip") headers["Content-Length"] = String(info.size);
     // A HEAD or a cache hit never needs to read the file body.
-    const body = new ReadableStream({
-      async pull(controller) {
-        const payload=await readFile(file);
-        assertNotDatabaseBytes(payload,file);
-        controller.enqueue(payload);
-        controller.close();
-      }
-    }, {highWaterMark:0});
+    const body = ReadableStream.from(fileChunks(file, revision, Number(info.size)));
     return new Response(body, {headers});
   };
 }

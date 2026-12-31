@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { clientAddressResolver } from "./client-ip.mjs";
-import { Readable } from "node:stream";
+import { Readable, pipeline } from "node:stream";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./database.mjs";
@@ -64,10 +64,11 @@ const server = createServer(async (input, output) => {
     if (cookies.length) output.setHeader("set-cookie", cookies);
     output.statusCode = res.status;
     if (!res.body) output.end();
-    else
-      Readable.fromWeb(res.body)
-        .on("error", () => output.destroy())
-        .pipe(output);
+    else if (output.destroyed) await res.body.cancel();
+    else {
+      // Closing the socket also cancels the response body and its file handle.
+      pipeline(Readable.fromWeb(res.body), output, () => {});
+    }
   } catch {
     if (!output.headersSent) output.writeHead(400);
     output.end();

@@ -86,7 +86,9 @@ test('cross-workspace roles, event management, private roster, invite revocation
  await owner(sp+'/workspace','PUT',{workspaceId:null},[403]);
  await editor(pp+'/workspace','PUT',{workspaceId:ws2.id},[403]);
 
- await owner(basePath+'/members/'+ed.id,'PUT',{role:'viewer'});
+ await owner(basePath+'/members/'+ed.id,'PUT',{role:'viewer',expectedRole:'editor'});
+ // A newer role cannot be overwritten by an earlier, now stale confirmation.
+ await owner(basePath+'/members/'+ed.id,'PUT',{role:'editor',expectedRole:'editor'},[409]);
  await editor(pp+'/finalize','POST',{slotId:p.slots[0].id},[403]);
  const down=(await editor(sp)).data;
  assert.equal(down.isOwner,false);assert.ok(!down.people);
