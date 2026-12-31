@@ -85,8 +85,53 @@ with tempfile.TemporaryDirectory(prefix="rendeloom-bilingual-") as temp:
                 def timezone_sentence(pg,selector,prefix,ending):
                     sentence=pg.locator(selector)
                     sentence.wait_for(state="visible")
+                    assert sentence.count()==1,(width,selector,"one time-zone notice")
                     value=sentence.inner_text().strip()
                     assert value.startswith(prefix) and value.endswith(ending),(width,selector,value,ending)
+                def date_disclosure(pg,prefix,lang):
+                    # Check the newly distinct date-range hint without taking
+                    # the first generic hint or ignoring hidden UI content.
+                    form=pg.locator("#"+prefix+"-date-jump")
+                    control=pg.locator("#"+prefix+"-date-toggle")
+                    field=pg.locator("#"+prefix+"-specific-date")
+                    limits=pg.locator("#"+prefix+"-date-range")
+                    status=form.locator('[role="status"]')
+                    for e in (form,control,field,limits,status):
+                        assert e.count()==1,(width,prefix,lang,"single date disclosure control")
+                    assert control.get_attribute("aria-expanded")=="false"
+                    assert control.get_attribute("aria-controls")==prefix+"-date-jump"
+                    assert form.is_hidden() and limits.is_hidden() and status.is_hidden()
+                    control.focus();control.press("Enter")
+                    field.wait_for(state="visible")
+                    assert field.evaluate("e=>e===document.activeElement")
+                    assert control.get_attribute("aria-expanded")=="true"
+                    assert field.get_attribute("type")=="date"
+                    assert field.get_attribute("aria-describedby")==prefix+"-date-range"
+                    low,high=field.get_attribute("min"),field.get_attribute("max")
+                    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}",low or "")
+                    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}",high or "") and low<=high
+                    zh=lang=="zh-CN"
+                    assert pg.locator('label[for="'+prefix+'-specific-date"]').inner_text().strip()==("跳转到日期" if zh else "Go to date")
+                    assert form.locator('button[type="submit"]').inner_text().strip()==("前往" if zh else "Go")
+                    expected=("可选日期：" if zh else "Date range: ")+low
+                    if low!=high:expected+=(" 至 " if zh else " to ")+high
+                    assert limits.is_visible() and re.sub(r"\s+"," ",limits.inner_text()).strip()==expected,(width,prefix,lang,limits.inner_text(),expected)
+                    assert status.is_hidden() and not status.text_content().strip()
+                    # In the compact rescheduling flow the receipt's h1 is
+                    # intentionally hidden while the move form is the task.
+                    # Verify that actual task's language and accessible labels.
+                    assert pg.locator("html").get_attribute("lang")==lang
+                    pane=pg.locator(".booking-date-chooser" if prefix=="booking" else ".move-date-chooser")
+                    assert pane.count()==1 and pane.is_visible()
+                    if not zh:
+                        assert not HANI.search(pane.inner_text()),(width,prefix,"mixed-language date disclosure")
+                        labels=pane.locator("[aria-label]").evaluate_all("els=>els.filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label'))")
+                        assert not any(HANI.search(label or "") for label in labels),(width,prefix,"mixed-language date labels",labels)
+                    layout(prefix+" date disclosure",pg)
+                    field.press("Escape")
+                    assert form.is_hidden() and limits.is_hidden() and status.is_hidden()
+                    assert control.get_attribute("aria-expanded")=="false" and control.evaluate("e=>e===document.activeElement")
+                    layout(prefix+" date disclosure dismissed",pg)
                 def submit(path,data,method="POST"):
                     r=context.request.fetch(local+path,method=method,data=data,headers={"Origin":local,"Content-Type":"application/json","X-RL-Language":"en"})
                     assert r.ok,(width,path,r.status,r.text()[:160])
@@ -276,14 +321,17 @@ with tempfile.TemporaryDirectory(prefix="rendeloom-bilingual-") as temp:
                 public_booking="/book/"+appointment["id"]
                 check(public_booking+"?lang=en",g)
                 timezone_sentence(g,".booking-date-pane .panel-heading p","Dates follow the host's time zone: ",".")
+                date_disclosure(g,"booking","en")
                 check(public_booking+"?lang=zh",g,lang="zh-CN")
                 timezone_sentence(g,".booking-date-pane .panel-heading p","日期按发起人时区的日历排列：","。")
+                date_disclosure(g,"booking","zh-CN")
                 check("/p/"+poll["id"]+"?lang=en",g)
                 check("/s/"+series["id"]+"?lang=en",g)
                 receipt="/booking/"+booking["id"]
                 check(receipt+"?lang=en#key="+key,g,expect="Reading appointment")
                 g.locator("#reschedule-booking").click()
-                timezone_sentence(g,"#move-panel .move-date-chooser p.hint","Dates follow the availability time zone: ",".")
+                timezone_sentence(g,"#move-panel .move-date-chooser > p.hint","Dates follow the availability time zone: ",".")
+                date_disclosure(g,"move","en")
                 g.locator("#close-move").click()
                 g.locator("#move-panel").wait_for(state="hidden")
                 g.locator("#language-switch").click()
@@ -291,7 +339,8 @@ with tempfile.TemporaryDirectory(prefix="rendeloom-bilingual-") as temp:
                 assert urlparse(g.url).fragment=="key="+key
                 rendered("guest receipt zh",g,"zh-CN",expect="Reading appointment")
                 g.locator("#reschedule-booking").click()
-                timezone_sentence(g,"#move-panel .move-date-chooser p.hint","日期按规则时区排列：","。")
+                timezone_sentence(g,"#move-panel .move-date-chooser > p.hint","日期按规则时区排列：","。")
+                date_disclosure(g,"move","zh-CN")
                 g.locator("#close-move").click()
                 g.locator("#move-panel").wait_for(state="hidden")
                 g.locator("#language-switch").click()

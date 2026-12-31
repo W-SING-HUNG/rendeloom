@@ -24,6 +24,8 @@ The bilingual guide keeps a chapter index beside the text on wide screens. On a 
 
 The month grid has one Tab stop. Arrow keys move by day or week, Home and End move to the ends of the week, and Page Up/Down changes the month. Hold Shift with Page Up/Down to change the year. Selecting the month title opens a native date field for a direct jump. The selected day remains available in the agenda independently of viewport size. See the [WAI-ARIA grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/).
 
+Booking and rescheduling use the same direct-date disclosure alongside the week controls. Keep a labeled native date input within the host’s date bounds, with a single explicit Go action. The chosen date stays selected even when its availability is empty; a changed booking window or scheduling time zone asks for a fresh choice. A failed request retains the previous view and entered date for retry, and the compact layout moves focus to the time selection after success. The [HTML date input](https://html.spec.whatwg.org/multipage/input.html#date-state-(type=date)), [WAI-ARIA disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/) and [Apple picker guidance](https://developer.apple.com/design/human-interface-guidelines/pickers) inform the native control and compact interaction.
+
 A new group poll can contain up to 32 candidate times. A multi-session plan can contain up to 18. On submission, an invalid time is identified next to the relevant input, including duplicate candidates or a local time that does not exist. The other values stay in place. Removing a candidate returns keyboard focus to an adjacent row. See [WCAG error identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html).
 
 ### Propose multiple dates and times
@@ -110,6 +112,7 @@ python scripts/check-tablet.py
 python scripts/check-accessibility.py
 python scripts/check-async-experience.py
 python scripts/check-booking-focus.py
+python scripts/check-booking-date-jump.py
 python scripts/check-booking-feedback.py
 python scripts/check-booking-list-feedback.py
 python scripts/check-booking-admin.py

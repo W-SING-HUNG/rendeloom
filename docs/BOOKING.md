@@ -14,6 +14,8 @@ The organizer sees the guest's supplied contact details and note. People opening
 
 For a holiday or temporary opening schedule, use **Set a date range** in Specific dates. Choose the first and last date in your schedule’s time zone. The preview counts additions, replacements and unchanged days. Existing exceptions are preserved unless you choose to replace them. **Restore weekly hours** removes the selected exceptions entirely. Applying changes the draft; saving publishes the updated hours. Confirmed bookings retain their agreed times.
 
+When booking or rescheduling, the date range opens a native date field bounded by the host’s current booking window. Go directly to a chosen host-local date or browse by week. A direct jump requests the seven-day window beginning on that date, including dates with no available times. If the host’s range or time zone has changed, the updated range is shown for a new choice. The existing guest or owner authorization is reused for rescheduling, and choosing a date only loads availability.
+
 ## Civil time and personal hours
 
 The calendar and booking engine use the same [IANA time-zone data](https://www.iana.org/time-zones) supplied by the runtime through [ECMA-402](https://tc39.es/ecma402/#sec-intl.datetimeformat.prototype.formattoparts). A local date maps to zero or more UTC intervals, not a presumed 24 hours. Each process keeps at most 256 immutable date/zone entries. Only public UTC offsets and interval boundaries are shared. Weekly hours, exception dates, booking limits, occupied periods and event contents are computed per request. Updating the runtime's time-zone data and restarting loads the revised local rules.

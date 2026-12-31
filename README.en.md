@@ -37,7 +37,7 @@ These are screenshots of the running application, populated entirely with fictio
 
 [Chinese home page](docs/screenshots/home.png) · [390px mobile calendar](docs/screenshots/calendar-mobile.png)
 
-[390px mobile booking · choose a date](docs/screenshots/booking-mobile-date.png) · [Choose a time](docs/screenshots/booking-mobile-select.png) · [Confirm details](docs/screenshots/booking-mobile-confirm.png)
+[390px mobile booking · choose a date](docs/screenshots/booking-mobile-date.png) · [Go to a specific date (Chinese screen)](docs/screenshots/booking-date-jump-mobile-zh.png) · [Choose a time](docs/screenshots/booking-mobile-select.png) · [Confirm details](docs/screenshots/booking-mobile-confirm.png)
 
 [Compact mobile response](docs/screenshots/vote-mobile.png) · [Mobile availability editor](docs/screenshots/availability-mobile.png) · [Mobile group poll workspace](docs/screenshots/dashboard-mobile.png)
 
@@ -53,7 +53,7 @@ These are screenshots of the running application, populated entirely with fictio
 
 [Desktop bulk date and time selection](docs/screenshots/candidate-batch-desktop-en.webp) · [Mobile candidate summary by date](docs/screenshots/candidate-summary-mobile-en.webp)
 
-A single responsive site works across phones, portrait and landscape tablets, and desktops. Compact workspace navigation leaves room for forms on smaller tablets; wider displays keep the sidebar. Touch layouts and orientation changes preserve an in-progress scheduling draft. On compact screens, appointments progress from date to available hour and exact time, then to details. Only actually available starts are offered; returning to the picker preserves entered information. Longer polls use a compact three-choice list with a shortcut to the first unanswered time or the Save response button. Weekly hours and date exceptions have separate editors and one save action. The calendar provides a selected-day shortcut, with less frequently used settings disclosed on demand.
+A single responsive site works across phones, portrait and landscape tablets, and desktops. Compact workspace navigation leaves room for forms on smaller tablets; wider displays keep the sidebar. Touch layouts and orientation changes preserve an in-progress scheduling draft. On compact screens, appointments progress from date to available hour and exact time, then to details. When booking or rescheduling, select the date range to jump directly to a known date, or continue to browse week by week. Only actually available starts are offered; returning to the picker preserves entered information. Longer polls use a compact three-choice list with a shortcut to the first unanswered time or the Save response button. Weekly hours and date exceptions have separate editors and one save action. The calendar provides a selected-day shortcut, with less frequently used settings disclosed on demand.
 
 [834 × 1194 portrait tablet calendar](docs/screenshots/tablet-portrait.png) · [1180 × 820 landscape tablet workspace](docs/screenshots/tablet-landscape.png)
 

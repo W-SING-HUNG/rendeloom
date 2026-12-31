@@ -1,5 +1,13 @@
 # 版本说明 / Release notes
 
+## 1.20.0
+
+- 预约和改期时，点击当前日期范围，选择发起人预约时区中的指定日期即可直接查看当天的可用时间，也可继续逐周浏览。当天没有可约时段时仍保留所选日期；连接中断后可重试，并保留已填写的资料。改期在确认新时间后生效，原预约仍沿用同一管理链接及日历标识。从 1.19.1 升级无需迁移数据库。
+
+### English
+
+- When booking or rescheduling, select the displayed date range to go directly to a chosen date in the host’s booking time zone, or continue to browse week by week. Empty days stay selected, and interrupted availability requests can be retried without losing entered details. A reschedule takes effect after confirming the new time, retaining the same management link and calendar identity. Upgrading from 1.19.1 requires no database migration.
+
 ## 1.19.1
 
 - 维护版本：将候选修订和过期检查与其余日程浏览器检查分为两个独立运行的任务，保留原有检查及时间限制，两个任务均通过才完成日程验证。产品功能及数据库结构不变，从 1.19.0 升级无需迁移。

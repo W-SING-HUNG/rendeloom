@@ -2139,3 +2139,28 @@ body.workbench .booking-records-page .page-heading { margin-bottom:16px; }
   .booking-filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .booking-filter-type { grid-column:1 / -1; }
 }
+
+/* A single compact disclosure gives the seven-day strip a direct date entry. */
+.booking-date-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 44px; max-width: 100%; padding: 0 5px; border: 0;
+  border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.booking-date-toggle span { min-width: 0; overflow-wrap: anywhere; }
+.booking-date-toggle svg { flex: none; transition: transform 160ms ease-out; }
+.booking-date-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.booking-date-toggle:hover,.booking-date-toggle[aria-expanded=true] { background: var(--wash, #eef3f7); }
+.booking-date-jump:not([hidden]) {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 8px;
+  margin: 0 0 12px; padding: 10px; border-radius: 8px; background: var(--wash,#f3f6fa);
+}
+.booking-date-jump[hidden] { display: none; }
+form.booking-date-jump > label:not(.choice):not(.roster-person) { flex: 1 1 8rem; max-width: 17rem; min-width: 0; margin: 0; }
+.booking-date-jump input { max-width: 100%; min-width: 0; min-height: 44px; }
+.booking-date-jump .btn { min-height: 44px; }
+.booking-date-jump p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.booking-date-jump .booking-date-range time { white-space: nowrap; }
+.booking-date-jump .booking-date-message:empty { display: none; }
+@media (prefers-reduced-motion:reduce) {
+  .booking-date-toggle svg { transition: none; }
+}

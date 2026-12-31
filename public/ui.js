@@ -393,7 +393,7 @@ async function scopeAfter(valid,account,epoch,method,lateWrites) {
 }
 // A guest search uses a body to keep personal information out of URLs.
 function requestEffect(method,path) {
-  return method==="POST" && ["/api/bookings","/api/bookings/report"].includes(path) ? "GET" : method;
+  return method==="POST" && (["/api/bookings","/api/bookings/report"].includes(path)||/^\/api\/bookings\/[a-f0-9]{32}\/options$/.test(path)) ? "GET" : method;
 }
 async function request(url,method,data,timeoutMs,{expected=null,valid=()=>true,epoch=null,lateWrites=false,binary=false}={}) {
   method=String(method).toUpperCase();

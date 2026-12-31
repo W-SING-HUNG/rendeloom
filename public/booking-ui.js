@@ -2,6 +2,7 @@ import { t as rlText, publicLink, localizedValues } from "./i18n.js";
 import { reveal, revealSequence } from "./motion.js";
 import { createTimePickerState, mountTimePicker } from "./time-picker.js";
 import { focusVisible } from "./mobile-flow.js";
+import { createBookingDateJump,resetBookingDateJump,bookingDateNeedsReview,reviewBookingDateJump,bookingDateToggle,bookingDateForm,bindBookingDateJump } from "./booking-date-jump.js";
 import {
   $,
   $$,
@@ -649,7 +650,7 @@ export async function renderBookingPage(id, valid = () => true) {
   let receiptChecking = false,
     removedReceipt = false;
   let selectingTime = false, choosingDate = true, aboutOpen = null;
-  const pickerState = createTimePickerState();
+  const pickerState = createTimePickerState(),dateJump=createBookingDateJump();
   const compactBooking = window.matchMedia("(max-width: 600px), (max-width: 900px) and (max-height: 500px) and (pointer: coarse)");
   const busy = () => loadingWeek || receiptChecking || !!$("#guest-booking")?.dataset.busy;
   const bookingStage = () => pending ? "is-recovery" : chosen && !selectingTime ? "is-confirmation" : "is-choosing";
@@ -697,23 +698,18 @@ export async function renderBookingPage(id, valid = () => true) {
       (data.from <= data.firstDate ? "disabled" : "") +
       ">" +
       ic("back") +
-      "</button><strong>" +
-      esc(data.from) +
-      rlText(" 至 ", " to ") +
-      esc(days[days.length - 1] || data.from) +
+      "</button>"+bookingDateToggle("booking",data,days,dateJump)+
       rlText(
-        '</strong><button class="icon-btn" id="week-next" aria-label="下一周" ',
-        '</strong><button class="icon-btn" id="week-next" aria-label="Next week" ',
+        '<button class="icon-btn" id="week-next" aria-label="下一周" ',
+        '<button class="icon-btn" id="week-next" aria-label="Next week" ',
       ) +
       (datePlus(data.from, Number(data.days)) > data.lastDate
         ? "disabled"
         : "") +
       ">" +
       ic("right") +
-      rlText(
-        '</button></div><p class="hint booking-week-status" id="booking-week-status" role="status" hidden></p><div class="booking-days" role="group" aria-label="候选日期">',
-        '</button></div><p class="hint booking-week-status" id="booking-week-status" role="status" hidden></p><div class="booking-days" role="group" aria-label="Available dates">',
-      ) +
+      '</button></div><p class="hint booking-week-status" id="booking-week-status" role="status" hidden></p>'+bookingDateForm("booking",data,dateJump)+
+      rlText('<div class="booking-days" role="group" aria-label="候选日期">','<div class="booking-days" role="group" aria-label="Available dates">')+
       days
         .map(
           (d) =>
@@ -911,6 +907,7 @@ export async function renderBookingPage(id, valid = () => true) {
           if (busy()) return;
           capture();
           selectedDate = b.dataset.day;
+          resetBookingDateJump(dateJump);
           chosen = "";
           choosingDate = false;
           pickerState.groupKey="";
@@ -932,6 +929,7 @@ export async function renderBookingPage(id, valid = () => true) {
       $("#week-prev").onclick = () => move(-Number(data.days));
     if ($("#week-next"))
       $("#week-next").onclick = () => move(Number(data.days));
+    if(data&&!pending)bindBookingDateJump("booking",data,dateJump,{selected:selectedDate,busy,navigate:target=>move(0,target)});
     const form = $("#guest-booking");
     const changeTime = $("#change-booking-time");
     if (changeTime) changeTime.onclick = () => {
@@ -1152,9 +1150,10 @@ export async function renderBookingPage(id, valid = () => true) {
       }
     }
   }
-  async function move(amount) {
+  async function move(amount,directDate=null) {
     if (busy()) return;
-    const target = datePlus(data.from, amount),
+    const target = directDate||datePlus(data.from, amount),
+      prior=data,
       bounded =
         target < data.firstDate
           ? data.firstDate
@@ -1163,14 +1162,14 @@ export async function renderBookingPage(id, valid = () => true) {
             : target;
     const generation = ++revision;
     capture();
-    const requestedFocus=amount<0?"#week-prev":"#week-next";
+    const requestedFocus=directDate?"#booking-specific-date":amount<0?"#week-prev":"#week-next";
     loadingWeek=true;
     const controls=$$(".booking-layout button,.booking-layout select,.booking-layout input,.booking-layout textarea");
     const disabled=controls.map(control=>[control,control.disabled]);
     controls.forEach(control=>control.disabled=true);
     const dateList=$(".booking-date-pane .booking-days"), weekStatus=$("#booking-week-status");
     dateList?.setAttribute("aria-busy","true");
-    if(weekStatus){weekStatus.hidden=false;weekStatus.textContent=rlText("正在加载日期…","Loading available dates…");}
+    if(!directDate&&weekStatus){weekStatus.hidden=false;weekStatus.textContent=rlText("正在加载日期…","Loading available dates…");}
     try {
       const result = await api(
         base + "?from=" + encodeURIComponent(bounded) + "&days=7",
@@ -1178,16 +1177,22 @@ export async function renderBookingPage(id, valid = () => true) {
       if (!valid() || generation !== revision) return;
       loadingWeek=false;
       data = result;
-      selectedDate = preferredBookingDate(data);
       chosen = "";
-      choosingDate=true;
       pickerState.groupKey="";
-      draw(selectedDate?'[data-day="' + selectedDate + '"]':"#booking-date-title",true);
+      if(directDate&&bookingDateNeedsReview(prior,data,directDate)){
+        selectedDate=null;choosingDate=true;reviewBookingDateJump(dateJump);
+        draw("#booking-specific-date",true);return;
+      }
+      selectedDate=directDate||preferredBookingDate(data);
+      resetBookingDateJump(dateJump);
+      choosingDate=!directDate;
+      draw(directDate&&compactBooking.matches?"#booking-time-title":selectedDate?'[data-day="' + selectedDate + '"]':"#booking-date-title",true);
     } catch (e) {
       if (valid() && generation === revision) {
         loadingWeek=false;
+        if(directDate)dateJump.notice=rlText("暂时无法加载该日期。请重试。","Could not load this date. Try again.");
         draw(requestedFocus,true);
-        toast(e.message);
+        if(!directDate)toast(e.message);
       }
     } finally {
       if(generation===revision)loadingWeek=false;
@@ -1526,6 +1531,7 @@ export async function renderBookingManage(id, valid = () => true) {
   let move = null,
     changing = false,
     moveError = "";
+  const moveDateJump=createBookingDateJump();
   function movableSlots(data) {
     return data.slots.filter((s) => s.start !== data.booking.start);
   }
@@ -1568,23 +1574,18 @@ export async function renderBookingManage(id, valid = () => true) {
       (data.from <= data.firstDate ? "disabled" : "") +
       ">" +
       ic("back") +
-      "</button><strong>" +
-      esc(data.from) +
-      rlText(" 至 ", " to ") +
-      esc(dates.at(-1) || data.from) +
+      "</button>"+bookingDateToggle("move",data,dates,moveDateJump)+
       rlText(
-        '</strong><button class="icon-btn" id="move-next" aria-label="下一周" ',
-        '</strong><button class="icon-btn" id="move-next" aria-label="Next week" ',
+        '<button class="icon-btn" id="move-next" aria-label="下一周" ',
+        '<button class="icon-btn" id="move-next" aria-label="Next week" ',
       ) +
       (datePlus(data.from, Number(data.days)) > data.lastDate
         ? "disabled"
         : "") +
       ">" +
       ic("right") +
-      rlText(
-        '</button></div><div class="booking-days" role="group" aria-label="改期候选日期">',
-        '</button></div><div class="booking-days" role="group" aria-label="Rescheduling dates">',
-      ) +
+      '</button></div>'+bookingDateForm("move",data,moveDateJump)+
+      rlText('<div class="booking-days" role="group" aria-label="改期候选日期">','<div class="booking-days" role="group" aria-label="Rescheduling dates">')+
       dates
         .map(
           (d) =>
@@ -1905,7 +1906,7 @@ export async function renderBookingManage(id, valid = () => true) {
       $("#close-move").onclick = () => {
         if (changing) return;
         move = null;
-        moveError = "";
+        moveError = "";resetBookingDateJump(moveDateJump);
         draw("#reschedule-booking");
       };
       $("#move-prev").onclick = () =>
@@ -1922,6 +1923,8 @@ export async function renderBookingManage(id, valid = () => true) {
         );
       $("#reload-move").onclick = () =>
         loadMove(move.data.from, move.date, "#reload-move");
+      bindBookingDateJump("move",move.data,moveDateJump,{selected:move.date,busy:()=>changing,
+        navigate:target=>loadMove(target,target,"#move-specific-date","",true)});
       $("#move-zone").onchange = (e) => {
         if (changing) {
           e.target.value = move.zone;
@@ -1935,6 +1938,7 @@ export async function renderBookingManage(id, valid = () => true) {
           (b.onclick = () => {
             if (changing) return;
             move.date = b.dataset.moveDay;
+            resetBookingDateJump(moveDateJump);
             move.chosen = "";
             move.picker.groupKey="";
             move.stage="time";
@@ -2058,7 +2062,7 @@ export async function renderBookingManage(id, valid = () => true) {
     if (panel) {
       panel.setAttribute("aria-busy", String(active));
       if (active) {
-        for (const b of $$("button,select", panel)) {
+        for (const b of $$("button,select,input", panel)) {
           b.dataset.priorDisabled = b.disabled ? "1" : "0";
           b.disabled = true;
         }
@@ -2077,11 +2081,12 @@ export async function renderBookingManage(id, valid = () => true) {
     wanted = null,
     focus = "#move-title",
     message = "",
+    direct = false,
   ) {
     if (changing) return;
     changing = true;
     setMoveBusy(true);
-    const priorZone = move?.zone || TZ;
+    const priorZone = move?.zone || TZ,priorData=move?.data;
     const query = { ...accessBody, days: 7 };
     if (from) query.from = from;
     try {
@@ -2091,17 +2096,19 @@ export async function renderBookingManage(id, valid = () => true) {
       const dates = Array.from({ length: Number(data.days) }, (_, i) =>
         datePlus(data.from, i),
       ).filter((d) => d <= data.lastDate);
+      const requiresReview=direct&&bookingDateNeedsReview(priorData,data,wanted);
+      if(requiresReview)reviewBookingDateJump(moveDateJump);else resetBookingDateJump(moveDateJump);
       move = {
         data,
         zone: priorZone,
-        date: wanted && dates.includes(wanted) ? wanted : initialMoveDate(data),
+        date: requiresReview?null:wanted && dates.includes(wanted) ? wanted : initialMoveDate(data),
         chosen: "",
-        stage: message ? "time" : "date",
+        stage: message||direct&&!requiresReview ? "time" : "date",
         picker:createTimePickerState(),
       };
       moveError = message;
       changing=false;
-      draw(focus);
+      draw(direct&&!requiresReview?(compactMove.matches?"#move-time-title":'[data-move-day="'+move.date+'"]'):focus);
     } catch (e) {
       if (!valid() || removed(e)) return;
       if (e.code === "booking_not_movable") {
@@ -2114,9 +2121,10 @@ export async function renderBookingManage(id, valid = () => true) {
           if (!removed(err)) toast(err.message);
         }
       } else if (move) {
-        moveError = message || e.message;
+        if(direct)moveDateJump.notice=rlText("暂时无法加载该日期。请重试。","Could not load this date. Try again.");
+        else moveError = message || e.message;
         changing=false;
-        draw("#reload-move");
+        draw(direct?"#move-specific-date":"#reload-move");
       } else toast(e.message);
     } finally {
       changing = false;

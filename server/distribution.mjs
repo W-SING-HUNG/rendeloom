@@ -20,6 +20,7 @@ export const history = [
   ["1.17.0", "RENDELOOM_LEGACY_1170", "6355f60cfb6eee02373dc84871294af2707b3e6ade703b1be22caf7a05828e0e"],
   ["1.18.0", "RENDELOOM_LEGACY_1180", "fb3ca4010da845a3e34c996a291c5be48c211568ebd388aab60e04ca7053141c"],
   ["1.19.0", "RENDELOOM_LEGACY_1190", "4c4cd19c4b144ba285fe3a81efec7077f5ec3b25457592ee6be948e67c3a9b66"],
+  ["1.19.1", "RENDELOOM_LEGACY_1191", "f68c5854b9da32594c1db8f9b9416b043eddf311c22b66a64a26000a7c69ac23"],
 ];
 export const publicFiles = new Set(sourceFiles.filter(name => name.startsWith("public/")));
 publicFiles.add("public/downloads/SHA256SUMS.txt");
