@@ -93,7 +93,7 @@ npm run release:source
 npm run build
 ```
 
-The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.12.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2, 1.8.0, 1.9.0, 1.10.0 and 1.11.0, keep all nine original distributions available:
+The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.13.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2, 1.8.0, 1.9.0, 1.10.0 and 1.11.0, keep all nine original distributions available:
 
 ```sh
 RENDELOOM_LEGACY_160=/path/to/rendeloom-1.6.0.zip \
@@ -114,7 +114,7 @@ Each supplied file must match its published digest. Subsequent builds in the sam
 
 ### Updating from 1.11.0, 1.10.0, 1.9.0, 1.8.0 or 1.7.2
 
-Versions 1.10.0, 1.11.0 and 1.12.0 introduce no new database migration; installations already on 1.9.0 keep the existing schema. Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
+Versions 1.10.0 through 1.13.0 introduce no new database migration; installations already on 1.9.0 keep the existing schema. Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
 
 1. Verify a private backup using the previous release. In staging, start the new release on a separate copy and check health, existing invitations, permissions, responses and calendar downloads. Exercise candidate editing and response transfer.
 2. Put the live installation into maintenance mode (stop or block requests). Take and verify a new snapshot at the maintenance boundary, keeping the original release and data snapshot available.

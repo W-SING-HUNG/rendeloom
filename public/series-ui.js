@@ -41,7 +41,7 @@ import {
   newDeadlineFields,
   deadlineFromForm,
 } from "./lifecycle-ui.js";
-import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
+import { responseProgress, bindResponseProgress, bindBallotForm, recordedResponse } from "./response-progress.js";
 import { voteMatrixRows } from "./vote-matrix.js";
 import { bindCandidateEditor, candidateAction, candidateCounts, candidateRisk, pendingSlots, responseHeading, responseGroups, candidateProfile, bindCandidateProfile, respondableSlots, pastResponses, activeDraft, isFutureCandidate } from "./candidate-ui.js";
 async function workspacesForWrite(api) {
@@ -326,7 +326,7 @@ export async function renderSeriesDetail(id, valid) {
     setViewScope();
     return data;
   }
-  const guestShareState = { compactOpen: false };
+  const guestShareState = { compactOpen: false }, ballotHistory = {};
   const restore = () => {
     selected = new Set(
       data.series.status === "final"
@@ -795,7 +795,10 @@ export async function renderSeriesDetail(id, valid) {
     };
     const vote = $("#series-vote");
     if (vote) {
-      bindResponseProgress(vote, respondableSlots(s), (id) => "choice-" + slug(id));
+      bindResponseProgress(vote, respondableSlots(s), (id) => "choice-" + slug(id), {
+        history: ballotHistory, scope: JSON.stringify([state.user?.id, data.mine?.id, s.candidateRevision]), saved: data.mine?.choices,
+        onBatch(id, value) { if (value) values[id] = value; else delete values[id]; },
+      });
       bindCandidateProfile(vote);
       vote.oninput = (e) => {
         if (e.target.name === "name") draftName = e.target.value;
@@ -816,7 +819,7 @@ export async function renderSeriesDetail(id, valid) {
               });
           })
           .catch(() => {});
-      bindForm(vote, async (f) => {
+      bindBallotForm(vote, [...$$("[data-mode]"), $("#series-zone"), $("#series-refresh"), $("#check-invitation-account")], async (f) => {
         const name = f.get("name"), choices = Object.fromEntries(respondableSlots(s).map((x) => [x.id, f.get("choice-" + x.id)]));
         const previousId=responseId();
         try {

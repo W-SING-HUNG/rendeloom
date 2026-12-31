@@ -38,3 +38,15 @@ test('repository reading paths: local links from the readme and guides refer to 
     }
   }
 });
+
+test('missing English guide and help links return an English 404 without changing the explicit locale',async()=>{
+  const worker=createWorker(await diskAssets(fileURLToPath(new URL('public/',root))));
+  for (const [path,lang] of [['/en/guide-old','en'],['/en','en'],['/unknown?lang=en','en'],['/unknown','zh-CN'],['/en/guide-old?lang=zh','zh-CN']]) {
+    const response=await worker.fetch(new Request('https://schedule.example.test'+path),{},{});
+    assert.equal(response.status,404);
+    const body=await response.text();
+    assert(body.includes('<html lang="'+lang+'">'));
+    assert(body.includes('name="robots" content="noindex"'));
+    assert(body.includes('href="/?lang='+(lang==='en'?'en':'zh')+'"'));
+  }
+});

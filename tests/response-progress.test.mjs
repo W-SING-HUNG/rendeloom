@@ -25,3 +25,13 @@ test("response feedback is explicit about a real recorded response, editable cha
     setLocale("zh");
   }
 });
+
+test("quick answers only appear on long ballots and never select or submit on render", () => {
+  const make = n => Array.from({length:n},(_,id)=>({id:"time-"+id}));
+  assert.doesNotMatch(responseProgress(make(6),{}),/data-ballot-tools/);
+  const long=responseProgress(make(7),{});
+  assert.match(long,/data-fill-options/);
+  for (const value of ["yes","maybe","no"])
+    assert.match(long,new RegExp('type="button" data-fill="' + value + '"'));
+  assert.doesNotMatch(long,/type="submit"|checked/);
+});

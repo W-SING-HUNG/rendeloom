@@ -161,3 +161,41 @@
 @media (prefers-reduced-motion: reduce) {
   .vote-matrix .vote-matrix-choices > :is(.choice, .series-option) > .vote-choice-ui { transition: none; }
 }
+
+/* Secondary controls for a long ballot, shown inside its progress panel. */
+.ballot-shortcuts { margin-top: 7px; border-top: 1px solid #ced9ed; }
+.ballot-shortcuts [hidden], .ballot-shortcuts[hidden] { display: none !important; }
+.ballot-shortcuts summary, .ballot-shortcuts button {
+  min-height: 44px; color: #243a68; font: inherit; font-size: .875rem;
+  font-weight: 650; line-height: 1.35; cursor: pointer;
+}
+.ballot-shortcuts summary {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .75rem; list-style: none; padding: 5px 0; border: 0;
+}
+.ballot-shortcuts details { margin: 0; padding: 0; border: none; background: transparent; }
+.ballot-shortcuts summary::-webkit-details-marker { display: none; }
+.ballot-shortcuts summary .ico { flex: none; }
+.ballot-shortcuts details[open] summary .ico { transform: rotate(180deg); }
+.ballot-shortcuts p { margin: 0 0 8px; font-size: .83rem; line-height: 1.5; color: #384865; }
+.ballot-fill-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.ballot-shortcuts .ballot-fill-choices button {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  padding: 5px 3px; border: 1px solid #8392a9; border-radius: 7px; background: #fff;
+}
+.ballot-shortcuts button .ico { flex: none; }
+.ballot-shortcuts [data-fill-result] {
+  display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap;
+  padding-top: 2px; font-size: .85rem;
+}
+.ballot-shortcuts [data-fill-feedback] { margin-inline-end: auto; }
+.ballot-shortcuts [data-fill-result] button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .25em;
+  min-width: 44px; padding: 4px 2px; border: 0; background: transparent;
+  text-decoration: underline; text-underline-offset: .2em;
+}
+.ballot-shortcuts :is(summary,button):focus-visible { outline: 3px solid #2355bd; outline-offset: 2px; border-radius: 4px; }
+@media (hover:hover) {
+  .ballot-shortcuts .ballot-fill-choices button:hover { border-color: #35558d; background: #f5f8ff; }
+  .ballot-shortcuts summary:hover, .ballot-shortcuts [data-fill-result] button:hover { color: #183f91; }
+}

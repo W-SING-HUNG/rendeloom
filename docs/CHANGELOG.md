@@ -1,5 +1,21 @@
 # 版本说明 / Release notes
 
+## 1.13.0
+
+- 首页用一次邀约的三个步骤说明如何约到共同时间；三种约时间方式仍可直接进入。登录、注册和找回账户共用紧凑的表单布局。
+- 候选较多时，可以一次填写尚未作答的时段，再单独改动或撤销。保存回应时保留当次选择；网络中断后可以继续填写并重试。
+- 使用指南可以直达某一章或一条常见问题。手机上的紧凑目录会跟随阅读，切换中英文后仍在原章节或原答案。
+- 初次进入团队空间时，直接填写团队名称或加入已有空间。预约记录和通知简化空列表提示；预约只在确有更多记录时显示翻页。筛选或翻页遇到网络中断时，保留已显示的记录与当前操作，方便重试。
+- 从 1.12.0 升级无需数据库迁移。
+
+### English
+
+- The home page shows how a group goes from proposing times to confirming a plan. All three scheduling options remain directly accessible. Sign-in, registration and recovery share a compact form layout.
+- For longer ballots, fill the unanswered times in one step, change individual answers or undo the fill. Submitting keeps the selected answers together; if the connection fails, continue editing and try again.
+- Link straight to a guide chapter or a specific FAQ answer. The mobile chapter menu follows the reader, and changing language keeps the current chapter or answer open.
+- Create a first team or join an existing space from one view. Empty bookings and notifications have shorter messages, and booking pagination appears only when there is another page to visit. If a filter or page request fails, the existing records and retry control stay in place.
+- Upgrading from 1.12.0 requires no database migration.
+
 ## 1.12.0
 
 - 已登录页面的私人读取、保存、团队管理、账户设置和日历下载与打开页面时的账户一致。其他标签切换账户时，旧页面重新核对登录状态；不同账号的未提交内容不会写入新账户。

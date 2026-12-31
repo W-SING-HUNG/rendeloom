@@ -30,6 +30,7 @@ import {
   copy,
   linkButton,
   go,
+  viewDialogReady,
 } from "./ui.js";
 
 const datePlus = (d, n) => {
@@ -1264,15 +1265,24 @@ export async function renderBookings(valid = () => true) {
   let status = "all",
     offset = 0,
     items = [],
-    size = 50;
-  const load = async () => {
-    const res = await api(
-      "/api/bookings?status=" + status + "&limit=" + size + "&offset=" + offset,
-    );
-    if (valid()) items = res.bookings;
+    more = false,
+    working = false;
+  const size = 50;
+  const load = async (nextStatus, nextOffset) => api(
+    "/api/bookings?status=" + nextStatus + "&limit=" + (size + 1) + "&offset=" + nextOffset,
+  );
+  const apply = (result, nextStatus, nextOffset) => {
+    if (!Array.isArray(result?.bookings))
+      throw Error(rlText("预约资料不完整，请重试。", "Booking data is incomplete. Please try again."));
+    const nextItems = result.bookings.slice(0, size);
+    status = nextStatus;
+    offset = nextOffset;
+    more = result.bookings.length > size;
+    items = nextItems;
   };
-  await load();
+  const initial = await load(status, offset);
   if (!valid()) return;
+  apply(initial, status, offset);
   function draw() {
     if (!valid()) return;
     put(
@@ -1308,7 +1318,7 @@ export async function renderBookings(valid = () => true) {
               "</button>",
           )
           .join("") +
-        "</div></div>" +
+        '</div></div><span id="booking-list-status" class="sr" role="status" aria-atomic="true"></span>' +
         (items.length
           ? '<div class="work-list">' +
             items
@@ -1337,60 +1347,77 @@ export async function renderBookings(valid = () => true) {
               )
               .join("") +
             "</div>"
-          : '<div class="empty"><div class="tile-icon">' +
-            ic("calendar", 28) +
-            rlText("</div><h2>暂无", "</div><h2>No ") +
-            (status === "confirmed"
-              ? rlText("已确认的", "confirmed ")
-              : status === "cancelled"
-                ? rlText("已取消的", "cancelled ")
-                : "") +
-            rlText(
-              "预约</h2><p>分享预约链接后，新的预约会显示在这里。</p>",
-              "bookings</h2><p>New bookings appear here after you share your booking link.</p>",
-            ) +
-            linkButton(
-              "/appointment-types",
-              rlText("查看预约链接", "View booking links"),
-              "right",
-              "quiet",
-            ) +
-            "</div>") +
-        '<div class="actions booking-pages"><button class="btn quiet small" id="prev-bookings" ' +
-        (offset === 0 ? "disabled" : "") +
-        rlText(
-          '>上一页</button><span class="meta">第 ',
-          '>Previous page</button><span class="meta">Page ',
-        ) +
-        (Math.floor(offset / size) + 1) +
-        rlText(
-          ' 页</span><button class="btn quiet small" id="next-bookings" ',
-          '  </span><button class="btn quiet small" id="next-bookings" ',
-        ) +
-        (items.length < size ? "disabled" : "") +
-        rlText(
-          ">下一页</button></div></section>",
-          ">Next page</button></div></section>",
-        ),
+          : '<div class="list-blank"><span class="list-blank-icon" aria-hidden="true">' +
+            ic("calendar", 23) +
+            '</span><div><h2>' +
+            (status === "confirmed" ? rlText("没有已确认的预约", "No confirmed bookings") :
+             status === "cancelled" ? rlText("没有已取消的预约", "No cancelled bookings") :
+             rlText("还没有预约", "No bookings yet")) +
+            '</h2><p>' +
+            (offset > 0 ? rlText("这一页已没有预约。返回上一页查看较新的记录。", "There are no more bookings on this page. Go back to see newer records.") :
+             status === "confirmed" ? rlText("来宾确认的会面会列在这里。", "Meetings booked by guests will appear here.") :
+             status === "cancelled" ? rlText("取消的会面会列在这里。", "Cancelled meetings will appear here.") :
+             rlText("把预约链接发给来宾。他们选好时间后，会面会列在这里。", "Share a booking link with a guest. Once they choose a time, their meeting will appear here.")) +
+            '</p></div></div>') +
+        (offset > 0 || more
+          ? '<nav class="actions booking-pages" aria-label="' + esc(rlText("预约分页", "Booking pages")) + '"><button class="btn quiet small" id="prev-bookings" ' +
+            (offset === 0 ? "disabled" : "") + '>' + rlText("上一页", "Previous page") +
+            '</button><span class="meta" aria-current="page">' +
+            rlText('第 ' + (Math.floor(offset / size) + 1) + ' 页', 'Page ' + (Math.floor(offset / size) + 1)) +
+            '</span><button class="btn quiet small" id="next-bookings" ' + (more ? '' : 'disabled') + '>' +
+            rlText("下一页", "Next page") + '</button></nav>'
+          : '') + '</section>',
       rlText("预约记录", "Bookings"),
     );
     const change = async (nextStatus, nextOffset, focus) => {
-      const prevStatus = status,
-        prevOffset = offset;
-      status = nextStatus;
-      offset = nextOffset;
-      $$("[data-book-status],#prev-bookings,#next-bookings").forEach(
-        (x) => (x.disabled = true),
-      );
+      const trigger = $(focus), list = $(".work-list,.list-blank"),
+        announcement = $("#booking-list-status");
+      if (working || !valid() || !viewDialogReady(trigger) || trigger.disabled) return;
+      working = true;
+      const controls = $$("[data-book-status],#prev-bookings,#next-bookings").filter(x => !x.disabled);
+      const label = trigger.textContent;
+      const loading = rlText("加载中…", "Loading…");
+      const wasFocused = document.activeElement === trigger;
+      const restoreFocus = () => {
+        const active = document.activeElement;
+        return active === document.body || (wasFocused && active === trigger);
+      };
+      for (const control of controls) control.disabled = true;
+      trigger.textContent = loading;
+      list?.setAttribute("aria-busy", "true");
+      announcement.textContent = rlText("正在加载预约…", "Loading bookings…");
       try {
-        await load();
+        const result = await load(nextStatus, nextOffset);
+        if (!valid()) return;
+        const active = document.activeElement, restore = restoreFocus();
+        const withinList = active?.closest("main");
+        const href = withinList && active.matches("a[href]") ? active.getAttribute("href") : null;
+        apply(result, nextStatus, nextOffset);
         draw();
-        $(focus)?.focus();
+        if ((restore || withinList) && viewDialogReady()) {
+          const sameLink = href ? $$("main a[href]").find(a=>a.getAttribute("href")===href) : null;
+          const target = sameLink || $(focus + ":not(:disabled)") ||
+            $(focus === "#next-bookings" ? "#prev-bookings:not(:disabled)" : "#next-bookings:not(:disabled)") ||
+            $('[data-book-status][aria-pressed="true"]');
+          focusVisible(target, {block:"nearest",blockMargin:8});
+        }
       } catch (e) {
-        status = prevStatus;
-        offset = prevOffset;
-        draw();
-        toast(e.message);
+        if (valid() && viewDialogReady(trigger)) {
+          // Keep the last loaded records and their actual filter/page. No new
+          // screen means the original retry control can retain keyboard focus.
+          toast(e.message);
+        }
+      } finally {
+        working = false;
+        if (trigger.isConnected) {
+          const restore = restoreFocus();
+          trigger.textContent = label;
+          for (const control of controls) if (control.isConnected) control.disabled = false;
+          list?.removeAttribute("aria-busy");
+          announcement.textContent = "";
+          if (valid() && restore && viewDialogReady(trigger))
+            focusVisible(trigger, {block:"nearest",blockMargin:8});
+        }
       }
     };
     $$("[data-book-status]").forEach(
@@ -1402,10 +1429,10 @@ export async function renderBookings(valid = () => true) {
             '[data-book-status="' + b.dataset.bookStatus + '"]',
           )),
     );
-    $("#prev-bookings").onclick = () =>
-      change(status, Math.max(0, offset - size), "#prev-bookings");
-    $("#next-bookings").onclick = () =>
-      change(status, offset + size, "#next-bookings");
+    $("#prev-bookings")?.addEventListener("click", () =>
+      change(status, Math.max(0, offset - size), "#prev-bookings"));
+    $("#next-bookings")?.addEventListener("click", () =>
+      change(status, offset + size, "#next-bookings"));
   }
   draw();
 }

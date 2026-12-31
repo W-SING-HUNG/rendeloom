@@ -63,9 +63,14 @@ with TemporaryDirectory(prefix="rendeloom-motion-") as temp:
                     page.on("pageerror",lambda e:errors.append(str(e)))
                     page.on("request",lambda r:urls.append(r.url))
                     page.add_init_script("("+INIT+")()")
+                    # Exercise a loaded library on entry to the viewport, even on
+                    # tablets where the compact planning guide fits above the fold.
+                    # Cold/blocked delivery is independently exercised below.
+                    page.set_viewport_size({"width":w,"height":min(520,h)})
                     page.goto(local+"/?lang="+lang)
                     page.locator(".weave-diagram").wait_for()
                     page.wait_for_function("()=>typeof window.Motion?.animate === 'function'",timeout=8000)
+                    page.set_viewport_size({"width":w,"height":h})
                     before=geometry(page)
                     page.locator(".weave-diagram").scroll_into_view_if_needed()
                     page.wait_for_function("()=>window.motionCalls.filter(x=>x.label==='illustration').length>=3")

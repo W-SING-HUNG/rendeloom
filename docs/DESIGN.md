@@ -16,6 +16,10 @@ RendeLoom is designed around the same scheduling tasks on phones, tablets and co
 | Motion and feedback | The CSS motion tokens support immediate state feedback; the application motion layer uses 125 ms for small selections, 180 ms for focused content changes, 220 ms for panel entrances and 240 ms for confirmation. State, focus and result rendering do not wait for motion. Respect reduced-motion preferences at startup and when they change during a session; cancel obsolete effects on navigation. While work is in flight, announce real saving activity through a status region outside the busy form, prevent duplicate requests, and prevent obsolete responses from replacing the current route. | [Animation from interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) is an enhanced AAA criterion. [Status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) addresses programmatically determinable status changes. [Nielsen's response-time guidance](https://www.nngroup.com/articles/response-times-3-important-limits/) distinguishes perceived immediacy, continued task flow and longer waits. The motion tokens are product choices, not normative durations. |
 | Scheduling language | Keep response meanings consistent across group polls and series plans. Explain uncertain availability, local time zones, and access to response data at the relevant action. Keep guest participation and confirmed-calendar actions separate from account creation. Show true counts and answer progress only from the available data; avoid duplicated calls to action and empty filters during first use. | [Nielsen Norman Group usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) describe understandable terminology, user control, system feedback and error prevention. |
 
+## Reading and finding help
+
+The bilingual guide keeps a chapter index beside the text on wide screens. On a narrow screen the current chapter stays visible in a single expandable row. Native section links preserve browser history and remain usable without JavaScript. The language switch follows the chapter being read. Related tasks in long chapters have their own headings; direct links to a question open its answer. The design follows the [US Web Design System in-page navigation pattern](https://designsystem.digital.gov/components/in-page-navigation/) and [W3C guidance on bypassing blocks of content](https://www.w3.org/WAI/WCAG22/Understanding/bypass-blocks.html).
+
 ## Calendar and form navigation
 
 The month grid has one Tab stop. Arrow keys move by day or week, Home and End move to the ends of the week, and Page Up/Down changes the month. Hold Shift with Page Up/Down to change the year. Selecting the month title opens a native date field for a direct jump. The selected day remains available in the agenda independently of viewport size. See the [WAI-ARIA grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/).
@@ -31,6 +35,12 @@ A long candidate list may be summarized by date, preserving each exact time and 
 ### Candidate revisions
 
 Keep a shared invitation stable when the organizer changes possible times. An unanswered time represents missing information, not availability or unavailability. Preserve saved answers for unchanged times, make only still-future unanswered choices easy to find, and give precise feedback when a saved page encounters a newer candidate list. Keep a withdrawn time distinct from a newly proposed time even if their start times match. References: [WCAG 2.2 redundant entry](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html) and [Doodle candidate editing](https://help.doodle.com/en/articles/9457348-how-do-i-edit-my-group-poll).
+
+### Responding to many candidate times
+
+Keep the three answers for each time as native radio controls. A ballot with more than six rows offers a compact disclosure to apply a choice to unanswered rows. It does not replace existing answers or save the form. Undo is limited to the most recent fill and preserves later manual edits. During submission, keep the sent choices fixed; a failed request restores the controls without discarding the participant's entries.
+
+References: [WAI-ARIA disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/), [radio group pattern](https://www.w3.org/WAI/ARIA/apg/patterns/radio/), and [WCAG target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html).
 
 ### Response transfer and draft continuity
 
@@ -64,8 +74,13 @@ The browser regression suite uses Chromium with an isolated SQLite database. Ins
 python -m pip install 'playwright==1.55.0'
 python scripts/check-viewport.py
 python scripts/check-home-choices.py
+python scripts/check-account-entry.py
+python scripts/check-guide-navigation.py
+python scripts/check-ballot-shortcuts.py
 python scripts/check-calendar-navigation.py
 python scripts/check-candidate-errors.py
+python scripts/check-candidate-expiry.py
+python scripts/check-candidate-revisions.py
 python scripts/check-calendar-candidates.py
 python scripts/check-candidate-batch.py
 python scripts/check-invitation-account-scope.py
@@ -79,8 +94,10 @@ python scripts/check-accessibility.py
 python scripts/check-async-experience.py
 python scripts/check-booking-focus.py
 python scripts/check-booking-feedback.py
+python scripts/check-booking-list-feedback.py
 python scripts/check-polish.py
 python scripts/check-workspace-activity.py
+python scripts/check-workspace-lists.py
 python scripts/check-motion.py
 python scripts/check-motion-sequence.py
 python scripts/check-mobile-flow.py
@@ -89,6 +106,7 @@ python scripts/check-time-picker.py
 python scripts/check-time-picker-extreme.py
 python scripts/check-common-components.py
 python scripts/check-vote-matrix.py
+python scripts/check-vote-language.py
 python scripts/check-navigation-drafts.py
 python scripts/check-response-transfer.py
 ```

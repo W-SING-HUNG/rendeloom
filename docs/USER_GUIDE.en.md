@@ -21,6 +21,8 @@ To organize actual events, create an account. Keep the recovery code displayed a
    | 待定 | I might be able to attend. |
    | 不方便 | I cannot attend. |
 
+   For a longer invitation, use the fill option above the list to apply one answer to the remaining times. You can still change individual answers or undo the fill. Save when your choices are ready.
+
 3. In the results view (**Results / 时段汇总**), compare the number of responses. If a particular member must attend, the organizer can mark that respondent as required under management (**Manage / 管理**). The ranking first reduces conflicts and uncertainty for required members, then considers the group as a whole. A person who has not responded is not automatically counted as unavailable.
 4. Confirm a time. The same invitation link shows the confirmed appointment and lets attendees download an `.ics` file. If the plan changes, the organizer can reopen the event and share the updated result.
 

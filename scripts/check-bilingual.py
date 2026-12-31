@@ -65,6 +65,13 @@ with tempfile.TemporaryDirectory(prefix="rendeloom-bilingual-") as temp:
                         native=main.locator("#subscription-form select[name='locale'] option[value='zh-CN']")
                         if native.count()==1 and native.text_content()=="中文":
                             alltext=alltext.replace("中文","",1)
+                        if urlparse(pg.url).path == "/en/guide":
+                            switch=main.locator("a.guide-lang[lang='zh-CN'][hreflang='zh-CN']")
+                            assert switch.count()==1 and switch.text_content()=="中文",(width,route,"Chinese guide switch")
+                            assert switch.evaluate("a=>a.origin===location.origin && a.pathname==='/guide'"),(width,route,"Chinese guide destination")
+                            if switch.is_visible():
+                                assert alltext.count("中文")==1,(width,route,"unexpected Chinese labels")
+                                alltext=alltext.replace("中文","",1)
                         matches=sorted(set(HANI.findall(alltext)))
                         assert not matches,(width,route,"mixed-language main content","".join(matches),alltext[:350])
                         labels=main.locator("[aria-label]").evaluate_all("(elements) => elements.filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label'))")

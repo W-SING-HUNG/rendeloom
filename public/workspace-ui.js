@@ -144,26 +144,19 @@ export async function renderWorkspaces(valid = () => true) {
         : "") +
       '<button class="btn quiet" type="button" id="team-find">' +
       ic("link") +
-      rlText(
-        ' 加入空间</button></div></div><div class="team-grid"><div class="team-stack"><section class="panel"><div class="panel-heading"><div><h2>你的空间</h2><p>',
-        ' Join a space</button></div></div><div class="team-grid"><div class="team-stack"><section class="panel"><div class="panel-heading"><div><h2>Your spaces</h2><p>',
-      ) +
-      workspaces.length +
-      rlText(
-        ' 个团队空间</p></div></div><div class="team-space-list">',
-        (workspaces.length === 1 ? " team space" : " team spaces") +
-          '</p></div></div><div class="team-space-list">',
-      ) +
+      rlText(' 加入空间</button>', ' Join a space</button>') +
+      '</div></div><div class="team-grid' + (workspaces.length ? '' : ' team-welcome') + '">' +
       (workspaces.length
-        ? workspaces.map(card).join("")
-        : '<div class="team-empty team-first-space">' + ic("group", 28) +
-          rlText("<h3>为固定相聚的人建立空间</h3><p>把邀约、系列活动和成员集中在一起。</p>", "<h3>A home for the people you meet regularly</h3><p>Keep group polls, series plans and members together.</p>") +
-          '<button class="btn quiet small" type="button" id="team-create-focus">' +
-          rlText("创建第一个空间", "Create your first space") + " " + ic("right", 16) + "</button></div>") +
-      rlText(
-        '</div></section></div><div class="team-stack"><section class="panel"><h2>创建空间</h2><p>适合兴趣小组、志愿者、朋友或经常共同工作的团队。</p><form id="team-create">',
-        '</div></section></div><div class="team-stack"><section class="panel"><h2>Create space</h2><p>For clubs, volunteers, friends or teams who work together regularly.</p><form id="team-create">',
-      ) +
+        ? '<div class="team-stack"><section class="panel"><div class="panel-heading"><div><h2>' +
+          rlText('你的空间', 'Your spaces') + '</h2><p>' + workspaces.length +
+          rlText(' 个团队空间', workspaces.length === 1 ? ' team space' : ' team spaces') +
+          '</p></div></div><div class="team-space-list">' + workspaces.map(card).join('') + '</div></section></div>'
+        : '') +
+      '<div class="team-stack"><section class="panel"><h2>' +
+      (workspaces.length ? rlText('创建空间', 'Create a space') : rlText('创建第一个团队空间', 'Create your first team space')) +
+      '</h2><p>' +
+      rlText('给团队取个名字。创建后，就能邀请成员一起安排活动。', 'Name your space, then invite people to plan activities together.') +
+      '</p><form id="team-create">' +
       nameInput() +
       errbox +
       nativeButton(rlText("创建空间", "Create space"), "primary", "plus") +

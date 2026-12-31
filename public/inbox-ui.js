@@ -171,12 +171,12 @@ export async function renderInbox(valid = () => true) {
         '</div><div id="inbox-rows" aria-busy="false">' +
         (items.length
           ? '<ol class="inbox-list">' + items.map(row).join("") + "</ol>"
-          : '<div class="empty inbox-empty"><div class="tile-icon">' +
-            ic("calendar", 32) +
+          : (error ? "" : '<div class="list-blank"><span class="list-blank-icon" aria-hidden="true">' +
+            ic("bell", 23) +
             rlText(
-              "</div><h3>还没有更新</h3><p>你有权限的活动、团队及预约有变化时，会显示在这里。</p></div>",
-              "</div><h3>No updates yet</h3><p>Changes to activities, teams and bookings you have permission to view will appear here.</p></div>",
-            )) +
+              "</span><div><h3>还没有新动态</h3><p>有人回应邀约或更改预约时，你会在这里看到消息。</p></div></div>",
+              "</span><div><h3>No updates yet</h3><p>When someone responds to a poll or changes a booking, you’ll see it here.</p></div></div>",
+            ))) +
         "</div>" +
         (nextCursor != null
           ? rlText(
@@ -186,10 +186,7 @@ export async function renderInbox(valid = () => true) {
             ic("down", 16) +
             "</button></div>"
           : "") +
-        rlText(
-          '<p class="hint inbox-footnote">活动或团队的访问权限发生变化时，只会显示你仍有权限查看的更新。</p></section></section>',
-          '<p class="hint inbox-footnote">When permissions change, you will only see updates that you can still access.</p></section></section>',
-        ),
+        "</section></section>",
       rlText("站内通知", "Notifications"),
     );
     $("#inbox-refresh").onclick = () =>

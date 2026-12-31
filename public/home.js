@@ -141,13 +141,7 @@ function preview(i = 0) {
 const productData = localizedValues(() => [
   {
     label: t("多人邀约", "Group poll"),
-    role: "GROUP POLLS",
     icon: "group",
-    title: t("把不同时间汇在一起", "Find time together"),
-    detail: t(
-      "朋友、同好、异地团队，从多个候选里找出大家都能参加的时间。",
-      "Share a few possible times with friends, communities or remote teams, and find the best fit.",
-    ),
     summary: t("发一条链接收集大家的空闲时间，再挑一个都能来的日子。", "Share one link, compare everyone’s availability, and pick a time together."),
     hint: t("受邀者无需注册 · 自动转换时区", "Guests don’t need an account · Local time zones"),
     secondary: ["/demo", t("试试示例", "Try a poll")],
@@ -156,13 +150,7 @@ const productData = localizedValues(() => [
   },
   {
     label: t("系列计划", "Series"),
-    role: "SERIES PLANS",
     icon: "calendar",
-    title: t("让每一次相聚都有安排", "Plan the whole series"),
-    detail: t(
-      "一组活动、不同日期和共同参与者，一次收集意向，统一管理多场活动。",
-      "Collect availability once and coordinate multiple sessions with the same participants.",
-    ),
     summary: t("用同一条链接收集多场活动的回应，分别为每一场定下时间。", "Share one link for several sessions. Collect responses and choose a time for each."),
     hint: t("一个系列可安排多场活动", "Coordinate multiple sessions in one series"),
     secondary: [localizedLink("/guide") + "#series", t("查看用法", "How it works")],
@@ -171,13 +159,7 @@ const productData = localizedValues(() => [
   },
   {
     label: t("个人预约", "Booking"),
-    role: "PERSONAL BOOKINGS",
     icon: "clock",
-    title: t("把你的空闲时间开放给别人", "Let people book your time"),
-    detail: t(
-      "维护每周可用时间、休假日期与预约规则，访客通过专属链接选时段。",
-      "Set your hours, exceptions and booking rules. Guests choose an available time from a reusable link.",
-    ),
     summary: t("设好可约时间并分享个人链接，让访客自己选一个合适的时段。", "Set your availability, share your booking link, and let guests choose a time."),
     hint: t("只展示可约时段，不公开日程内容", "Guests see open slots, not your calendar"),
     secondary: [localizedLink("/guide") + "#appointments", t("查看用法", "How it works")],
@@ -273,18 +255,17 @@ function bookingPreview() {
     "</div>"
   );
 }
-function featureSketch(index) {
-  if (index === 0) {
-    return '<div class="feature-sketch sketch-poll" aria-hidden="true"><div class="sketch-matrix">' +
-      Array.from({length: 9}, (_, i) =>
-        '<i class="' + (i % 3 === 1 ? "sketch-best" : i === 2 || i === 6 ? "sketch-wait" : "") + '">' +
-        ic(i % 3 === 1 || i === 0 || i === 8 ? "check" : i === 2 || i === 6 ? "maybe" : "no", 13) + '</i>'
-      ).join("") + '</div></div>';
-  }
-  if (index === 1) {
-    return '<div class="feature-sketch sketch-series" aria-hidden="true"><div class="sketch-sequence"><i>01' + ic("check", 12) + '</i><i>02' + ic("check", 12) + '</i><i>03' + ic("check", 12) + '</i></div></div>';
-  }
-  return '<div class="feature-sketch sketch-booking" aria-hidden="true"><div class="sketch-slots"><i>' + ic("clock", 14) + '</i><i class="sketch-best">' + ic("check", 15) + '</i><i>' + ic("clock", 14) + '</i></div></div>';
+function planningGuide() {
+  const steps = [
+    ["invite", t("提出几个时间", "Suggest a few times"), t("选好日期和时长，把同一条链接发给大家。", "Choose a duration and a few options, then share the link.")],
+    ["respond", t("让每个人回应", "Hear from everyone"), t("大家按自己的时区查看，标出可以、待定或不方便的时段。", "Guests view the options in their own time zone and mark yes, maybe or no.")],
+    ["decide", t("定下见面时间", "Confirm the plan"), t("对照大家的回应，确认时间，再把安排加进日历。", "Compare the responses, confirm a time and add it to your calendar.")],
+  ];
+  return `<section class="planning-guide"><div class="wrap guide-spread"><header>
+    ${kicker(t("多人邀约", "Group polls"))}<h2>${t("从一条链接，<br>到一次见面。", "One shared link. <br>One time to meet.")}</h2>
+    </header><ol class="planning-steps">${steps.map(([id,title,desc],i)=>
+      `<li><a href="${localizedLink("/guide")}#${id}"><span class="step-number" aria-hidden="true">0${i+1}</span><div><h3>${title}</h3><p>${desc}</p></div>${ic("right",18)}</a></li>`
+    ).join("")}</ol></div></section>`;
 }
 let weaveSeen = false;
 function weaveIllustration() {
@@ -310,7 +291,7 @@ export function home() {
   const products = productData();
   put(
     '<section class="wrap hero suite-hero"><div class="hero-copy">' +
-      kicker(t("生活与工作的时间安排", "Scheduling for work and life")) +
+      kicker(t("多人约时间", "Scheduling, together")) +
       "<h1>" +
       t(
         '把时间留给<br><span class="hero-em">想见的人</span><span class="blue-stop">。</span>',
@@ -341,71 +322,36 @@ export function home() {
       '</span></div></div><div class="blueprint" id="preview">' +
       preview(0) +
       "</div></section>" +
-      '<section class="suite-workflow"><div class="wrap"><div class="suite-section-heading"><div>' +
-      kicker(t("一个工作台，三种安排", "One workspace, three ways to plan")) +
-      "<h2>" +
-      t(
-        "每种相聚，都有合适的方法。",
-        "A better way to bring people together.",
-      ) +
-      "</h2></div><p>" +
-      t(
-        "无需把每次讨论、回复和确认散落在不同聊天里。从选择候选到最后定下时间，安排始终在同一个地方。",
-        "Keep the conversation, responses and final plan from getting scattered across messages. Your schedule stays in one place.",
-      ) +
-      '</p></div><div class="suite-features">' +
-      products
-        .map(
-          (f, i) =>
-            '<article>' + featureSketch(i) + '<div class="step-cap"><span>0' +
-            (i + 1) +
-            " / " +
-            f.role +
-            "</span>" +
-            ic(f.icon, 23) +
-            "</div><h3>" +
-            f.title +
-            "</h3><p>" +
-            f.detail +
-            '</p><a href="' +
-            f.href +
-            '" class="feature-link">' +
-            f.action +
-            " " +
-            ic("arrow", 16) +
-            "</a></article>",
-        )
-        .join("") +
-      "</div></div></section>" +
+      planningGuide() +
       '<section class="wrap collaboration-band">' + weaveIllustration() + '<div class="team-story">' +
-      kicker(t("从个人到团队", "From solo to team")) +
+      kicker(t("读懂共同空档", "Reading the overlap")) +
       "<h2>" +
       t(
-        "时间一起安排，<br>协作也井然有序。",
-        "Coordinate together.<br>Stay organized.",
+        "三份日程，一小时交集。",
+        "Three schedules. One shared hour.",
       ) +
       "</h2><p>" +
       t(
-        "建立自己的工作区，邀请伙伴参与。按团队管理群组邀约与系列计划，成员在相应权限下共同维护安排。",
-        "Create a workspace and invite colleagues. Organize group polls and series by team, with roles that define who can view and manage them.",
+        "A 和 B 早些时候就有空，C 到 19:00 才有空，而 A 在 20:00 要离开。三个人能见面的，是中间这一小时。",
+        "A and B are free earlier, but C can’t start until 19:00. A has to leave at 20:00. That leaves an hour all three can share.",
       ) +
       "</p>" +
       linkButton(
-        "/workspaces",
-        t("创建或加入工作区", "Create or join a workspace"),
+        "/demo",
+        t("体验多人邀约", "Try a group poll"),
         "right",
         "quiet",
       ) +
       "</div></section>" +
       '<section class="suite-bottom"><div class="wrap"><div><h2>' +
-      t("从下一次相聚开始。", "Start with your next get-together.") +
+      t("给团队一个约时间的地方。", "Make a space for your team.") +
       "</h2><p>" +
       t(
-        "先定一个时间，然后再做更多想做的事。",
-        "Set a time, then get on with the things you want to do.",
+        "邀请伙伴，在团队空间里共同安排邀约和系列活动。",
+        "Invite your teammates to organize group polls and series in one place.",
       ) +
       "</p></div>" +
-      linkButton("/new", t("开始安排", "Start planning")) +
+      linkButton("/workspaces", t("创建或加入团队空间", "Create or join a team space")) +
       "</div></section>",
     t("生活与工作的时间安排", "Scheduling for work and life"),
   );

@@ -11,13 +11,13 @@
 | Work with branches and updates | Clone the [GitHub repository](https://github.com/W-SING-HUNG/rendeloom) and check out the release tag you intend to maintain. |
 | Host the service for others | Follow the [deployment guide](DEPLOYMENT.md) for HTTPS, persistent storage and backups. |
 
-Checksums for each release apply to its named ZIP. GitHub's automatic source archives use a different packaging format. Keep the ZIP and checksum file together; the examples below use version 1.12.0.
+Checksums for each release apply to its named ZIP. GitHub's automatic source archives use a different packaging format. Keep the ZIP and checksum file together; the examples below use version 1.13.0.
 
 | Platform | Verification |
 | --- | --- |
-| Windows PowerShell | Run `Get-FileHash .\rendeloom-1.12.0.zip -Algorithm SHA256`. Compare the Hash value with the first column in the checksum list, ignoring letter case. |
-| macOS | `shasum -a 256 -c SHA256SUMS-1.12.0.txt` |
-| Linux | `sha256sum -c SHA256SUMS-1.12.0.txt` |
+| Windows PowerShell | Run `Get-FileHash .\rendeloom-1.13.0.zip -Algorithm SHA256`. Compare the Hash value with the first column in the checksum list, ignoring letter case. |
+| macOS | `shasum -a 256 -c SHA256SUMS-1.13.0.txt` |
+| Linux | `sha256sum -c SHA256SUMS-1.13.0.txt` |
 
 ## Start, stop and reopen
 

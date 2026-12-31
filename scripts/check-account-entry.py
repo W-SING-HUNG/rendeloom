@@ -73,8 +73,9 @@ def run(browser, origin, w, h, touch, lang):
             r=locator.bounding_box()
             assert 44<=r["height"] and r["width"]<=337 and 0<=r["x"]<w
         assert page.evaluate("document.documentElement.scrollWidth")<=w
+        assert page.locator(".identity-form header p").inner_text() == ("登录后，查看你的日历。" if lang=="zh" else "Sign in to see your calendar.")
         assert page.locator("header .nav-start").is_hidden()
-        assert page.locator(".auth-print").is_visible()==(w>900)
+        assert page.locator(".auth-print").is_visible()==(w>=750)
         password.focus();page.keyboard.press("Tab")
         assert page.locator(".pw-toggle").evaluate("e=>e===document.activeElement")
         page.keyboard.press("Enter");assert password.get_attribute("type")=="text"

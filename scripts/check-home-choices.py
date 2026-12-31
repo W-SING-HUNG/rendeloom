@@ -71,6 +71,33 @@ def check_page(page, origin, lang, width, height, touch):
     if width <= 390:
         box = result.bounding_box()
         assert box and box["y"] + box["height"] <= height, (lang, width, box)
+    # Time labels refer to actual positions on the four-hour diagram.
+    marks = page.locator(".weave-axis span")
+    track = page.locator(".weave-track").first.bounding_box()
+    for i in (1, 2, 3):
+        box = marks.nth(i).bounding_box()
+        assert abs(box["x"] + box["width"]/2 - (track["x"] + i*track["width"]/4)) < 1
+    assert page.locator(".team-story a").get_attribute("href") == "/demo"
+    team = page.locator(".suite-bottom a")
+    assert team.get_attribute("href") == "/workspaces"
+    team.click()
+    page.locator("#authform").wait_for()
+    assert page.locator(".identity-form header p").inner_text() == (
+        "登录后，进入你的团队空间。" if lang == "zh" else "Sign in to open your team spaces.")
+    page.go_back(); page.locator("#hero-start").wait_for()
+    guide = "/en/guide" if lang == "en" else "/guide"
+    steps = page.locator(".planning-steps a")
+    assert steps.count() == 3
+    for i, fragment in enumerate(("invite", "respond", "decide")):
+        step = steps.nth(i)
+        assert step.get_attribute("href") == guide + "#" + fragment
+        assert step.bounding_box()["height"] >= 44
+    # The destination includes a real chapter in the reader's selected language.
+    steps.nth(1).focus()
+    page.keyboard.press("Enter")
+    page.wait_for_url("**" + guide + "#respond")
+    page.locator("#respond h2").wait_for()
+    page.go_back(); page.locator("#hero-start").wait_for()
     buttons = page.locator("[data-suite]")
     for btn in buttons.all():
         hit = btn.bounding_box()
@@ -98,6 +125,7 @@ def check_page(page, origin, lang, width, height, touch):
     page.locator('[data-suite="0"]').click()
     for scene, expected in enumerate(([2, 4, 2], [4, 2, 1], [2, 1, 4])):
         button = page.locator(f'[data-scene="{scene}"]')
+        assert button.bounding_box()["height"] >= 44
         button.tap() if touch else button.click()
         assert button.get_attribute("aria-pressed") == "true"
         rows = page.locator(".agreement-list li")

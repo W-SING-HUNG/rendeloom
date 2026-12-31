@@ -36,7 +36,7 @@ import {
   bindLifecycle,
   shareText,
 } from "./lifecycle-ui.js";
-import { responseProgress, bindResponseProgress, recordedResponse } from "./response-progress.js";
+import { responseProgress, bindResponseProgress, ballotFormData, bindBallotForm, recordedResponse } from "./response-progress.js";
 import { voteMatrixRows } from "./vote-matrix.js";
 import { restoredMessage } from "./compose-draft.js";
 import { transferAction, bindResponseTransfer } from "./response-transfer-entry.js";
@@ -93,7 +93,7 @@ export async function pollPage(id, valid = () => true) {
   const setViewScope=()=>{if(!demo&&valid())state.accountBoundView=!!scope?.account&&(!!current.isOwner||!!current.workspace);};
   setViewScope();
   const original = demo ? current : null;
-  const guestShareState = { compactOpen: false };
+  const guestShareState = { compactOpen: false }, ballotHistory = {};
   if (demo) current = tallyDemo(original);
   let zone = TZ,
     tab =
@@ -146,7 +146,7 @@ export async function pollPage(id, valid = () => true) {
   function capture() {
     let f = $("#vote");
     if (!f) return;
-    let fd = new FormData(f);
+    let fd = ballotFormData(f);
     draft = {
       name: fd.get("name") || "",
       choices: Object.fromEntries(
@@ -634,7 +634,9 @@ export async function pollPage(id, valid = () => true) {
       };
     let f = $("#vote");
     if (f) {
-      bindResponseProgress(f, respondableSlots(p), (id) => "s:" + id);
+      bindResponseProgress(f, respondableSlots(p), (id) => "s:" + id, {
+        history: ballotHistory, scope: JSON.stringify([state.user?.id, mine?.id, p.candidateRevision]), saved: mine?.choices,
+      });
       bindCandidateProfile(f);
       const mount = $("#busy-check");
       import("./busy-calendar.js")
@@ -647,7 +649,7 @@ export async function pollPage(id, valid = () => true) {
             });
         })
         .catch(() => {});
-      bindForm(f, async (fd) => {
+      bindBallotForm(f, [...$$("[data-tab]"), $("#zone"), $("#check-invitation-account")], async (fd) => {
         const name = fd.get("name").trim(),
           choices = Object.fromEntries(
             respondableSlots(p).map((s) => [s.id, fd.get("s:" + s.id)]),

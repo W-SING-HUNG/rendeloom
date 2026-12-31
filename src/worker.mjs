@@ -284,7 +284,7 @@ export function createWorker(assets) {
           return asset;
         }
         const missing = await assets(
-          u.searchParams.get("lang") === "en"
+          (u.searchParams.get("lang") === "en" || (!u.searchParams.has("lang") && (u.pathname === "/en" || u.pathname.startsWith("/en/"))))
             ? "/not-found.en.html"
             : "/not-found.html",
         );

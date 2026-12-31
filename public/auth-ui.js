@@ -162,9 +162,17 @@ export function authPage(mode,valid=()=>true) {
   const reg = mode === "register", rec = mode === "recover", login = !reg && !rec;
   const title = reg ? t("创建你的账户", "Create your account") :
     rec ? t("找回账户", "Recover your account") : t("欢迎回来", "Welcome back");
+  const destination = safeNext().split("?")[0];
+  const returnHint = ({
+    "/new": t("登录后，选几个时间发给大家。", "Sign in to suggest times for your group."),
+    "/series/new": t("登录后，为系列活动挑选场次和时间。", "Sign in to plan the sessions in your series."),
+    "/appointment-types": t("登录后，设置自己的预约链接。", "Sign in to set up your booking links."),
+    "/calendar": t("登录后，查看你的日历。", "Sign in to see your calendar."),
+    "/workspaces": t("登录后，进入你的团队空间。", "Sign in to open your team spaces."),
+  })[destination] || t("登录 RendeLoom，继续安排你的邀约。", "Sign in to RendeLoom to pick up your plans.");
   const desc = reg ? t("创建邀约，与大家分享一个链接。", "Create a plan and invite everyone with one link.") :
     rec ? t("用注册邮箱和恢复码设置新密码。","Use your email and recovery code to set a new password.") :
-    t("登录 RendeLoom，继续安排你的邀约。", "Sign in to RendeLoom to pick up your plans.");
+    returnHint;
   const next = "?next=" + redirect();
   const pathLink = (path,label,cls="") => `<a class="${cls}" href="${path}${next}">${esc(label)}</a>`;
   const email = authInput("auth-email", "email", t("邮箱", "Email"),
