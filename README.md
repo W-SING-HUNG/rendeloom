@@ -16,7 +16,7 @@
 npm start
 ```
 
-打开 [http://127.0.0.1:3000](http://127.0.0.1:3000)。首次启动会建立本地 SQLite 数据库，无需额外服务或单独安装依赖。按 **Ctrl+C** 停止，重新启动后仍可使用原有账号和日程。[下载校验、换端口与本地维护](docs/LOCAL_DEVELOPMENT.md) · [用 Docker 或 Workers 部署](docs/DEPLOYMENT.md)
+打开 [http://127.0.0.1:3000](http://127.0.0.1:3000)。首次启动会建立本地 SQLite 数据库，无需额外服务或单独安装依赖。按 **Ctrl+C** 停止，重新启动后仍可使用原有账号和日程。[下载校验、换端口与本地维护](docs/LOCAL_DEVELOPMENT.md) · [用 Docker 部署](docs/DEPLOYMENT.md) · [Workers + D1 从零部署](docs/WORKERS.md)
 
 ## 产品界面
 
@@ -112,7 +112,7 @@ npm start
 docker compose up -d --build
 ```
 
-本地访问 `http://localhost:3000`。公开部署时设置 `PUBLIC_ORIGIN` 为实际的 HTTPS 地址，并让反向代理转发到服务。数据保存在独立卷内。具体配置、数据库备份、恢复和 Cloudflare Workers + D1 部署见[部署指南](docs/DEPLOYMENT.md)。
+本地访问 `http://localhost:3000`。公开部署时设置 `PUBLIC_ORIGIN` 为实际的 HTTPS 地址，并让反向代理转发到服务。数据保存在独立卷内。具体配置、数据库备份和恢复见[部署指南](docs/DEPLOYMENT.md)。若选择 Cloudflare，可按 [Workers + D1 部署指南](docs/WORKERS.md)先运行独立的本地数据库和 Worker，再部署自己的云端实例。
 
 独立部署的 SQLite 可使用内置在线备份与只读验证命令：
 

@@ -1,5 +1,13 @@
 # 版本说明 / Release notes
 
+## 1.22.1
+
+- 维护版本：补充 [Cloudflare Workers + D1 双语部署指南](WORKERS.md)，从新建本地数据库、应用迁移、启动及发布前检查，到正式部署和已有数据库的升级与恢复。产品功能及数据库结构不变，从 1.22.0 升级无需迁移。
+
+### English
+
+- Maintenance release: the new [bilingual Workers + D1 deployment guide](WORKERS.en.md) explains fresh local database setup, migrations, startup and package checks, followed by cloud deployment and existing database upgrades and recovery. Application functionality and database schema are unchanged; upgrading from 1.22.0 requires no migration.
+
 ## 1.22.0
 
 - 新建或编辑预约链接时，在同一标签页内查看可用时间、预约记录或切换语言后，可返回继续未保存的编辑。其他页面更新时，可保留当前输入并重新读取最新设置。在支持 Web Crypto 摘要功能的浏览器中，重复提交尚未收到结果的同一创建操作可找回原预约链接。

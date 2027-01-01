@@ -16,7 +16,7 @@ Install [Node.js 24](https://nodejs.org/en/download), then download and extract 
 npm start
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first launch creates a local SQLite database. You do not need a separate database service or a dependency install. Stop with **Ctrl+C**; starting again keeps your accounts and schedules. [Verify your download, change the port, or maintain your installation](docs/LOCAL_DEVELOPMENT.en.md) · [Deploy with Docker or Workers](docs/DEPLOYMENT.md)
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first launch creates a local SQLite database. You do not need a separate database service or a dependency install. Stop with **Ctrl+C**; starting again keeps your accounts and schedules. [Verify your download, change the port, or maintain your installation](docs/LOCAL_DEVELOPMENT.en.md) · [Deploy with Docker](docs/DEPLOYMENT.md) · [Set up Workers + D1](docs/WORKERS.en.md)
 
 ## Screenshots
 
@@ -77,7 +77,7 @@ A signed-in participant may explicitly check their own RendeLoom calendar for ov
 
 ## Host it for a team
 
-Serve RendeLoom over HTTPS behind a reverse proxy and store the SQLite database on a persistent private volume. See the [deployment guide](docs/DEPLOYMENT.md) for Docker, Workers + D1, backups and upgrades. Use the [local development guide](docs/LOCAL_DEVELOPMENT.en.md) to run or restore a private copy on your own machine. Before a SQLite upgrade, run `npm run --silent preflight:upgrade -- /srv/backups/rendeloom-new.sqlite` from the target release: exit 0 means the target schema is ready, 2 lists pending migrations, and 1 identifies a failed check. Rehearse against an independent copy before changing the live installation.
+Serve RendeLoom over HTTPS behind a reverse proxy and store the SQLite database on a persistent private volume. See the [deployment guide](docs/DEPLOYMENT.md) for Docker, backups and upgrades. For Cloudflare, the [Workers + D1 guide](docs/WORKERS.en.md) walks through a fresh local database and Worker before publishing your own cloud instance. Use the [local development guide](docs/LOCAL_DEVELOPMENT.en.md) to run or restore a private copy on your own machine. Before a SQLite upgrade, run `npm run --silent preflight:upgrade -- /srv/backups/rendeloom-new.sqlite` from the target release: exit 0 means the target schema is ready, 2 lists pending migrations, and 1 identifies a failed check. Rehearse against an independent copy before changing the live installation.
 
 ## Learn and use
 
