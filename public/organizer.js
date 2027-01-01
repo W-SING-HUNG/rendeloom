@@ -31,8 +31,8 @@ import {
 import {
   activityMode,
   activityMatches,
-  activityLabel,
   activityFilterOptions,
+  activityRow, activityRowLabel, activitySearchField, activitySelectField,
 } from "./activity-overview.js";
 
 function noPollsHTML() {
@@ -66,13 +66,7 @@ function pollRow(p) {
   const deadline = p.replyDeadline && mode === "open"
     ? rlText("截止 ", "Deadline ") + dt(p.replyDeadline, TZ, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName:"short"})
     : "";
-  return '<a class="poll-tile activity-list-row" href="/p/' + encodeURIComponent(p.id) +
-    '"><span class="tile-icon">' + ic("calendar", 23) + '</span><div class="tile-main"><strong>' +
-    esc(p.title) + '</strong><div class="activity-meta">' +
-    details.map((item) => '<span>' + esc(item) + '</span>').join("") +
-    (deadline ? '<span class="activity-deadline">' + esc(deadline) + '</span>' : "") +
-    '</div></div><span class="pill ' + mode + (mode === "final" ? " done" : "") + '">' +
-    esc(mode === "archived" ? activityLabel("archived") : eventLabel(p)) + '</span>' + ic("right") + '</a>';
+  return activityRow({href:"/p/"+encodeURIComponent(p.id),title:p.title,meta:details,mode,deadline});
 }
 
 export async function dashboard(valid = () => true) {
@@ -88,13 +82,12 @@ export async function dashboard(valid = () => true) {
         "<h1>My group polls</h1><p>Collect responses, decide times, and manage your plans.</p></div>",
       ) + (polls.length ? linkButton("/new", rlText("发起邀约", "Create a group poll"), "plus") : "") +
       '</div>' + (polls.length
-        ? '<div class="activity-summary"><div class="list-tools activity-filter-tools"><label class="search activity-search"><span class="sr">' +
-          esc(rlText("搜索邀约标题", "Search poll titles")) + '</span><input type="search" id="search" placeholder="' +
-          esc(rlText("搜索邀约标题…", "Search poll titles…")) +
-          '"></label><label class="activity-filter-field"><span>' + esc(rlText("状态","Status")) +
-          '</span><select id="filters">' + activityFilterOptions(polls,{currentValue:"all"}) +
-          '</select></label><label class="activity-filter-field"><span>' +
-          esc(rlText("所属空间", "Space")) + '</span><select id="poll-space"></select></label></div><p class="hint" id="poll-space-note" role="status" hidden></p><div id="list-status" class="sr" role="status" aria-live="polite"></div><div id="list"></div></div>'
+        ? '<div class="activity-summary"><div class="list-tools activity-filter-tools" role="group" aria-label="'+esc(rlText("筛选邀约","Filter polls"))+'">'+
+          activitySearchField("search",rlText("搜索邀约标题…","Search poll titles…"))+
+          activitySelectField("filters",rlText("状态","Status"),activityFilterOptions(polls,{currentValue:"all",compact:true}))+
+          activitySelectField("poll-space",rlText("所属空间","Space"))+
+          '</div><p class="hint activity-filter-notice" id="poll-space-note" role="status" hidden></p>'+
+          '<p id="list-status" class="activity-list-status" role="status" aria-live="polite"></p><div id="list"></div></div>'
         : noPollsHTML()) + '</section>',
     rlText("我的邀约", "My group polls"),
   );
@@ -119,10 +112,12 @@ export async function dashboard(valid = () => true) {
   function draw() {
     const q = $("#search").value.trim().normalize("NFC").toLowerCase();
     const visible = polls.filter((p) => p.title.normalize("NFC").toLowerCase().includes(q) && (space === "all" || (p.workspaceId || "") === space));
-    $("#filters").innerHTML=activityFilterOptions(visible,{currentValue:"all"});
+    $("#filters").innerHTML=activityFilterOptions(visible,{currentValue:"all",compact:true});
     $("#filters").value=mode;
     const items = visible.filter((p) => activityMatches(p, mode));
-    $("#list-status").textContent = rlText("共 " + items.length + " 个邀约", items.length + (items.length === 1 ? " poll" : " polls"));
+    const countText=rlText("共 " + items.length + " 个邀约", items.length + (items.length === 1 ? " poll" : " polls"));
+    $("#list-status").textContent=countText+(mode!=="all"?" · "+activityRowLabel(mode):"")+
+      (space!=="all"?" · "+($("#poll-space").selectedOptions[0]?.textContent||""):"");
     $("#list").innerHTML = items.length
       ? '<div class="poll-list" data-activity-list>' + items.map(pollRow).join("") + '</div>'
       : '<div class="empty activity-no-results"><span class="tile-icon">' + ic("calendar", 26) + '</span><h2>' +

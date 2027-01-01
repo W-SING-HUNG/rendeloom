@@ -5,6 +5,36 @@
 .team-emblem{display:grid;place-items:center;flex:0 0 auto;width:46px;height:46px;border-radius:12px;color:var(--blue);background:var(--pale);font-size:20px;font-weight:770;line-height:1}
 .team-titleline h1,.team-titleline h2{margin:0}
 .team-titleline .team-emblem{width:58px;height:58px;font-size:26px}
+/* Long workspace names keep their full heading, while the breadcrumb
+   remains a compact locator rather than repeating the title over many rows. */
+.team-page .team-crumb {
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:baseline;
+  gap:8px;
+  min-width:0;
+}
+.team-crumb > a {flex:0 0 auto;max-width:45%;}
+.team-crumb > span[aria-hidden] {flex:none;}
+.team-crumb .team-crumb-current {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.team-page .page-heading .team-titleline {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:start;
+  gap:14px;
+}
+.team-page .team-titleline > div {min-width:0;}
+.team-page .team-titleline h1 {overflow-wrap:anywhere;}
+@media(max-width:600px) {
+  .team-page .page-heading .team-titleline {gap:10px;}
+  .team-page .team-titleline .team-emblem {width:44px;height:44px;font-size:21px;}
+}
+
 .team-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(270px,1fr);gap:22px;align-items:start}
 .team-grid .panel{min-width:0}
 .team-grid .team-stack{display:grid;gap:16px;min-width:0}
@@ -78,15 +108,9 @@
 .team-page #team-activity-update:empty { display: none; }
 .team-page .team-list-error { padding: 10px 0 0; }
 .team-page .team-list-error p { margin: 0 0 8px; font-size: .84rem; color: #80502f; }
-.team-poll-card.activity-list-row { display: grid; grid-template-columns: auto minmax(0, 1fr) max-content auto; gap: 11px; padding: 14px 4px; align-items: center; border-radius: 8px; }
+/* The shared activity row stylesheet owns its responsive grid and status. */
 .team-poll-card.activity-list-row:hover { background: var(--surface-soft, #edf2f7); }
 .team-poll-card.activity-list-row:focus-visible { outline-offset: -3px; }
-.team-poll-card.activity-list-row:last-child { padding-bottom: 14px; }
-@media(max-width: 1100px) {
-  .team-poll-card.activity-list-row { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
-  .team-poll-card.activity-list-row .pill { grid-column: 2; justify-self: start; }
-  .team-poll-card.activity-list-row > .ico:last-child { display: none; }
-}
 @media(max-width: 660px) {
   .team-page .page-heading .team-actions { width: 100%; }
   .team-filter .tabs { width: 100%; }

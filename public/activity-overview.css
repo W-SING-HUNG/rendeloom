@@ -1,32 +1,89 @@
 /* Activity lists share the same deliberate, compact state and metadata treatment. */
-.activity-workbench .page-heading { margin-bottom: 24px; }
+/* The activity surface groups task search, scope, status, result count
+   and results. The same controls are present at every responsive width. */
+.activity-workbench .page-heading { margin-bottom: 22px; }
+.activity-workbench .page-heading > .btn { flex:0 0 auto; max-width:100%; align-self:center; }
 .activity-workbench .activity-summary {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
+  display:grid;
+  min-width:0;
+  background:var(--paper);
+  border:1px solid var(--border);
+  border-radius:14px;
 }
-.activity-workbench .activity-summary .list-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  border: 0;
-  padding-bottom: 0;
-  margin: 0 0 8px;
+.activity-workbench .activity-summary .list-tools.activity-filter-tools {
+  display:grid;
+  grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);
+  align-items:end;
+  gap:10px 14px;
+  padding:16px 18px 12px;
+  border:0;
+  margin:0;
 }
-.activity-workbench .activity-summary .list-tools label {
-  flex: 0 1 auto;
-  margin: 0;
+.activity-workbench .activity-summary .list-tools.activity-series-tools {
+  grid-template-columns:minmax(0,25rem) minmax(10rem,17rem);
 }
-.activity-summary .list-tools .activity-search {
-  flex: 1 1 11rem;
-  min-width: 0;
-  margin: 0;
+.activity-workbench .activity-filter-tools .activity-filter-field {
+  display:grid;
+  gap:5px;
+  min-width:0;
+  margin:0;
+  font-size:.8125rem;
+  line-height:1.35;
+  color:var(--muted);
+  font-weight:650;
 }
-.activity-summary .activity-search input {
-  width: 100%;
-  max-width: none;
+.activity-workbench .activity-filter-tools input,
+.activity-workbench .activity-filter-tools select {
+  width:100%;
+  min-width:0;
+  max-width:none;
+  margin:0;
+  font-size:16px;
+  min-height:44px;
+  border-radius:8px;
 }
+.activity-input-wrap { position:relative;display:block;min-width:0; }
+.activity-input-wrap > .ico {
+  position:absolute;inset-inline-start:12px;top:50%;
+  transform:translateY(-50%);color:var(--muted);pointer-events:none;
+}
+.activity-workbench .activity-input-wrap > input {padding-inline-start:38px;}
+.activity-workbench .activity-list-status,
+.activity-workbench .activity-filter-notice {
+  margin:0;
+  padding:2px 18px 10px;
+  font-size:.8125rem;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+  color:var(--muted);
+}
+.activity-workbench .activity-filter-notice[hidden] {display:none;}
+.activity-workbench .activity-summary > #list,
+.activity-workbench .activity-summary > #series-items {border-top:1px solid var(--border);}
+.activity-workbench .activity-summary .poll-list {
+  border:0;
+  border-radius:0 0 13px 13px;
+  background:transparent;
+}
+@media(min-width:760px) {
+  body.workbench .activity-workbench .page-heading {flex-wrap:nowrap;align-items:center;}
+  body.workbench .activity-workbench .page-heading > div:first-child {flex:1 1 auto;}
+}
+@media(max-width:660px) {
+  .activity-workbench .activity-summary .list-tools.activity-filter-tools {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:10px;
+    padding:12px;
+  }
+  .activity-filter-tools .activity-search {grid-column:1/-1;}
+  .activity-workbench .activity-summary .list-tools.activity-series-tools {
+    grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+  }
+  .activity-series-tools .activity-search {grid-column:auto;}
+  .activity-workbench .activity-list-status,
+  .activity-workbench .activity-filter-notice {padding-inline:12px;}
+}
+
 .activity-filters {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -75,57 +132,90 @@
   background: #d6e2ff;
   color: #183a9a;
 }
-.activity-list-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) max-content auto;
-  gap: 13px;
-  min-width: 0;
-  align-items: center;
-  padding: 16px 18px;
+/* Search results, series and team activities share one row. The status lives
+   next to its title, wrapping naturally only when the content requires it. */
+.activity-list-row,
+.team-poll-card.activity-list-row {
+  display:grid;
+  grid-template-columns:36px minmax(0,1fr) 16px;
+  gap:12px;
+  align-items:center;
+  min-width:0;
+  min-height:70px;
+  padding:14px 18px;
 }
-/* The grouped poll list clips its outer edge; keep the same complete
-   inset keyboard outline already used by the series and team lists. */
+.team-poll-card.activity-list-row {padding:14px 4px;}
+.activity-list-row > .tile-icon {
+  width:36px;
+  height:36px;
+  border-radius:10px;
+  align-self:start;
+  margin-top:1px;
+}
+.activity-list-row > .ico:last-child {
+  display:block;
+  color:var(--muted);
+  justify-self:end;
+}
 .poll-list .activity-list-row:focus-visible { outline-offset: -3px; }
-/* A keyboard history restoration is an actual focus, not a selected row.
-   Preserve the normal focus treatment when the UA loses that modality. */
+/* A restored keyboard focus is not a selected row. */
 main [data-list-keyboard-focus]:focus {
-  outline: 3px solid #bc760c;
-  outline-offset: 4px;
+  outline:3px solid #bc760c;
+  outline-offset:4px;
 }
-main .activity-list-row[data-list-keyboard-focus]:focus { outline-offset: -3px; }
-.activity-list-row .tile-main { min-width: 0; }
-.activity-list-row .tile-main strong {
-  overflow-wrap: anywhere;
-  font-size: 1rem;
-  font-weight: 720;
-  line-height: 1.4;
+main .activity-list-row[data-list-keyboard-focus]:focus { outline-offset:-3px; }
+.activity-list-row .tile-main {
+  display:block;
+  min-width:0;
+}
+.activity-row-heading {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px 12px;
+  min-width:0;
+}
+.activity-row-heading strong {
+  flex:1 1 auto;
+  min-width:0;
+  overflow-wrap:anywhere;
+  font-size:1rem;
+  font-weight:720;
+  color:var(--ink);
+  line-height:1.4;
 }
 .activity-list-row .activity-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: center;
-  line-height: 1.5;
-  margin-top: 5px;
-  color: var(--muted, #4c5c62);
-  font-size: .83rem;
+  display:flex;
+  flex-wrap:wrap;
+  gap:3px 12px;
+  align-items:baseline;
+  line-height:1.45;
+  margin-top:4px;
+  color:var(--muted);
+  font-size:.83rem;
+  font-variant-numeric:tabular-nums;
 }
 .activity-list-row .activity-meta span {
-  overflow-wrap: anywhere;
-  min-width: 0;
+  overflow-wrap:anywhere;
+  min-width:0;
 }
-.activity-list-row .activity-meta span + span::before {
-  content: "·";
-  margin-inline-end: 6px;
+.activity-list-row .activity-meta .activity-deadline { color:#304d8c; }
+.activity-list-row .activity-row-heading .pill {
+  flex:0 0 auto;
+  max-width:100%;
+  white-space:normal;
+  line-height:1.35;
 }
-.activity-list-row .activity-meta .activity-deadline { color: #304d8c; }
-.activity-list-row .pill.open,
-.activity-list-row .pill.closed,
-.activity-list-row .pill.final,
-.activity-list-row .pill.archived {
-  justify-self: end;
-  max-width: 100%;
-  white-space: normal;
+.activity-list-row .activity-row-heading .pill:before {flex-shrink:0;}
+@media(hover:hover) and (pointer:fine) {
+  .activity-list-row:hover .activity-row-heading strong {color:var(--blue-dark);}
+  .activity-list-row:hover > .ico:last-child {color:var(--blue);}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .activity-list-row {transition:background-color 150ms ease-out;}
+  .activity-list-row > .ico:last-child {transition:transform 150ms ease-out,color 150ms ease-out;}
+  .activity-list-row:hover > .ico:last-child {transform:translateX(2px);}
 }
 .activity-list-row .pill.closed { color: #694b16; background: #f8efd8; }
 .activity-list-row .pill.final { color: #2d653c; background: #e1f1e4; }
@@ -151,25 +241,33 @@ main .activity-list-row[data-list-keyboard-focus]:focus { outline-offset: -3px; 
 .activity-empty .activity-start-copy { min-width: 0; }
 .activity-empty h2 { font-size: clamp(1.5rem, 2.8vw, 2rem); line-height: 1.2; margin: 10px 0; }
 .activity-empty p { margin: 0 0 18px; color: var(--muted, #4c5c62); }
+/* A single surface and a light guide rail keep the onboarding sequence
+   readable; it does not need a stack of repeated cards. */
 .activity-empty .activity-start-steps {
-  display: grid;
-  gap: 11px;
-  padding: 18px;
-  border-radius: 14px;
-  background: #edf2fc;
-  min-width: 0;
+  display:grid;
+  margin:0;
+  padding:8px 18px;
+  border-radius:12px;
+  background:#edf2fc;
+  min-width:0;
 }
 .activity-start-steps div {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  min-width: 0;
-  padding: 12px;
-  background: #fff;
-  border-radius: 11px;
-  border: 1px solid #cdd9f3;
+  display:flex;
+  gap:12px;
+  align-items:center;
+  min-width:0;
+  padding:14px 0;
 }
-.activity-start-steps svg { flex-shrink: 0; color: #244fe4; }
+.activity-start-steps div + div {border-top:1px solid #d6e0f3;}
+.activity-start-steps svg {
+  flex-shrink:0;
+  color:#244fe4;
+  width:36px;
+  height:36px;
+  padding:7px;
+  border-radius:9px;
+  background:#fff;
+}
 .activity-start-steps span { display: block; min-width: 0; overflow-wrap: anywhere; }
 .activity-start-steps strong { display: block; font-size: .91rem; }
 .activity-start-steps small { color: var(--muted, #4c5c62); font-size: .83rem; line-height: 1.4; }
@@ -208,18 +306,29 @@ main .activity-list-row[data-list-keyboard-focus]:focus { outline-offset: -3px; 
 @media (max-width: 660px) {
   .activity-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .activity-filters button[data-filter="all"] { grid-column: 1/-1; }
-  .activity-workbench .activity-summary .list-tools label { flex: 1 1 100%; }
-  .activity-workbench .activity-summary .list-tools select { width: 100%; }
-  .activity-list-row {
-    padding: 13px;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    gap: 8px 10px;
+  .activity-list-row,
+  .team-poll-card.activity-list-row {
+    grid-template-columns:32px minmax(0,1fr) 16px;
+    gap:9px;
+    padding:12px;
   }
-  .activity-list-row .pill { grid-column: 2; justify-self: start; }
-  .activity-list-row > .ico:last-child { display: none; }
+  .team-poll-card.activity-list-row {padding-inline:4px;}
+  .activity-list-row > .tile-icon {width:32px;height:32px;border-radius:8px;}
+  .activity-row-heading {gap:4px 9px;}
+  .activity-list-row .activity-meta {gap:3px 9px;}
   .activity-empty .activity-start { grid-template-columns: minmax(0, 1fr); }
   .activity-empty-links { grid-template-columns: 1fr; }
+}
+@media(max-width:359px) {
+  .activity-workbench .activity-summary .list-tools.activity-series-tools {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  /* The entire row is still a link. Use the narrow layout for information,
+     not a redundant decorative chevron that steals a line of title text. */
+  .activity-list-row,.team-poll-card.activity-list-row {
+    grid-template-columns:32px minmax(0,1fr);
+  }
+  .activity-list-row > .ico:last-child {display:none;}
 }
 .response-progress {
   margin: 20px 0 10px;
@@ -269,37 +378,3 @@ main .activity-list-row[data-list-keyboard-focus]:focus { outline-offset: -3px; 
 }
 .recorded-response strong { font-size: 1rem; line-height: 1.4; }
 .recorded-response p { color: #315748; font-size: .9rem; line-height: 1.5; margin: 3px 0 0; }
-
-/* One toolbar, with search immediately available and explicit filter labels. */
-.activity-workbench .activity-summary .list-tools.activity-filter-tools {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 9px 12px;
-  align-items: end;
-  margin-bottom: 8px;
-}
-.activity-workbench .activity-summary .activity-filter-tools > label {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  margin: 0 !important;
-  font-size: .85rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-.activity-workbench .activity-summary .activity-filter-tools input,
-.activity-workbench .activity-summary .activity-filter-tools select {
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-  margin: 0 !important;
-  font-size: 16px;
-  min-height: 44px !important;
-  border-radius: 8px;
-}
-@media(max-width: 600px) {
-  .activity-workbench .activity-summary .list-tools.activity-filter-tools {
-    grid-template-columns: minmax(0,1fr);
-    gap: 9px;
-  }
-}

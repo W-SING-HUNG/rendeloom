@@ -82,6 +82,9 @@ export function detailsPayload(form, original) {
   }
   return { ...next, previous: detailValues(original) };
 }
+// Keep the chosen view for same-account history returns, never in a
+// share URL or on-disk account record. Page/order are public display settings.
+const resultViewMemory = new Map();
 export async function pollPage(id, valid = () => true) {
   const navigation=state.navigationDraft;
   const demo = id === null,
@@ -95,10 +98,32 @@ export async function pollPage(id, valid = () => true) {
   setViewScope();
   const original = demo ? current : null;
   const guestShareState = { compactOpen: false }, ballotHistory = {};
+  const resultPageSize = 8, resultKey = id || "demo", historyEntry = history.state?.rlEntry;
+  const audience = () => current.isOwner ? "organizer" : "participant";
+  const accountIdentity = () => state.identityKnown ? state.user?.id || null : undefined;
+  const storedView = resultViewMemory.get(historyEntry);
+  const sameContext = storedView?.key === resultKey && storedView.audience === audience() &&
+    storedView.account === accountIdentity() && storedView.epoch === state.accountEpoch;
+  const preference = history.state?.pollResults;
+  const storedResults = preference?.key === resultKey && preference.audience === audience() &&
+    (!storedView || sameContext) ? preference : null;
+  let resultPage = Number.isSafeInteger(storedResults?.page) && storedResults.page >= -1 ? storedResults.page : 0,
+    resultOrder = storedResults?.order === "time" ? "time" : "rank";
+  const rememberResults = () => {
+    if (!valid()) return;
+    history.replaceState({...history.state, pollResults:{key:resultKey,audience:audience(),page:resultPage,order:resultOrder}}, "", location.href);
+    if (historyEntry && accountIdentity() !== undefined) {
+      resultViewMemory.delete(historyEntry);
+      resultViewMemory.set(historyEntry,{key:resultKey,audience:audience(),account:accountIdentity(),epoch:state.accountEpoch,view:tab});
+      while (resultViewMemory.size > 24) resultViewMemory.delete(resultViewMemory.keys().next().value);
+    }
+  };
   if (demo) current = tallyDemo(original);
   let zone = TZ,
     tab =
-      current.isOwner || current.poll.status === "final" ? "results" : "vote",
+      current.poll.status === "final" ? "results" :
+      sameContext && (storedView.view === "vote" || storedView.view === "results") ? storedView.view :
+      current.isOwner ? "results" : "vote",
     draft = null,
     detailsDraft = null, answeredExpanded = false, profileExpanded = false, pastExpanded = false, candidateDraftStale = false,
     recoveredDraft=false, responseChangedNotice="";
@@ -215,7 +240,9 @@ export async function pollPage(id, valid = () => true) {
       final = p.status === "final";
     if (demo && locale() === "en") p = { ...p, title: "Weekend pottery get-together", description: "Four friends, one studio. Find an afternoon to make pottery and have tea together.", location: "Riverside Pottery Studio" };
     const guest = !demo && !host;
-    state.translateVote = guest || demo ? () => { capture(); draw(); } : null;
+    // Result browsing has no private form to re-enter. Translate in place so
+    // the current result range is not reset by a full document navigation.
+    state.translateVote = guest || demo || tab === "results" ? () => { capture(); draw(); } : null;
     if ((demo && final && tab === "vote") || (!host && tab === "host"))
       tab = "results";
     let chosen = p.slots.find((s) => s.id === p.finalSlotId),
@@ -366,16 +393,54 @@ export async function pollPage(id, valid = () => true) {
       );
     }
     function results() {
+      const pageCount = Math.max(1, Math.ceil(rows.length / resultPageSize));
+      if (pageCount === 1) { resultPage = 0; resultOrder = "rank"; }
+      if (!p.responseCount) resultOrder = "rank";
+      resultPage = Math.min(resultPage, pageCount - 1);
+      const showAll = resultPage === -1;
+      const rankOf = new Map(rows.map((row, index) => [row.slotId, index + 1]));
+      const ordered = resultOrder === "time" ? [...rows].sort((a,b) =>
+        Date.parse(a.slot.start) - Date.parse(b.slot.start) || rankOf.get(a.slotId) - rankOf.get(b.slotId)) : rows;
+      const start = showAll ? 0 : resultPage * resultPageSize, end = showAll ? rows.length : Math.min(rows.length, start + resultPageSize);
+      const paginated = pageCount > 1;
+      const range = showAll ? rlText("全部 " + ordered.length + " 项", "All " + ordered.length + " times") :
+        rlText("第 " + (start + 1) + "–" + end + " 项，共 " + ordered.length + " 项",
+          (start + 1) + "–" + end + " of " + ordered.length + " times");
+      const tools = paginated ? '<div class="poll-rank-tools"><p id="poll-rank-range" role="status" tabindex="-1">' +
+        esc(range) + '</p><div class="poll-rank-selects">' +
+        (p.responseCount ? '<select id="poll-rank-order" aria-label="' + esc(rlText("排序方式", "Sort by")) +
+        '"><option value="rank"' + (resultOrder === "rank" ? " selected" : "") + '>' +
+        rlText("优选排序", "Best fit") + '</option><option value="time"' + (resultOrder === "time" ? " selected" : "") + '>' +
+        rlText("时间顺序", "Date and time") + '</option></select>' : '') +
+        '<select id="poll-rank-page" aria-label="' + esc(rlText("查看范围", "Show times")) + '">' + Array.from({length:pageCount}, (_,i) => {
+          const from = i * resultPageSize + 1, to = Math.min(rows.length, (i + 1) * resultPageSize);
+          return '<option value="' + i + '"' + (i === resultPage ? ' selected' : '') + '>' +
+            esc(from + "–" + to + " / " + rows.length) + '</option>';
+        }).join("") + '<option value="-1"' + (showAll ? ' selected' : '') + '>' +
+        esc(rlText("全部 " + rows.length + " 项", "All " + rows.length)) + '</option></select></div></div>' : "";
+      const pagination = paginated && !showAll ? '<nav class="poll-rank-nav" aria-label="' + esc(rlText("候选时段分页", "Result pages")) + '">' +
+        '<button class="btn small quiet" type="button" id="poll-rank-prev"' + (resultPage === 0 ? ' disabled' : '') +
+        '>' + ic("back",16) + rlText("上一页", "Previous") + '</button><span>' +
+        esc(rlText("第 " + (resultPage + 1) + " / " + pageCount + " 页", "Page " + (resultPage + 1) + " of " + pageCount)) +
+        '</span><button class="btn small quiet" type="button" id="poll-rank-next"' + (resultPage === pageCount - 1 ? ' disabled' : '') +
+        '>' + rlText("下一页", "Next") + ic("right",16) + '</button></nav>' : "";
+      const recommendation = paginated && best && !final && p.responseCount ?
+        '<div class="poll-rank-best"><div><span>' +
+        esc(best.yes === p.responseCount ? rlText("所有人可参加", "Everyone available") : rlText("当前优选", "Best available")) +
+        '</span><strong>' + esc(day(best.slot.start,zone) + " · " + clock(best.slot.start,zone)) +
+        '</strong><small>' + esc(rlText(best.yes + " 人可以参加", best.yes + " available")) +
+        '</small></div><button type="button" class="btn quiet small" id="poll-rank-best">' +
+        rlText("查看时段", "View time") + ic("right",16) + '</button></div>' : "";
       return (
-        rlText('<section class="panel"><div class="panel-heading"><div><h2>时段汇总</h2><p>', "<section class=\"panel\"><div class=\"panel-heading\"><div><h2>Results</h2><p>") +
-        (p.responseCount
-          ? rlText("优先避开必要成员的冲突，再比较不方便和可以的人数。", "Times are ranked by conflicts for required attendees first, then the group's availability.")
-          : rlText("还没有人回应。把链接发给朋友，结果会出现在这里。", "No responses yet. Share the link with participants to collect their availability.")) +
-        "</p></div>" +
+        rlText('<section class="panel poll-rank-panel"><div class="panel-heading poll-rank-heading"><h2>时段汇总</h2>', "<section class=\"panel poll-rank-panel\"><div class=\"panel-heading poll-rank-heading\"><h2>Results</h2>") +
         (demo
           ? ""
           : rlText('<button class="btn quiet small" id="refresh">刷新</button>', "<button class=\"btn quiet small\" id=\"refresh\">Refresh</button>")) +
-        "</div>" +
+        "</div>" + recommendation + '<p class="poll-rank-guidance">' +
+        (p.responseCount
+          ? rlText("优先避开必要成员的冲突，再比较不方便和可以的人数。", "Times are ranked by conflicts for required attendees first, then the group's availability.")
+          : rlText("还没有人回应。把链接发给朋友，结果会出现在这里。", "No responses yet. Share the link with participants to collect their availability.")) +
+        "</p>" +
         (host && !demo && !final
           ? '<div class="candidate-result-actions">' + candidateAction(p) +
             (!best && p.responseCount ? '<p class="hint">' + esc(
@@ -386,13 +451,15 @@ export async function pollPage(id, valid = () => true) {
           '<button type="button" class="btn quiet small" id="review-new-times">' + esc(rlText("补充回应","Review new times")) + "</button>" :
           (!pendingSlots(p,mine).length ? recordedResponse({demo}) : "")) : "") +
         (!demo && mine ? '<div class="actions response-transfer-actions">'+transferAction(mine)+"</div>" : "") +
-        '<div class="rank-list">' +
-        rows
+        tools + '<div class="rank-list" aria-label="' + esc(rlText("候选时段", "Candidate times")) + '">' +
+        ordered.slice(start, end)
           .map(
             (r, i) =>
-              '<article class="rank-row"><div class="rank-index">' +
-              String(i + 1).padStart(2, "0") +
-              '</div><div class="rank-main"><div class="rank-title"><strong>' +
+              '<article class="rank-row" data-result-slot="' + esc(r.slotId) + '"><div class="rank-index" aria-label="' + esc(
+                resultOrder === "time" ? rlText("第 " + (start+i+1) + " 个时段", "Time " + (start+i+1)) :
+                  rlText("排名第 " + rankOf.get(r.slotId), "Rank " + rankOf.get(r.slotId))) +'">' +
+              String(start + i + 1).padStart(2, "0") +
+              '</div><div class="rank-main"><div class="rank-title"><strong id="poll-rank-slot-' + esc(r.slotId) + '">' +
               esc(day(r.slot.start, zone)) +
               " · " +
               esc(clock(r.slot.start, zone)) +
@@ -404,7 +471,8 @@ export async function pollPage(id, valid = () => true) {
                     ? rlText('<span class="tag">所有人可参加</span>', '<span class="tag">Everyone available</span>')
                     : rlText('<span class="tag">当前优选</span>', '<span class="tag">Best available</span>'))
                   : "") +
-              '</div><div class="stack" aria-hidden="true">' +
+              "</div>" +
+              (p.responseCount ? '<div class="stack" aria-hidden="true">' +
               [...Object.keys(val), "unanswered"]
                 .map(
                   (k) =>
@@ -429,21 +497,21 @@ export async function pollPage(id, valid = () => true) {
                   Number(r.requiredMaybe) +
                   rlText(" 人待定", " uncertain") +
                   (r.requiredUnanswered ? rlText("，", ", ") + Number(r.requiredUnanswered) + rlText(" 人未回应", " unanswered") : "") + "</p>"
-                : "") +
+                : "") : "") +
               "</div>" +
               (host && !final
                 ? !isFutureCandidate(p,r.slot)
                   ? rlText('<span class="pill">时间已过</span>', "<span class=\"pill\">Past time</span>")
                   : current.blockedSlots?.includes(r.slotId)
                     ? rlText('<span class="pill">已有安排</span>', "<span class=\"pill\">Already busy</span>")
-                    : '<button class="btn small quiet choose-final" data-slot="' +
+                    : '<button class="btn small quiet choose-final" aria-describedby="poll-rank-slot-' + esc(r.slotId) + '" data-slot="' +
                       esc(r.slotId) +
                       rlText('">定在此时</button>', "\">Confirm this time</button>")
                 : "") +
               "</article>",
           )
           .join("") +
-        "</div></section>"
+        "</div>" + pagination + "</section>"
       );
     }
     function management() {
@@ -535,6 +603,7 @@ export async function pollPage(id, valid = () => true) {
         "</section>",
       p.title,
     );
+    rememberResults();
     $("#check-invitation-account")?.addEventListener("click",e=>checkManagementAccount(e.currentTarget));
     if(!demo)bindResponseTransfer({base,route:"/p/"+encodeURIComponent(id),mine,event:p,valid,request:visitorRequest,
       getMine:()=>current.mine,refresh:reload,onSourceChanged:()=>restoreResponseStatus(mine?.id||null),
@@ -621,6 +690,29 @@ export async function pollPage(id, valid = () => true) {
       draw();
       $("#zone").focus({ preventScroll: true });
     };
+    $("#poll-rank-best")?.addEventListener("click", () => {
+      if (!best) return;
+      if (resultPage !== -1) {
+        const ordered = resultOrder === "time" ? [...rows].sort((a,b) => Date.parse(a.slot.start) - Date.parse(b.slot.start)) : rows;
+        resultPage = Math.floor(ordered.findIndex(row => row.slotId === best.slotId) / resultPageSize);
+      }
+      draw(); focusVisible($("#poll-rank-slot-" + CSS.escape(best.slotId)));
+    });
+    $("#poll-rank-order")?.addEventListener("change", event => {
+      resultOrder = event.currentTarget.value === "time" ? "time" : "rank";
+      resultPage = 0;
+      draw(); focusVisible($("#poll-rank-order"));
+    });
+    $("#poll-rank-page")?.addEventListener("change", event => {
+      resultPage = Number(event.currentTarget.value);
+      draw(); focusVisible($("#poll-rank-page"));
+    });
+    for (const [selector,delta] of [["#poll-rank-prev",-1],["#poll-rank-next",1]]) {
+      $(selector)?.addEventListener("click", () => {
+        resultPage += delta;
+        draw(); focusVisible($("#poll-rank-range"));
+      });
+    }
     const refresh = $("#refresh");
     if (refresh)
       refresh.onclick = async () => {

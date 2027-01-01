@@ -22,6 +22,12 @@ body:has(.identity-layout) .footer-row > div { width: 100%; margin: 0; justify-c
   border: 1px solid #7e8894; border-radius: 8px; color: #172836; font-size: 16px;
 }
 .auth-field input::placeholder {color:#646e79;}
+#authform[aria-busy="true"] .auth-field input[readonly] {
+  background-color: #edf1f5;
+}
+#authform[aria-busy="true"] .auth-submit:disabled {
+  background: #4b6178; color: #fff; opacity: 1; box-shadow: none; cursor: wait;
+}
 .auth-field .pw-toggle { inset-block-start: 1px; right: 1px; min-width: 44px; min-height: 44px; color: #4b5766; }
 .auth-field .pw { display: flow-root; }
 .auth-field .pw input:not([type="checkbox"]):not([type="radio"]) { margin-top:0; }

@@ -89,6 +89,27 @@ export function describeBookingSlots(slots, zone) {
   });
   return { commonOffset: offsets.size === 1 ? [...offsets][0] : "", options };
 }
+function checkedBookingSnapshot(booking, id) {
+  if (!booking || booking.id !== id || !["confirmed","cancelled"].includes(booking.status) ||
+      typeof booking.title !== "string" || typeof booking.typeId !== "string" ||
+      typeof booking.timezone !== "string" || !Number.isFinite(Date.parse(booking.start)) ||
+      !Number.isFinite(Date.parse(booking.end)) || Date.parse(booking.end)<=Date.parse(booking.start) ||
+      !Number.isSafeInteger(booking.sequence) || booking.sequence<0)
+    throw Error(rlText("暂时无法核对最新预约，请刷新重试。","Could not check the latest booking. Refresh to try again."));
+  return booking;
+}
+function checkedAvailabilityPage(data, bookingId = null) {
+  const date = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!data || !data.type || typeof data.timezone !== "string" ||
+      !date(data.from) || !date(data.firstDate) || !date(data.lastDate) ||
+      !Number.isInteger(data.days) || data.days < 1 || data.days > 14 ||
+      !Array.isArray(data.slots) || !data.slots.every(s => s && date(s.date) &&
+        Number.isFinite(Date.parse(s.start)) && Number.isFinite(Date.parse(s.end)) &&
+        Date.parse(s.end)>Date.parse(s.start)))
+    throw Error(rlText("未能获取完整的可用时间，请刷新重试。","Could not get the available times. Refresh to try again."));
+  if(bookingId)checkedBookingSnapshot(data.booking,bookingId);
+  return data;
+}
 export function preferredBookingDate(data) {
   const start = data?.from;
   if (!start) return null;
@@ -876,7 +897,7 @@ export async function renderBookingPage(id, valid = () => true) {
     chosen = pending?.start || "",
     selectedDate = null;
   let fields = { name: "", contact: "", note: "" };
-  let revision = 0, loadingWeek = false;
+  let revision = 0, loadingWeek = false, availabilityUnknown = false;
   let receiptChecking = false,
     removedReceipt = false;
   let selectingTime = false, choosingDate = true, aboutOpen = null;
@@ -893,6 +914,14 @@ export async function renderBookingPage(id, valid = () => true) {
   if (!valid()) return;
   selectedDate = preferredBookingDate(data);
   function slotView() {
+    if (availabilityUnknown)
+      return '<section class="panel booking-availability-recovery"><h2 id="booking-availability-title" tabindex="-1">' +
+        rlText("这个时间已不可约","This time is no longer available") + '</h2><p id="booking-availability-detail" role="status" aria-live="polite" aria-atomic="true">' +
+        (loadingWeek ? rlText("正在刷新可用时间…","Refreshing available times…") :
+          rlText("暂时无法获取最新时段。刷新后重新选择，已填写的资料会保留。",
+            "Could not load the latest times. Refresh to choose another time. Your details will be kept.")) +
+        '</p><div class="actions" aria-busy="' + String(loadingWeek) + '"><button class="btn primary" id="booking-refresh-availability" type="button"' +
+        (loadingWeek ? " disabled" : "") + '>' + rlText("刷新可用时间","Refresh availability") + '</button></div></section>';
     if (!data && removedReceipt)
       return (
         rlText(
@@ -1045,7 +1074,7 @@ export async function renderBookingPage(id, valid = () => true) {
               : "") +
             "</div>"
           : "") +
-        '</div></div><div class="booking-layout ' + bookingStage() + '">' +
+        '</div></div><div class="' + (availabilityUnknown ? "booking-availability-recovery" : "booking-layout " + bookingStage()) + '">' +
         (pending
           ? '<section class="panel"><div class="notice">' +
             ic("info") +
@@ -1054,7 +1083,7 @@ export async function renderBookingPage(id, valid = () => true) {
               '<span>Keep the original request reference. Check whether a booking exists without re-entering your details.</span></div><p>Checking only looks up existing records and won\'t create a booking.</p><button class="btn primary" type="button" id="check-receipt">Check for existing booking</button><p class="hint" id="receipt-status" role="status"></p></section>',
             )
           : slotView()) +
-        '<div class="booking-form-pane">' +
+        '<div class="booking-form-pane"'+(availabilityUnknown?' hidden':'')+'>' +
         (chosen
           ? guestForm(
               fields,
@@ -1082,6 +1111,7 @@ export async function renderBookingPage(id, valid = () => true) {
         if(changed&&aboutOpen)reveal($("p",about),{kind:"disclosure"});
       });
     }
+    $("#booking-refresh-availability")?.addEventListener("click", refreshAfterConflict);
     if (data && !pending && $("#times")) {
       const {commonOffset,options}=describeBookingSlots(data.slots.filter(s=>s.date===selectedDate),zone);
       mountTimePicker($("#times"),{options,zone,commonOffset,chosen,state:pickerState,slotAttribute:"data-time",
@@ -1250,39 +1280,7 @@ export async function renderBookingPage(id, valid = () => true) {
             clearPending(id);
             capture();
             if (e.code === "slot_unavailable") {
-              chosen = "";
-              try {
-                data = await api(
-                  base +
-                    "?from=" +
-                    encodeURIComponent(data?.from || selectedDate) +
-                    "&days=7",
-                );
-                if(!valid())return;
-                chosen = "";
-                const inRange = selectedDate && selectedDate >= data.from && selectedDate <= data.lastDate &&
-                  selectedDate < datePlus(data.from,Number(data.days));
-                choosingDate=!inRange;
-                if(!inRange) selectedDate=preferredBookingDate(data);
-                pickerState.groupKey="";
-                draw(choosingDate?"#booking-date-title":"#booking-time-title",true);
-                toast(
-                  rlText(
-                    "该时间已不可约，请重新选择。",
-                    "This time is no longer available. Choose another.",
-                  ),
-                );
-              } catch {
-                if(!valid())return;
-                choosingDate=true;
-                draw("#booking-date-title",true);
-                toast(
-                  rlText(
-                    "这个时间已不可约，请重新打开预约链接。",
-                    "This time is no longer available. Reopen the booking link.",
-                  ),
-                );
-              }
+              await refreshAfterConflict();
               return;
             }
             throw e;
@@ -1381,8 +1379,39 @@ export async function renderBookingPage(id, valid = () => true) {
       }
     }
   }
+  async function refreshAfterConflict() {
+    if (!valid() || loadingWeek || receiptChecking) return;
+    const from = data?.from || selectedDate, wanted = selectedDate;
+    const generation = ++revision;
+    // A confirmed rejection invalidates the last inventory snapshot. Keep
+    // the date and contact draft, but never present stale counts or choices.
+    availabilityUnknown=true;loadingWeek=true;choosingDate=true;
+    chosen="";selectingTime=false;pickerState.groupKey="";
+    if(data)data={...data,slots:[]};
+    draw("#booking-availability-title",true);
+    try {
+      const query = new URLSearchParams({days:"7"});
+      if (from) query.set("from",from);
+      const fresh = checkedAvailabilityPage(await api(base + "?" + query));
+      if(!valid() || generation!==revision)return;
+      data=fresh;availabilityUnknown=false;loadingWeek=false;
+      const inRange = wanted && wanted>=data.from && wanted<=data.lastDate &&
+        wanted<datePlus(data.from,Number(data.days));
+      selectedDate=inRange?wanted:preferredBookingDate(data);
+      choosingDate=!inRange;
+      draw(choosingDate?"#booking-date-title":"#booking-time-title",true);
+      toast(rlText("该时间已不可约，请重新选择。","This time is no longer available. Choose another."));
+    } catch {
+      if(!valid() || generation!==revision)return;
+      loadingWeek=false;
+      draw("#booking-refresh-availability",true);
+      toast(rlText("这个时间已不可约，请刷新可用时间。","This time is no longer available. Refresh availability."));
+    } finally {
+      if(generation===revision)loadingWeek=false;
+    }
+  }
   async function move(amount,directDate=null) {
-    if (busy()) return;
+    if (busy() || availabilityUnknown) return;
     const target = directDate||datePlus(data.from, amount),
       prior=data,
       bounded =
@@ -1770,6 +1799,26 @@ export async function renderBookingManage(id, valid = () => true) {
     return preferredBookingDate({ ...data, slots: movableSlots(data) });
   }
   function moveHTML() {
+    if (move.availabilityUnknown)
+      return '<section class="panel move-panel" id="move-panel"><div class="panel-heading"><div>' +
+        '<h2 id="move-title" tabindex="-1">'+rlText("刷新改期时间","Refresh rescheduling availability")+'</h2></div>' +
+        '<button type="button" class="icon-btn" id="close-move" aria-label="'+esc(rlText("关闭改期","Close rescheduling"))+'">'+ic("no")+'</button></div>' +
+        '<p role="status">'+esc(moveError)+'</p><p id="move-availability-detail" role="status" aria-live="polite" aria-atomic="true">'+rlText(
+          "最新预约和可用时间暂时无法读取，刷新后再选择新时段。",
+          "Could not load the latest booking and availability. Refresh before choosing a new time.")+
+        '</p><div class="actions"><button class="btn primary" type="button" id="reload-move">'+
+        rlText("刷新可用时间","Refresh availability")+'</button></div></section>';
+    if (move.outcomeUnknown) {
+      const target=movableSlots(move.data).find(s=>s.start===move.chosen);
+      return '<section class="panel move-panel" id="move-panel"><div class="panel-heading"><h2 id="move-outcome-title" tabindex="-1">'+
+        rlText("核对改期结果","Check rescheduling result")+'</h2><button type="button" class="icon-btn" id="close-move" aria-label="'+
+        esc(rlText("关闭改期","Close rescheduling"))+'">'+ic("no")+'</button></div><p id="move-outcome-detail" role="status" aria-live="polite" aria-atomic="true">'+
+        esc(moveError)+'</p>'+(target?'<div class="move-target"><span>'+rlText("请求的新时间","Requested new time")+'</span><strong>'+
+        esc(bookingRange(target.start,target.end,move.zone))+'</strong></div>':'')+
+        '<div class="actions"><button type="button" class="btn primary" id="reload-move">'+rlText("刷新预约与可用时间","Refresh booking and availability")+
+        '</button><button type="button" class="btn quiet" id="confirm-move"'+(target?'':' disabled')+'>'+
+        rlText("再次确认同一时段","Confirm the same time again")+'</button></div></section>';
+    }
     const data = move.data,
       dates = Array.from({ length: Number(data.days) }, (_, i) =>
         datePlus(data.from, i),
@@ -1867,6 +1916,7 @@ export async function renderBookingManage(id, valid = () => true) {
     if (!valid()) return;
     const b = booking,
       cancelled = b.status === "cancelled",
+      receiptUnknown=!!move?.requiresBookingCheck,
       flags = bookingActions(b, !!key);
     put(
       '<section class="wrap page narrow booking-receipt'+(move?" is-rescheduling":"")+'"><div class="crumb"><a href="' +
@@ -1874,14 +1924,13 @@ export async function renderBookingManage(id, valid = () => true) {
         '">' +
         (key ? rlText("首页", "Home") : rlText("预约记录", "Bookings")) +
         rlText(
-          '</a> / 预约详情</div><section class="panel receipt-panel"><span class="receipt-mark ',
-          '</a>  / Booking details</div><section class="panel receipt-panel"><span class="receipt-mark ',
+          '</a> / 预约详情</div><section class="panel receipt-panel">',
+          '</a>  / Booking details</div><section class="panel receipt-panel">',
         ) +
-        (cancelled ? "cancelled" : "") +
-        '">' +
-        ic(cancelled ? "no" : "check", 34) +
-        "</span>" +
+        (receiptUnknown ? "" : '<span class="receipt-mark ' +
+          (cancelled ? "cancelled" : "") + '">' + ic(cancelled ? "no" : "check", 34) + "</span>") +
         kicker(
+          receiptUnknown ? rlText("上次查看的预约","Last viewed booking") :
           cancelled
             ? rlText("预约已取消", "Booking cancelled")
             : flags.completed
@@ -1938,7 +1987,7 @@ export async function renderBookingManage(id, valid = () => true) {
                 "</strong></div>"
               : "")) +
         '</div><div class="actions"><button class="btn primary" type="button" id="download-booking"'+
-        (downloading?' aria-busy="true" aria-disabled="true"':'')+'>' +
+        (receiptUnknown?' disabled':downloading?' aria-busy="true" aria-disabled="true"':'')+'>' +
         ic("save") +
         " " +
         (cancelled
@@ -2009,7 +2058,7 @@ export async function renderBookingManage(id, valid = () => true) {
             ) +
             "</a></div>"
           : "") +
-        (flags.canErase
+        (flags.canErase && !receiptUnknown
           ? rlText(
               '<details class="panel danger"><summary>清除来宾资料</summary><p>永久清除这份预约中的来宾称呼、联系方式及留言。预约的非个人历史和日历记录将保留，原来宾的私人管理链接会失效。</p><button class="btn danger-btn" id="erase-guest">清除来宾资料</button></details>',
               '<details class="panel danger"><summary>Erase guest details</summary><p>Permanently erase the guest\'s name, contact and message. Non-personal history and the calendar record remain, but the guest\'s private management link stops working.</p><button class="btn danger-btn" id="erase-guest">Erase guest details</button></details>',
@@ -2021,7 +2070,7 @@ export async function renderBookingManage(id, valid = () => true) {
         : rlText("预约详情", "Booking details"),
     );
     $("#download-booking").onclick = async () => {
-      if(downloading||!valid())return;
+      if(downloading||receiptUnknown||!valid())return;
       downloading=true;
       const control=$("#download-booking");
       control.setAttribute("aria-busy","true");control.setAttribute("aria-disabled","true");
@@ -2114,7 +2163,11 @@ export async function renderBookingManage(id, valid = () => true) {
           changing = false;
         }
       };
-    if (move) {
+    if (move?.availabilityUnknown || move?.outcomeUnknown) {
+      $("#reload-move").onclick = () => loadMove(move.data.from,move.date,"#move-title",move.outcomeUnknown?"":moveError);
+      $("#close-move").onclick=closeMove;
+      if(move.outcomeUnknown)$("#confirm-move").onclick=confirmMove;
+    } else if (move) {
       const {commonOffset,options}=describeBookingSlots(movableSlots(move.data).filter(s=>s.date===move.date),move.zone);
       mountTimePicker($("#move-times"),{options,zone:move.zone,commonOffset,chosen:move.chosen,state:move.picker,slotAttribute:"data-move-slot",disabled:()=>changing,
         emptyTitle:rlText("这一天暂时没有其他可约时段","No other times available on this date"),
@@ -2134,12 +2187,7 @@ export async function renderBookingManage(id, valid = () => true) {
         if(changing)return;
         move.stage="time";draw('[data-move-slot="'+move.chosen+'"]');
       };
-      $("#close-move").onclick = () => {
-        if (changing) return;
-        move = null;
-        moveError = "";resetBookingDateJump(moveDateJump);
-        draw("#reschedule-booking");
-      };
+      $("#close-move").onclick=closeMove;
       $("#move-prev").onclick = () =>
         loadMove(
           datePlus(move.data.from, -Number(move.data.days)),
@@ -2177,86 +2225,7 @@ export async function renderBookingManage(id, valid = () => true) {
             draw(compactMove.matches?"#move-time-title":'[data-move-day="' + b.dataset.moveDay + '"]');
           }),
       );
-      $("#confirm-move").onclick = async () => {
-        if (changing || !move.chosen) return;
-        const slot = movableSlots(move.data).find(
-          (s) => s.start === move.chosen,
-        );
-        if (!slot) return;
-        const sequence = move.data.booking.sequence,
-          zone = move.zone;
-        if (
-          !(await confirmAction(
-            rlText("确认改期？", "Confirm reschedule?"),
-            rlText("新的预约时间：", "New booking time: ") +
-              bookingRange(slot.start, slot.end, zone) +
-              rlText(
-                "。只有新时段确认成功后才会释放原时间。",
-                ". The original time will only be released once the new time is confirmed.",
-              ),
-            rlText("确认改期", "Confirm reschedule"),
-          )) ||
-          !valid()
-        )
-          return;
-        changing = true;
-        setMoveBusy(true);
-        try {
-          const res = await api(
-            base + "/reschedule",
-            "POST",
-            movePayload(key, slot.start, sequence),
-          );
-          if (!valid()) return;
-          booking = res.booking;
-          move = null;
-          moveError = "";
-          draw("#download-booking");
-          reveal($(".receipt-mark"), { kind: "confirmation" });
-          toast(
-            rlText(
-              "预约已改期，请通知对方并重新下载日历",
-              "Booking rescheduled. Notify the other person and download the calendar again.",
-            ),
-          );
-        } catch (e) {
-          if (!valid() || removed(e)) return;
-          // A known rejection is safe to reload. An interrupted write stays uncertain:
-          // preserve the selected slot for a same-target retry or explicit refresh.
-          if (
-            e.code === "slot_unavailable" ||
-            e.code === "update_conflict" ||
-            e.code === "booking_not_movable"
-          ) {
-            const message =
-              e.code === "slot_unavailable"
-                ? rlText(
-                    "新时段已不可用，原预约未因本次操作而释放。",
-                    "The new time is unavailable. The original booking was not released.",
-                  )
-                : e.code === "update_conflict"
-                  ? rlText(
-                      "这份预约已在其他设备更新，请核对最新时间。",
-                      "This booking was updated on another device. Check the latest time.",
-                    )
-                  : e.message;
-            changing = false;
-            await loadMove(move?.data.from, move?.date, "#move-title", message);
-          } else {
-            moveError =
-              e.message +
-              rlText(
-                " 可刷新预约核对，或确认同一新时段。",
-                " Refresh to check the booking, or confirm the same new time again.",
-              );
-            changing=false;
-            draw("#confirm-move");
-          }
-        } finally {
-          changing = false;
-          setMoveBusy(false);
-        }
-      };
+      $("#confirm-move").onclick=confirmMove;
       $("#move-panel").addEventListener("focusin",event=>{
         if(compactMove.matches||!move)return;
         const stage=event.target.closest(".move-date-chooser")?"date":event.target.closest(".move-time-chooser")?"time":event.target.closest(".move-confirm-chooser")&&move.chosen?"confirm":move.stage;
@@ -2276,8 +2245,120 @@ export async function renderBookingManage(id, valid = () => true) {
     }
     if(focus){
       const field=$(focus);
-      if(compactMove.matches&&focus!=="#download-booking")focusVisible(field);
+      if(move?.availabilityUnknown || move?.outcomeUnknown || (compactMove.matches&&focus!=="#download-booking"))focusVisible(field);
       else field?.focus({preventScroll:focus!=="#move-title"});
+    }
+  }
+  async function closeMove() {
+    if(changing||!valid()||!move)return;
+    if(move.requiresBookingCheck){
+      changing=true;setMoveBusy(true);
+      try {
+        const latest=await loadBooking();
+        if(!valid())return;
+        booking=checkedBookingSnapshot(latest?.booking,id);
+      } catch(e) {
+        if(valid()&&!removed(e)){
+          toast(e.message);
+          changing=false;setMoveBusy(false);focusVisible($("#reload-move"));
+        }
+        return;
+      } finally {changing=false;setMoveBusy(false);}
+    }
+    if(!valid())return;
+    move=null;moveError="";resetBookingDateJump(moveDateJump);
+    draw(bookingActions(booking,!!key).canMove?"#reschedule-booking":"#download-booking");
+  }
+  async function confirmMove() {
+    if (!valid() || changing || !move?.chosen || move.availabilityUnknown) return;
+    const slot = movableSlots(move.data).find(
+      (s) => s.start === move.chosen,
+    );
+    if (!slot) return;
+    const sequence = move.data.booking.sequence,
+      zone = move.zone;
+    if (
+      !(await confirmAction(
+        rlText("确认改期？", "Confirm reschedule?"),
+        rlText("新的预约时间：", "New booking time: ") +
+          bookingRange(slot.start, slot.end, zone) +
+          rlText(
+            "。只有新时段确认成功后才会释放原时间。",
+            ". The original time will only be released once the new time is confirmed.",
+          ),
+        rlText("确认改期", "Confirm reschedule"),
+      )) ||
+      !valid()
+    )
+      return;
+    changing = true;
+    setMoveBusy(true);
+    try {
+      const res = await api(
+        base + "/reschedule",
+        "POST",
+        movePayload(key, slot.start, sequence),
+      );
+      if (!valid()) return;
+      const updated=checkedBookingSnapshot(res?.booking,id);
+      if(res.ok!==true || typeof res.changed!=="boolean" || updated.status!=="confirmed" ||
+        Date.parse(updated.start)!==Date.parse(slot.start) || updated.sequence<sequence)
+        throw Error(rlText("暂时无法核对改期结果。","Could not check the rescheduling result."));
+      booking = updated;
+      move = null;
+      moveError = "";
+      draw("#download-booking");
+      reveal($(".receipt-mark"), { kind: "confirmation" });
+      toast(
+        rlText(
+          "预约已改期，请通知对方并重新下载日历",
+          "Booking rescheduled. Notify the other person and download the calendar again.",
+        ),
+      );
+    } catch (e) {
+      if (!valid() || removed(e)) return;
+      // A known rejection is safe to reload. An interrupted write stays uncertain:
+      // preserve the selected slot for a same-target retry or explicit refresh.
+      if (
+        e.code === "slot_unavailable" ||
+        e.code === "update_conflict" ||
+        e.code === "booking_not_movable"
+      ) {
+        const message =
+          e.code === "slot_unavailable"
+            ? rlText(
+                "新时段已不可约，这次改期没有改变原预约。",
+                "The new time is no longer available. This rescheduling attempt did not change the original booking.",
+              )
+            : e.code === "update_conflict"
+              ? rlText(
+                  "这份预约已在其他设备更新，请核对最新时间。",
+                  "This booking was updated on another device. Check the latest time.",
+                )
+              : e.message;
+        // The rejected selection cannot remain actionable if refreshing
+        // fails. Do not reuse any dates or slots from that old snapshot.
+        const from=move.data.from, wanted=move.date;
+        move={...move,data:{...move.data,slots:[]},chosen:"",stage:"time",availabilityUnknown:true,
+          requiresBookingCheck:e.code!=="slot_unavailable",outcomeUnknown:false};
+        moveError=message;
+        changing = false;
+        draw("#move-title");
+        await loadMove(from,wanted,"#move-title",message);
+      } else {
+        move.outcomeUnknown=true;move.requiresBookingCheck=true;
+        moveError =
+          e.message +
+          rlText(
+            " 可刷新预约核对，或确认同一新时段。",
+            " Refresh to check the booking, or confirm the same new time again.",
+          );
+        changing=false;
+        draw("#move-outcome-title");
+      }
+    } finally {
+      changing = false;
+      setMoveBusy(false);
     }
   }
   function removed(e) {
@@ -2292,7 +2373,10 @@ export async function renderBookingManage(id, valid = () => true) {
     if (!valid()) return;
     const panel = $("#move-panel");
     if (panel) {
-      panel.setAttribute("aria-busy", String(active));
+      // Keep the recovery status outside its busy control group so assistive
+      // technology can announce the pending read rather than waiting for it.
+      const busyRegion=move?.availabilityUnknown||move?.outcomeUnknown?$(".actions",panel):panel;
+      busyRegion?.setAttribute("aria-busy", String(active));
       if (active) {
         for (const b of $$("button,select,input", panel)) {
           b.dataset.priorDisabled = b.disabled ? "1" : "0";
@@ -2305,6 +2389,12 @@ export async function renderBookingManage(id, valid = () => true) {
         }
       }
     }
+    const status=$("#move-availability-detail");
+    if(status)status.textContent=active?rlText("正在刷新预约和可用时间…","Refreshing booking and availability…"):rlText(
+      "最新预约和可用时间暂时无法读取，刷新后再选择新时段。",
+      "Could not load the latest booking and availability. Refresh before choosing a new time.");
+    const outcomeStatus=$("#move-outcome-detail");
+    if(outcomeStatus)outcomeStatus.textContent=active?rlText("正在核对改期结果…","Checking the rescheduling result…"):moveError;
     const open = $("#reschedule-booking");
     if (open) open.disabled = active;
   }
@@ -2322,8 +2412,9 @@ export async function renderBookingManage(id, valid = () => true) {
     const query = { ...accessBody, days: 7 };
     if (from) query.from = from;
     try {
-      const data = await api(base + "/options", "POST", query);
+      const result = await api(base + "/options", "POST", query);
       if (!valid()) return;
+      const data=move?.availabilityUnknown||move?.outcomeUnknown?checkedAvailabilityPage(result,id):result;
       booking = data.booking;
       const dates = Array.from({ length: Number(data.days) }, (_, i) =>
         datePlus(data.from, i),
@@ -2344,16 +2435,30 @@ export async function renderBookingManage(id, valid = () => true) {
     } catch (e) {
       if (!valid() || removed(e)) return;
       if (e.code === "booking_not_movable") {
+        // The first options request can itself reveal that a previously
+        // confirmed receipt is outdated. Even with no open picker yet, hide
+        // the obsolete actions until the actual current booking is received.
+        move={...move,data:{...move?.data,slots:[]},zone:priorZone,date:wanted||move?.date||null,
+          chosen:"",stage:"time",availabilityUnknown:true,requiresBookingCheck:true,outcomeUnknown:false};
+        moveError=e.message;
+        draw("#move-title");
+        setMoveBusy(true);
         try {
-          booking = (await loadBooking()).booking;
-          move = null;
+          const latest=await loadBooking();
+          if(!valid())return;
+          booking = checkedBookingSnapshot(latest?.booking,id);
+          move = null;moveError="";
           draw("#download-booking");
           toast(e.message);
         } catch (err) {
-          if (!removed(err)) toast(err.message);
+          if (!valid() || removed(err))return;
+          if(move?.availabilityUnknown){changing=false;draw("#reload-move");}
+          toast(err.message);
         }
       } else if (move) {
         if(direct)moveDateJump.notice=rlText("暂时无法加载该日期。请重试。","Could not load this date. Try again.");
+        else if(move.outcomeUnknown)moveError=rlText("暂时无法核对改期结果。可再次刷新，或确认同一新时段。",
+          "Could not check the rescheduling result. Refresh again, or confirm the same new time.");
         else moveError = message || e.message;
         changing=false;
         draw(direct?"#move-specific-date":"#reload-move");

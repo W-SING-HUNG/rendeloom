@@ -110,7 +110,7 @@ def run(browser,origin,size,lang):
             authorized=helper["send"](owner,origin,"/api/"+kind,method="GET")[kind]
             assert sorted(item["title"] for item in authorized)==["Café studies","Plain study"]
             p.goto(origin+route+"?lang="+lang,wait_until="networkidle")
-            titles=p.locator(".activity-list-row .tile-main > strong")
+            titles=p.locator(".activity-list-row .tile-main > .activity-row-heading > strong")
             expect(titles).to_have_count(2)
             field=p.locator(selector)
             count_before=len(reads)

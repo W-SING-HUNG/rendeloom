@@ -169,6 +169,7 @@ export function wallToISO(date, time, zone) {
 }
 const paths = {
   menu: "M4 6h16M4 12h16M4 18h16",
+  search: "M16.5 16.5 21 21M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z",
   chevronDown: "m6 9 6 6 6-6",
   bell: "M18 8a6 6 0 0 0-12 0v5l-2 3h16l-2-3V8Zm-8 11a2 2 0 0 0 4 0",
   arrow: "M4 12h15m-6-6 6 6-6 6",
@@ -686,7 +687,7 @@ export function formError(f, s) {
     }
   }
 }
-export function bindForm(f, fn, { submitDisabled = () => false } = {}) {
+export function bindForm(f, fn, { submitDisabled = () => false, pendingText } = {}) {
   // Keep the live status outside the busy form so assistive technology can
   // receive updates while form descendants are temporarily unavailable.
   const status = document.createElement("span");
@@ -704,7 +705,7 @@ export function bindForm(f, fn, { submitDisabled = () => false } = {}) {
       nodes = b ? [...b.childNodes] : [];
     const originalFocus=document.activeElement;
     f.setAttribute("aria-busy", "true");
-    const saving = t("正在保存…", "Saving…");
+    const saving = pendingText ?? t("正在保存…", "Saving…");
     status.textContent = saving;
     if (b) {
       b.disabled = true;
@@ -759,6 +760,7 @@ export async function copy(text) {
     $("input", d).select();
   }
 }
+let confirmationDetailSerial = 0;
 export async function confirmAction(
   title,
   detail,
@@ -771,10 +773,16 @@ export async function confirmAction(
     // This prompt contains no editable entries; cancellation is always safe.
     d.dataset.confirmCancelSafe="";
     d.setAttribute("aria-label", title);
+    // The concise consequence belongs to this specific dialog. A unique
+    // reference works even if another confirmation is already open.
+    let detailId;
+    do {detailId="rl-confirm-detail-"+ ++confirmationDetailSerial;}
+    while(document.getElementById(detailId));
+    if(String(detail??"").trim())d.setAttribute("aria-describedby",detailId);
     d.innerHTML =
       '<form method="dialog"><h2>' +
       esc(title) +
-      "</h2><p>" +
+      '</h2><p id="'+detailId+'">' +
       esc(detail) +
       '</p><div class="actions"><button class="btn quiet" value="cancel" autofocus>' +
       esc(cancel) +

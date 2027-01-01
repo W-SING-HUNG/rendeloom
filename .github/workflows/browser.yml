@@ -30,6 +30,8 @@ jobs:
           python scripts/check-booking-list-feedback.py
           python scripts/check-booking-admin.py
           python scripts/check-booking-report.py
+      - name: Verify private busy block removal and status recovery
+        run: python scripts/check-busy-removal.py
       - name: Run the responsive matrix
         run: python scripts/check-viewport.py
       - name: Run the bilingual user journey matrix
@@ -69,6 +71,8 @@ jobs:
         run: python scripts/check-workspace-activity.py
       - name: Run delayed appointment feedback and safe recovery regressions
         run: python scripts/check-booking-feedback.py
+      - name: Verify booking and rescheduling conflict recovery
+        run: python scripts/check-booking-conflict-recovery.py
       - name: Run complete mobile task, disclosure, and navigation regressions
         run: python scripts/check-mobile-flow.py
       - name: Run independent three-state ballot matrix regressions
@@ -78,6 +82,8 @@ jobs:
           python scripts/check-vote-language.py
       - name: Verify inbox filters, unread updates and reading position
         run: python scripts/check-inbox-triage.py
+      - name: Verify complete poll-result browsing, ranking and confirmation
+        run: python scripts/check-poll-result-pagination.py
       - name: Verify in-app pending form history and language recovery
         run: python scripts/check-navigation-drafts.py
       - name: Verify private response transfers and stale device protection

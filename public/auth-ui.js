@@ -190,6 +190,8 @@ export function authPage(mode,valid=()=>true) {
   const altLink = login ? pathLink("/register",t("创建账户","Create an account")) :
     pathLink("/login",rec ? t("返回登录","Back to sign in") : t("登录","Sign in"));
   const submit = reg ? t("创建账户","Create account") : rec ? t("更新密码","Update password") : t("登录","Sign in");
+  const pendingText = reg ? t("正在创建账户…","Creating account…") :
+    rec ? t("正在更新密码…","Updating password…") : t("正在登录…","Signing in…");
   const terms = `<p class="auth-terms">${t("创建账户即表示同意", "By creating an account, you agree to the")} <a href="${localizedLink("/terms")}">${t("使用条款","Terms")}</a> ${t("和","and")} <a href="${localizedLink("/privacy")}">${t("隐私政策","Privacy Policy")}</a>${t("。",".")}</p>`;
   put(`<section class="identity-layout" aria-labelledby="auth-title"><div class="identity-form">
     <header><h1 id="auth-title">${title}</h1><p>${desc}</p></header>
@@ -203,14 +205,32 @@ export function authPage(mode,valid=()=>true) {
     <p class="auth-alternate">${alternate} ${altLink}</p>
     </div>${meetingPrint()}</section>`, title);
   bindPw();
-  bindForm($("#authform"), async (fd) => {
+  const form = $("#authform");
+  bindForm(form, async (fd) => {
     const o = Object.fromEntries(fd);
     if (reg || rec) checkLength(o.password);
-    await withSessionMutation(valid,async()=>{
-      const res = await api("/api/auth/" + mode, "POST", o);
-      await completeAuth(res,valid);
-    });
-  });
+    // Keep the visible credentials aligned with the submitted values until
+    // the result is known. Unlike disabled inputs, read-only text fields
+    // retain keyboard focus, selection and the password visibility control.
+    const fields = $$("input[name]", form).filter(input => Object.hasOwn(o, input.name))
+      .map(input => ({input, readOnly: input.readOnly}));
+    for (const {input} of fields) input.readOnly = true;
+    try {
+      await withSessionMutation(valid,async()=>{
+        const res = await api("/api/auth/" + mode, "POST", o);
+        await completeAuth(res,valid);
+      });
+    } finally {
+      // A browser or password manager may set a value programmatically even
+      // while the native field is read-only. If this is still the same form,
+      // show the submitted values when reporting its result.
+      for (const {input, readOnly} of fields) {
+        if (valid() && form.isConnected && input.value !== o[input.name])
+          input.value = o[input.name];
+        input.readOnly = readOnly;
+      }
+    }
+  }, {pendingText});
 }
 export async function accountPage(valid = () => true) {
   const account=state.user?.id, api=accountApi(valid,account,{lateWrites:true}),

@@ -1,5 +1,25 @@
 # 版本说明 / Release notes
 
+## 1.24.0
+
+- 「我的邀约」「系列」和团队活动使用统一的列表层级、状态、搜索与筛选界面，在手机和平板上减少重复信息占用的空间。
+- 候选时段较多的单次邀约可按照推荐或日期浏览结果、直接跳转查看推荐时间，也可切换为全部时段。排序依据、全部回应与定时操作保持不变。
+- 移除私人忙时段后更新当前列表并恢复可操作的键盘焦点。网络中断时可核对实际移除状态；已确认的移除不会因为额外一次读取失败而退回旧显示。
+- 简短的操作确认对话框将标题和说明关联，便于通过辅助技术理解操作内容。
+- 预约和改期遇到已占用时段时，先刷新实际可用时间再选择；暂时断网时不会将旧时段显示为可约，保留已经填写的资料。
+- 登录、创建账户和找回密码提交期间保留实际发送的字段内容，显示相应等待状态；失败后可继续编辑并重试。
+- 自托管 Node 服务对公开 JavaScript 与 CSS 支持 Brotli 和 gzip 协商，以减少首次访问的传输体积。API、HTML 和下载归档不通过此机制压缩。从 1.23.0 升级无需数据库迁移。
+
+### English
+
+- Group-poll, series and team activity lists use a consistent hierarchy, status vocabulary, search and filter controls, with less repeated space on phones and tablets.
+- Browse large poll results by recommendation or date, jump to the recommended time, or choose to see all candidates. Ranking rules, complete responses and finalization are unchanged.
+- Removing a private busy block updates the list and returns keyboard focus to a useful action. If a connection is interrupted, the current removal status can be checked before retrying.
+- Simple confirmation dialogs associate their accessible name and description, improving context for assistive technology.
+- Booking and rescheduling conflicts refresh availability before another time can be selected. An interrupted connection cannot offer an outdated slot as available, and entered details are retained.
+- Sign-in, registration and account recovery keep the submitted values visible while the request is pending, display an operation-specific status and restore editing after failure.
+- The self-hosted Node adapter negotiates Brotli and gzip for public JavaScript and CSS to reduce initial transfer size. APIs, HTML and downloadable archives are not compressed by this mechanism. No database migration is needed when upgrading from 1.23.0.
+
 ## 1.23.0
 
 - 预约链接、个人日程与日历导出共用同一套时区规则。以哈瓦那为例，2027 年 1 月 15 日当地上午 9 点的预约对应 UTC 13:00，在上海显示为晚上 9 点。已确认预约的实际时刻不变。[时区数据和维护方法](TIME-ZONES.md)

@@ -66,10 +66,17 @@ def scenario(browser,origin,size,lang,motion,transition_zone=None):
         send(owner,origin,"/api/availability",{**first,"timezone":zone,"weekly":weekly,"exceptions":exceptions},"PUT")
         typ=send(owner,origin,"/api/appointment-types",{"title":"Tea tasting" if lang=="en" else "茶艺体验","description":"","duration":30,"step":30,"bufferBefore":0,"bufferAfter":0,"minNotice":0,"horizonDays":180,"dailyLimit":0,"active":True},"POST")["type"]["id"]
         base="/api/book/"+typ;slots=send(owner,origin,base)["slots"];assert slots
+        # This flow tests the date picker of an existing future booking,
+        # not the transition when rescheduling correctly closes at its start.
+        # Use an actual offered time with room for all three browser passes.
+        future_after=datetime.now(timezone.utc)+timedelta(hours=1)
+        slot=next((s for s in slots if datetime.fromisoformat(s["start"].replace("Z","+00:00"))>=future_after),None)
+        assert slot is not None,("No offered future slot for the focus fixture",future_after.isoformat())
         key="1"*64
-        receipt=send(guest,origin,base,{"start":slots[0]["start"],"name":"Alex","contact":"alex@example.invalid","note":"","key":key},"POST")
+        receipt=send(guest,origin,base,{"start":slot["start"],"name":"Alex","contact":"alex@example.invalid","note":"","key":key},"POST")
         bid=receipt["booking"]["id"];manage="/api/bookings/"+bid
         original=send(owner,origin,manage)["booking"]
+        assert original["status"]=="confirmed" and original["start"]==slot["start"]
         for mode,context,path,prefix,attribute,nextid in (
             ("book",guest,"/book/"+typ,"booking","data-day","#week-next"),
             ("guest",guest,receipt["managePath"].split("#")[0],"move","data-move-day","#move-next"),
@@ -78,7 +85,11 @@ def scenario(browser,origin,size,lang,motion,transition_zone=None):
             p.on("request",lambda r:calls.append((r.method,r.url,r.post_data_json if r.method=="POST" else None,r.headers.get("x-rl-expected-account"))) if "/api/book" in r.url else None)
             p.on("pageerror",lambda e:errors.append(str(e)))
             p.goto(origin+path+"?lang="+lang+("#key="+key if mode=="guest" else ""),wait_until="networkidle")
-            if mode!="book":p.locator("#reschedule-booking").click();expect(p.locator("#move-date-toggle")).to_be_visible()
+            if mode!="book":
+                fixture_now=datetime.now(timezone.utc)
+                assert datetime.fromisoformat(original["start"].replace("Z","+00:00"))>fixture_now,(
+                    "The fixture booking started during the date-focus scenario",mode,original["start"],fixture_now.isoformat())
+                p.locator("#reschedule-booking").click();expect(p.locator("#move-date-toggle")).to_be_visible()
             if transition:
                 day,spring=transition;target=(day-timedelta(days=4)).isoformat()
                 p.locator("#"+prefix+"-date-toggle").click()

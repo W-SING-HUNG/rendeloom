@@ -47,6 +47,12 @@ Replace the example domain. Test registration and guest voting through **the fin
 
 The local service uses the connected peer’s IP by default. To keep different visitors in separate rate-limit buckets behind a proxy, configure the proxy to **overwrite** `X-Real-IP` with the client’s address (as in the direct Caddy example above), restrict access to the application port, and set `TRUSTED_PROXY_IP` to that proxy’s exact address **as seen by Node**. For Caddy and Node on the same host without containers, this may be `127.0.0.1`; with containers the peer may be a separate bridge address. Never guess or trust a shared subnet. Only a request from that exact peer with one valid IP is accepted as forwarded. All other requests use the socket address. `Forwarded` and `X-Forwarded-For` are not used. If a CDN sits in front of the proxy, configure the proxy's trusted ingress separately so it normalizes the actual visitor IP.
 
+### Static asset compression
+
+The self-hosted Node server negotiates Brotli or gzip for public JavaScript and CSS (normally from 1 KiB) using the browser's `Accept-Encoding`. Responses retain their weak source validator and vary by the requested encoding. Smaller assets normally remain uncompressed. Private application responses, HTML and downloadable archives are not compressed by this adapter. The Worker adapter is unchanged.
+
+A reverse proxy can retain its own static delivery and caching policy, but must preserve content-coding and `Vary` metadata. Do not recompress already encoded responses or ZIP files. Streaming compression trades some server CPU time for fewer transferred bytes.
+
 ## Back up, upgrade and restore SQLite
 
 Keep the data directory private and on the same host as the SQLite process. Do not mount a shared network filesystem or point several containers at a single SQLite file.
@@ -124,7 +130,7 @@ npm run release:source
 npm run build
 ```
 
-The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.23.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0, 1.13.0, 1.14.0, 1.15.0, 1.16.0, 1.17.0, 1.18.0, 1.19.0, 1.19.1, 1.20.0, 1.21.0, 1.22.0 and 1.22.1, keep all twenty-two original distributions available:
+The product links each source ZIP to its own SHA-256 manifest (for example, `/downloads/SHA256SUMS-1.24.0.txt`). On a fresh self-hosted install, the current distribution is generated locally. To upgrade a site that has also published 1.6.0, 1.6.1, 1.7.0, 1.7.1, 1.7.2, 1.8.0, 1.9.0, 1.10.0, 1.11.0, 1.12.0, 1.13.0, 1.14.0, 1.15.0, 1.16.0, 1.17.0, 1.18.0, 1.19.0, 1.19.1, 1.20.0, 1.21.0, 1.22.0, 1.22.1 and 1.23.0, keep all twenty-three original distributions available:
 
 ```sh
 RENDELOOM_LEGACY_160=/path/to/rendeloom-1.6.0.zip \
@@ -148,7 +154,8 @@ RENDELOOM_LEGACY_1191=/path/to/rendeloom-1.19.1.zip \
 RENDELOOM_LEGACY_1200=/path/to/rendeloom-1.20.0.zip \
 RENDELOOM_LEGACY_1210=/path/to/rendeloom-1.21.0.zip \
 RENDELOOM_LEGACY_1220=/path/to/rendeloom-1.22.0.zip \
-RENDELOOM_LEGACY_1221=/path/to/rendeloom-1.22.1.zip npm run release:source
+RENDELOOM_LEGACY_1221=/path/to/rendeloom-1.22.1.zip \
+RENDELOOM_LEGACY_1230=/path/to/rendeloom-1.23.0.zip npm run release:source
 npm run build
 ```
 
@@ -158,7 +165,7 @@ Each supplied file must match its published digest. Subsequent builds in the sam
 
 ### Updating an existing installation
 
-Versions 1.10.0 through 1.23.0 introduce no new database migration; installations already on 1.9.0 keep the existing schema. Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
+Versions 1.10.0 through 1.24.0 introduce no new database migration; installations already on 1.9.0 keep the existing schema. Version 1.9.0 adds two response transfer tables with short-lived, digest-only credentials. It does not replace existing invitations, recorded responses, identities, permissions or calendar records. If upgrading from 1.7.2, version 1.8.0's candidate revision columns and withdrawal histories are also installed, starting at revision 1 with an empty history. SQLite applies the outstanding numbered migrations under a single write transaction.
 
 1. Verify a private backup using the previous release. For SQLite, run the upgrade preflight from the target release; a complete older schema reports the exact remaining migrations, whereas a rejected database must not be upgraded. In staging, start the new release on a separate copy and check its preflight, health, existing invitations, permissions, responses and calendar downloads. Exercise candidate editing and response transfer.
 2. Put the live installation into maintenance mode: stop the service or block all requests, including reads that can refresh sessions or other state. Take and verify a new snapshot at the maintenance boundary, keeping the original release and data snapshot available. Run the target SQLite preflight against that snapshot and compare the result to the successfully rehearsed schema. For managed D1, first establish an authorized complete backup and an independently verified recovery procedure; a Worker version rollback alone does not restore database state.

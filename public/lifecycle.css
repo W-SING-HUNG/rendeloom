@@ -364,3 +364,42 @@
   .zp-cards .zp-rule-summary{grid-area:3/1/4/3}
   .zp-discovery{padding:10px}
 }
+
+/* Compact poll results: the same candidate detail, with bounded pages. */
+.poll-rank-panel .poll-rank-heading{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:nowrap;margin:0}
+.poll-rank-panel .poll-rank-heading h2{margin:0;min-width:0}
+.poll-rank-panel .poll-rank-heading .btn{min-height:44px;flex-shrink:0}
+.poll-rank-panel .poll-rank-guidance{margin:.6rem 0 .9rem;color:var(--muted)}
+.poll-rank-panel .poll-rank-tools{display:flex;align-items:center;justify-content:space-between;gap:.8rem 1rem;flex-wrap:wrap;padding:.45rem 0 .8rem}
+.poll-rank-panel .poll-rank-tools>p{margin:0;color:var(--muted);font-size:.9rem}
+.poll-rank-panel .poll-rank-selects{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.poll-rank-panel .poll-rank-selects select{min-height:44px;max-width:100%;width:auto;margin:0;font-size:.875rem}
+.poll-rank-panel .poll-rank-best{display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:var(--pale);border-radius:10px;padding:.75rem 1rem;margin:.75rem 0}
+.poll-rank-panel .poll-rank-best>div{display:grid;gap:.2rem;min-width:0}
+.poll-rank-panel .poll-rank-best span,.poll-rank-panel .poll-rank-best small{color:var(--muted);font-size:.78rem}
+.poll-rank-panel .poll-rank-best strong{font-size:.96rem}.poll-rank-panel .poll-rank-best .btn{min-height:44px;flex-shrink:0;white-space:normal;max-width:110px;text-align:center}
+.poll-rank-panel .poll-rank-nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:1rem 0 0;border-top:1px solid var(--border)}
+.poll-rank-panel .poll-rank-nav>span{font-size:.85rem;color:var(--muted);white-space:nowrap}
+.poll-rank-panel .poll-rank-nav .btn{min-height:44px;white-space:nowrap}
+.poll-rank-panel .rank-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.6rem;align-items:center;padding:.8rem 0}
+.poll-rank-panel .rank-index{align-self:center;margin:0}
+.poll-rank-panel .rank-main{min-width:0}
+.poll-rank-panel .rank-title{gap:.35rem .6rem}
+.poll-rank-panel .rank-row>.btn{margin:0;justify-self:end;min-height:44px;white-space:normal;max-width:128px;text-align:center}
+.poll-rank-panel .rank-row>.pill{justify-self:end;align-self:center}
+.poll-rank-panel .stack{margin:.4rem 0 .3rem}
+@media(max-width:520px){
+ .poll-rank-panel .poll-rank-tools{gap:.35rem .55rem}
+ .poll-rank-panel .poll-rank-selects{flex:1 0 auto;justify-content:flex-end;gap:.35rem}
+ .poll-rank-panel .poll-rank-selects select{flex:0 1 auto;max-width:100%;min-width:0}
+ .poll-rank-panel .rank-row{gap:.35rem;padding:.65rem 0}
+ .poll-rank-panel .rank-main{display:contents}
+ .poll-rank-panel .rank-index{grid-column:1;grid-row:1}
+ .poll-rank-panel .rank-title{grid-column:2;grid-row:1;font-size:.9rem}
+ .poll-rank-panel .rank-row:not(:has(>.btn,>.pill)) .rank-title{grid-column:2/-1}
+ .poll-rank-panel .rank-row>.btn,.poll-rank-panel .rank-row>.pill{grid-column:3;grid-row:1;max-width:100px;padding-inline:8px}
+ .poll-rank-panel .stack{grid-column:2/-1;grid-row:2;width:100%;max-width:none;margin:0}
+ .poll-rank-panel .counts{grid-column:2/-1;grid-row:3;gap:.2rem .5rem}
+ .poll-rank-panel .rank-main>.hint{grid-column:2/-1;grid-row:4;margin:0}
+ .poll-rank-panel .poll-rank-nav .btn{padding-inline:.55rem}
+}

@@ -27,6 +27,79 @@ def visible_focus(p,loc):
 def stable(p):
  expect(p.locator("main")).to_have_attribute("aria-busy","false")
  assert p.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
+def verify_activity_surface(p,kind):
+ # The browser, not a stylesheet inspection, decides whether the visible
+ # toolbar and rows still work as one surface. Include keyboard order and
+ # the increased text spacing values in WCAG 1.4.12.
+ ids,selector=locators(p,kind)
+ shell=p.locator(".activity-workbench .activity-summary")
+ expect(shell).to_be_visible()
+ rows=p.locator(selector);assert rows.count()>0
+ controls=[p.locator(i) for i in ids]
+ for control in controls:
+  assert control.evaluate("e=>e.labels.length===1&&e.getBoundingClientRect().height>=44")
+ for i,control in enumerate(controls[:-1]):
+  control.focus();p.keyboard.press("Tab");expect(controls[i+1]).to_be_focused()
+ controls[-1].focus();p.keyboard.press("Tab");expect(rows.first).to_be_focused()
+ status=p.locator("#list-status" if kind=="poll" else "#series-result-summary")
+ expect(status).to_be_visible();assert status.get_attribute("role")=="status"
+ def geometry():
+  result=rows.evaluate_all(r"""rows=>{
+   const bad=[],rect=e=>e.getBoundingClientRect();
+   const outside=(a,b)=>a.x<b.x-1||a.y<b.y-1||a.right>b.right+1||a.bottom>b.bottom+1;
+   const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.x,b.x)>1
+     &&Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y)>1;
+   const lum=rgb=>rgb.match(/\d+(?:\.\d+)?/g).slice(0,3).map(x=>x/255)
+     .map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4))
+     .reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+   const contrast=(fg,bg)=>{let a=lum(fg),b=lum(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+   for(const row of rows){
+    const title=row.querySelector('.activity-row-heading strong'),
+      chip=row.querySelector('.activity-row-heading .pill'),
+      meta=row.querySelector('.activity-meta');
+    if(!title||!chip||!chip.textContent.trim()||!meta){bad.push('missing content');continue}
+    const r=rect(row),t=rect(title),c=rect(chip),m=rect(meta);
+    if(r.height<44||[t,c,m].some(x=>outside(x,r))||overlap(t,c)||overlap(t,m)||overlap(c,m))bad.push(row.textContent);
+    if(title.scrollWidth>title.clientWidth+1||chip.scrollWidth>chip.clientWidth+1||
+       [...meta.children].some(e=>e.scrollWidth>e.clientWidth+1))bad.push('clipped text');
+    for(const e of [title,meta,chip]){
+     const style=getComputedStyle(e), bg=e===chip?style.backgroundColor:'rgb(255,255,255)';
+     if(contrast(style.color,bg)<4.5)bad.push('low text contrast');
+    }
+   }
+   return {bad,overflow:document.documentElement.scrollWidth-innerWidth}
+  }""")
+  assert not result["bad"] and result["overflow"]<=1,result
+ geometry()
+ # A fine-pointer cue moves only the decorative arrow, never the row or
+ # target. Reduced-motion preference suppresses both translation and timing.
+ if p.evaluate("() => matchMedia('(hover:hover) and (pointer:fine)').matches"):
+  arrow=rows.first.locator(":scope > .ico:last-child");before=rows.first.bounding_box()
+  rows.first.hover()
+  reduced=p.evaluate("() => matchMedia('(prefers-reduced-motion:reduce)').matches")
+  expect(arrow).to_have_css("transform","none" if reduced else "matrix(1, 0, 0, 1, 2, 0)")
+  after=rows.first.bounding_box()
+  assert abs(before["width"]-after["width"])<1 and abs(before["height"]-after["height"])<1
+  p.mouse.move(0,0)
+ p.evaluate("""()=>{
+  const elements=[...document.querySelectorAll('.activity-workbench,.activity-workbench *')];
+  window.__spacingProbe=elements.map(e=>[e,e.getAttribute('style')]);
+  elements.forEach(e=>{
+   e.style.setProperty('line-height','1.5','important');
+   e.style.setProperty('letter-spacing','.12em','important');
+   e.style.setProperty('word-spacing','.16em','important');
+   if(e.tagName==='P')e.style.setProperty('margin-bottom','2em','important');
+  });
+ }""")
+ try:
+  geometry()
+  assert all(control.evaluate("e=>e.getBoundingClientRect().height>=44") for control in controls)
+ finally:
+  p.evaluate("""()=>{
+   for(const [el,style] of window.__spacingProbe)style===null?el.removeAttribute('style'):el.setAttribute('style',style);
+   delete window.__spacingProbe;
+  }""")
+
 def key(p,loc):loc.focus();expect(loc).to_be_focused();p.keyboard.press("Enter")
 def tab_key(p,loc):
  loc.focus();p.keyboard.press("Shift+Tab");p.keyboard.press("Tab");expect(loc).to_be_focused();p.keyboard.press("Enter")
@@ -83,7 +156,15 @@ def run(browser,origin,size,lang,advanced=False):
   p.on("request",lambda r:requests.append((r.method,r.url)) if "/api/" in r.url else None)
   p.on("pageerror",lambda e:errors.append(str(e)))
   p.on("dialog",lambda d:(dialogs.append(d.type),d.dismiss()))
-  def visit(path):p.goto(origin+path+"?lang="+lang,wait_until="networkidle");stable(p)
+  checked_surfaces=set()
+  def visit(path):
+   p.goto(origin+path+"?lang="+lang,wait_until="networkidle");stable(p)
+   kind={"/dashboard":"poll","/series":"series"}.get(path)
+   if kind and kind not in checked_surfaces and p.locator(locators(p,kind)[1]).count():
+    verify_activity_surface(p,kind);checked_surfaces.add(kind)
+   if path.startswith("/workspaces/") and p.locator(".team-crumb").count():
+    current=p.locator(".team-crumb [aria-current=page]")
+    assert current.inner_text()==p.locator(".team-titleline h1").inner_text()
   def apply(kind,q=query):
    if kind=="poll":
     p.locator("#search").fill(q);p.locator("#poll-space").select_option(teamA);p.locator("#filters").select_option("closed")

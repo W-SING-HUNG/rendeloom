@@ -1,5 +1,5 @@
 import { t as rlText, publicLink, localizedValues } from "./i18n.js";
-import { activityCounts, activityMode, activityLabel } from "./activity-overview.js";
+import { activityCounts, activityMode, activityLabel, activityRow as activityListRow } from "./activity-overview.js";
 import { eventLabel } from "./lifecycle-ui.js";
 import { focusVisible } from "./mobile-flow.js";
 import {
@@ -417,11 +417,11 @@ export async function renderWorkspace(id, valid = () => true) {
         );
     put(
       rlText(
-        '<section class="wrap page team-page"><div class="crumb"><a href="/workspaces">团队空间</a> / ',
-        '<section class="wrap page team-page"><div class="crumb"><a href="/workspaces">Team spaces</a> / ',
+        '<section class="wrap page team-page"><nav class="crumb team-crumb" aria-label="当前位置"><a href="/workspaces">团队空间</a><span aria-hidden="true">/</span><span class="team-crumb-current" aria-current="page">',
+        '<section class="wrap page team-page"><nav class="crumb team-crumb" aria-label="Breadcrumb"><a href="/workspaces">Team spaces</a><span aria-hidden="true">/</span><span class="team-crumb-current" aria-current="page">',
       ) +
         esc(w.name) +
-        '</div><div class="page-heading"><div><div class="team-titleline"><span class="team-emblem" aria-hidden="true">' +
+        '</span></nav><div class="page-heading"><div><div class="team-titleline"><span class="team-emblem" aria-hidden="true">' +
         initial(w.name) +
         "</span><div><h1>" +
         esc(w.name) +
@@ -818,15 +818,7 @@ export async function renderWorkspace(id, valid = () => true) {
     const deadline = mode === "open" && p.replyDeadline
       ? rlText("截止：", "Deadline: ") + dt(p.replyDeadline, TZ, { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short" })
       : "";
-    return '<a class="team-poll-card activity-list-row" href="' +
-      link + encodeURIComponent(p.id) +
-      '"><span class="tile-icon" aria-hidden="true">' + ic("calendar", 23) +
-      '</span><span class="tile-main team-info"><strong>' + esc(p.title) +
-      '</strong><span class="activity-meta">' +
-      meta.map((m) => "<span>" + esc(m) + "</span>").join("") +
-      (deadline ? '<span class="activity-deadline">' + esc(deadline) + "</span>" : "") +
-      '</span></span><span class="pill ' + mode + '">' + esc(activityLabel(mode)) +
-      "</span>" + ic("right", 16) + "</a>";
+    return activityListRow({href:link+encodeURIComponent(p.id),title:p.title,meta,mode,deadline,team:true});
   }
   function renderList(spec, w, refreshing) {
     const host = $(spec.selector);

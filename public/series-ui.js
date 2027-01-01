@@ -7,7 +7,7 @@ import { reveal } from "./motion.js";
 import { compactDisclosureOpen, bindCompactDisclosure, rememberCompactDisclosure, focusVisible, revealRecordedResponse } from "./mobile-flow.js";
 import { createSeriesCalendarExport, seriesScheduleText, sessionTime } from "./series-calendar-ui.js";
 import { selectedSeriesConflicts } from "./series-calendar.js";
-import { activityMode, activityMatches, activityCounts, activityLabel, activityFilterOptions } from "./activity-overview.js";
+import { activityMode, activityMatches, activityCounts, activityFilterOptions, activityRow, activityRowLabel, activitySearchField, activitySelectField } from "./activity-overview.js";
 import {
   $,
   $$,
@@ -101,15 +101,11 @@ export async function renderSeriesHome(valid) {
       (series.length ? linkButton("/series/new", rlText("新建系列", "New series"), "plus") : "") +
       "</div>" +
       (series.length
-        ? '<div class="activity-summary"><div class="list-tools series-list-tools"><label><span class="sr">' +
-          rlText("查看状态", "Filter by status") +
-          '</span><select id="series-filter">' +
-          activityFilterOptions(series) +
-          '</select></label><label class="search activity-search"><span class="sr">' +
-          rlText("搜索系列", "Search series") +
-          '</span><input id="series-search" placeholder="' +
-          rlText("搜索系列标题", "Search series titles") +
-          '" type="search"></label></div><p id="series-result-summary" class="hint" role="status"></p></div><div class="poll-list" id="series-items"></div>'
+        ? '<div class="activity-summary"><div class="list-tools activity-filter-tools activity-series-tools" role="group" aria-label="'+esc(rlText("筛选系列","Filter series"))+'">'+
+          activitySearchField("series-search",rlText("系列标题","Title"))+
+          activitySelectField("series-filter",rlText("状态","Status"),activityFilterOptions(series,{compact:true}))+
+          '</div><p id="series-result-summary" class="activity-list-status" role="status" aria-live="polite"></p>'+
+          '<div class="poll-list" id="series-items"></div></div>'
         : '<div class="activity-empty"><div class="activity-start"><div class="activity-start-copy"><span class="tile-icon">' +
           ic("calendar", 26) +
           '</span>' +
@@ -138,11 +134,12 @@ export async function renderSeriesHome(valid) {
     const mode = filter.value;
     const matched = series.filter((x) => x.title.normalize("NFC").toLowerCase().includes(q));
     if (updateCounts) {
-      filter.innerHTML = activityFilterOptions(matched);
+      filter.innerHTML = activityFilterOptions(matched,{compact:true});
       filter.value = mode;
     }
     const rows = matched.filter((x) => activityMatches(x, mode));
-    summary.textContent = rlText("显示 " + rows.length + " 个系列", "Showing " + rows.length + (rows.length === 1 ? " series plan" : " series plans"));
+    const countText=rlText("显示 " + rows.length + " 个系列", "Showing " + rows.length + (rows.length === 1 ? " series plan" : " series plans"));
+    summary.textContent=countText+(mode!=="current"?" · "+activityRowLabel(mode):"");
     list.innerHTML = rows.length
       ? rows.map((s) => {
         const status = activityMode(s);
@@ -156,14 +153,7 @@ export async function renderSeriesHome(valid) {
         const deadline = status === "open" && s.replyDeadline
           ? rlText("截止：", "Deadline: ") + dt(s.replyDeadline, TZ, { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZoneName:"short" })
           : "";
-        return '<a class="poll-tile activity-list-row" href="/s/' +
-          slug(s.id) + '"><span class="tile-icon">' + ic("calendar", 23) +
-          '</span><div class="tile-main"><strong>' + esc(s.title) +
-          '</strong><span class="activity-meta">' +
-          meta.map((v) => "<span>" + esc(v) + "</span>").join("") +
-          (deadline ? '<span class="activity-deadline">' + esc(deadline) + "</span>" : "") +
-          '</span></div><span class="pill ' + status + '">' + esc(activityLabel(status)) +
-          "</span>" + ic("right") + "</a>";
+        return activityRow({href:"/s/"+slug(s.id),title:s.title,meta,mode:status,deadline});
       }).join("")
       : (() => {
         const noMatch = q ? rlText("没有匹配的系列", "No matching series") : {

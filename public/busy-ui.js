@@ -5,6 +5,7 @@ import {
   $,
   $$,
   accountApi,
+  state,
   put,
   esc,
   ic,
@@ -20,6 +21,7 @@ import {
   errbox,
   toast,
   confirmAction,
+  viewDialogReady,
   linkButton,
 } from "./ui.js";
 
@@ -200,15 +202,16 @@ function editor(block) {
     )
   );
 }
-function card(b) {
+function card(b, issue) {
   const past = Date.parse(b.lastEnd) <= Date.now();
   return (
-    '<article class="work-card type-card"><div class="type-top"><span class="tile-icon">' +
+    '<article class="work-card type-card" data-busy-id="' + esc(b.id) + '"><div class="type-top"><span class="tile-icon">' +
     ic("lock", 22) +
     '</span><span class="pill ' +
-    (past ? "" : "done") +
+    (past || issue?.needsCheck ? "" : "done") +
     '">' +
-    (past ? rlText("已结束", "Completed") : rlText("生效中", "Active")) +
+    (issue?.needsCheck ? rlText("状态未知", "Status unknown") :
+      past ? rlText("已结束", "Completed") : rlText("生效中", "Active")) +
     "</span></div><h2>" +
     esc(b.title) +
     '</h2><div class="facts"><span>' +
@@ -233,21 +236,23 @@ function card(b) {
         esc(formatTime(b.lastEnd, b.timezone)) +
         "</p>"
       : '<p class="hint">' + esc(zoneLabel(b.timezone)) + "</p>") +
+    (issue ? '<p class="form-error" id="busy-feedback-' + esc(b.id) + '">' + esc(issue.message) + "</p>" : "") +
     '<div class="row-actions">' +
-    (!past
-      ? '<button type="button" class="btn quiet small" data-edit-busy="' +
-        esc(b.id) +
-        rlText('">编辑</button>', '">Edit</button>')
-      : "") +
-    '<button type="button" class="text-button" data-delete-busy="' +
-    esc(b.id) +
-    rlText(
-      '">移除忙时段</button></div></article>',
-      '">Remove busy block</button></div></article>',
-    )
+    (issue?.needsCheck
+      ? '<button type="button" class="btn quiet small" data-check-busy="' + esc(b.id) +
+        '" aria-describedby="busy-feedback-' + esc(b.id) + '">' + rlText("核对状态", "Check status") + "</button>"
+      : (!past
+          ? '<button type="button" class="btn quiet small" data-edit-busy="' + esc(b.id) +
+            rlText('">编辑</button>', '">Edit</button>')
+          : "") +
+        '<button type="button" class="text-button" data-delete-busy="' + esc(b.id) + '"' +
+        (issue ? ' aria-describedby="busy-feedback-' + esc(b.id) + '"' : "") + ">" +
+        rlText("移除忙时段", "Remove busy block") + "</button>") +
+    "</div></article>"
   );
 }
 export async function renderBusy(valid = () => true) {
+  const owner = state.user?.id, epoch = state.accountEpoch;
   const api = accountApi(valid);
   const [r, a] = await Promise.all([
     api("/api/busy-blocks"),
@@ -257,22 +262,23 @@ export async function renderBusy(valid = () => true) {
   let blocks = r.blocks,
     edit = null,
     filter = "current",
-    initialDraft = "";
+    initialDraft = "",
+    removing = false,
+    dismissBusyToast = null;
+  // Only an unresolved write affects the action on that particular row.
+  // No record or pending operation leaves the current account/page closure.
+  const removalIssues = new Map();
   const zone =
     a.schedule.version || a.schedule.timezone !== "UTC"
       ? a.schedule.timezone
       : TZ;
-  const refresh = async () => {
-    const v = await api("/api/busy-blocks");
-    if (valid()) blocks = v.blocks;
-  };
   const formBusy = () => !!$("#busy-form")?.dataset.busy;
   const draftText = () => {
     const f = $("#busy-form");
     return f ? JSON.stringify([...new FormData(f)]) : "";
   };
   const leaveDraft = async () =>
-    !formBusy() &&
+    !removing && !formBusy() &&
     (!edit ||
       draftText() === initialDraft ||
       (await confirmAction(
@@ -291,10 +297,184 @@ export async function renderBusy(valid = () => true) {
     draw();
     focusVisible($$("[data-edit-busy]").find(x=>x.dataset.editBusy===id) || $("#new-busy"), {block:"nearest",blockMargin:8});
   };
+  const removalControls = "#new-busy,[data-busy-filter],[data-edit-busy],[data-delete-busy],[data-check-busy]";
+  function lockRemoval(button, label) {
+    const status = $("#busy-action-status");
+    const others = $$(removalControls).filter(x => x !== button)
+      .map(x => ({ element: x, disabled: x.disabled }));
+    for (const item of others) item.element.disabled = true;
+    // Keep the initiating action focusable while its handler guards re-entry.
+    const nodes = [...button.childNodes];
+    button.setAttribute("aria-disabled", "true");
+    button.textContent = label;
+    status.textContent = label;
+    return () => {
+      button.removeAttribute("aria-disabled");
+      button.replaceChildren(...nodes);
+      for (const item of others) item.element.disabled = item.disabled;
+      if (status.isConnected) status.textContent = "";
+    };
+  }
+  const available = () => valid() && viewDialogReady();
+  const row = id => $$("[data-busy-id]").find(x => x.dataset.busyId === id);
+  const actionIn = (id, preferred = "edit") => {
+    const element = row(id);
+    return element && ($(preferred === "delete" ? "[data-delete-busy]" : "[data-edit-busy]", element) ||
+      $("[data-check-busy],[data-delete-busy],[data-edit-busy]", element));
+  };
+  function restoreRemovalFocus(button, oldOrder, id, removed) {
+    const current = document.activeElement;
+    const wasAction = !current || current === button || current === document.body;
+    const otherMainLink = !wasAction && current.closest("#main") && current.matches("a[href]")
+      ? current.getAttribute("href") : null;
+    draw();
+    if (!wasAction) {
+      // Do not steal focus moved intentionally to another navigation control.
+      if (!current.isConnected && otherMainLink)
+        focusVisible($$("#main a[href]").find(a => a.getAttribute("href") === otherMainLink), {block:"nearest",blockMargin:8});
+      return;
+    }
+    let next = removed ? null : actionIn(id, "delete");
+    if (!next && removed) {
+      const index = oldOrder.indexOf(id);
+      for (const neighbor of [...oldOrder.slice(index + 1), ...oldOrder.slice(0,index).reverse()]) {
+        next = actionIn(neighbor);
+        if(next)break;
+      }
+    }
+    focusVisible(next || $("#new-busy"), {block:"nearest",blockMargin:8});
+  }
+  async function currentBlocks() {
+    const result = await api("/api/busy-blocks");
+    const latest = result?.blocks;
+    if (!Array.isArray(latest) || latest.some(x => !x || !/^[a-f0-9]{32}$/.test(x.id) ||
+      typeof x.title !== "string" || typeof x.timezone !== "string" || !Number.isSafeInteger(x.version) ||
+      !Number.isSafeInteger(x.repeatCount) || !Number.isSafeInteger(x.repeatWeeks) ||
+      ![x.start,x.end,x.lastEnd].every(value => typeof value === "string" && Number.isFinite(Date.parse(value)))) ||
+      new Set(latest.map(x=>x.id)).size !== latest.length)
+      throw Error(rlText("未收到完整的忙时段列表。", "The busy block list was incomplete."));
+    return latest;
+  }
+  function acceptCurrentBlocks(latest) {
+    blocks = latest;
+    for (const [id, issue] of removalIssues) {
+      if (!blocks.some(x => x.id === id)) removalIssues.delete(id);
+      else if (issue.needsCheck) removalIssues.set(id,{
+        needsCheck:false,
+        message:rlText("该忙时段仍在列表中，请核对当前信息后再操作。", "This busy block is still listed. Review its current details before trying again."),
+      });
+    }
+  }
+  const unknownRemoval = () => ({
+    needsCheck:true,
+    message:rlText("暂时无法核对移除结果。请先核对当前状态。", "Could not confirm removal. Check its current status first."),
+  });
+  function deferStatusCheck(button, item, oldOrder) {
+    const samePageAccount = () => valid() && state.user?.id === owner && state.accountEpoch === epoch && button.isConnected;
+    if (!samePageAccount()) return;
+    // A response may have committed before its required account verification
+    // failed. Never reveal the unverified list. When the same account is
+    // restored, change only this row to a check-only state before repaint.
+    removalIssues.set(item.id,unknownRemoval());
+    function clear() {
+      window.removeEventListener("rl:account-updated",resume);
+      window.removeEventListener("popstate",clear);
+    }
+    function resume() {
+      clear();
+      // The account event itself precedes removal of the account overlay.
+      queueMicrotask(()=>{
+        if(samePageAccount() && available())restoreRemovalFocus(button,oldOrder,item.id,false);
+      });
+    }
+    window.addEventListener("rl:account-updated",resume,{once:true});
+    window.addEventListener("popstate",clear,{once:true});
+  }
+  async function removeOrCheck(button, item, checkOnly = false) {
+    if (removing || !item || !available()) return;
+    removing = true;
+    // A preceding row's message must not appear to describe this operation.
+    dismissBusyToast?.();
+    dismissBusyToast = null;
+    const oldOrder = $$("[data-busy-id]").map(x => x.dataset.busyId);
+    let unlock, settled = false;
+    try {
+      if (!checkOnly && !(await confirmAction(
+        rlText("移除忙时段？", "Remove this busy block?"),
+        rlText(
+          "将移除该规则的所有重复时段并释放时间。其他预约和活动不受影响。",
+          "All occurrences in the rule will be removed and their time released. Other bookings and activities stay unchanged.",
+        ),
+        rlText("移除忙时段", "Remove busy block"),
+      ))) {
+        if (available() && document.activeElement === document.body) focusVisible(button,{block:"nearest",blockMargin:8});
+        return;
+      }
+      if (!available() || !button.isConnected) return;
+      unlock = lockRemoval(button, checkOnly ? rlText("正在核对…", "Checking…") : rlText("正在移除…", "Removing…"));
+      let removed = false, writeError = null, message = "";
+      if (!checkOnly) {
+        try {
+          const result = await api("/api/busy-blocks/" + encodeURIComponent(item.id),"DELETE",{version:item.version});
+          if (!available()) return;
+          if (result?.ok !== true) throw Error(rlText("未收到完整的移除结果。", "The removal response was incomplete."));
+          // The confirmed deletion is enough. A second GET can fail after
+          // the write committed; do not incorrectly show the removed rule.
+          blocks = blocks.filter(x => x.id !== item.id);
+          removalIssues.delete(item.id);
+          removed = true;
+          message = rlText("忙时段已移除", "Busy block removed");
+        } catch (error) { writeError = error; }
+      }
+      if (!removed && available()) {
+        // A failed response may have arrived after the operation committed.
+        // Verify the current account's actual records before offering retry.
+        button.textContent = rlText("正在核对…", "Checking…");
+        $("#busy-action-status").textContent = button.textContent;
+        try {
+          const latest = await currentBlocks();
+          if (!available()) return;
+          acceptCurrentBlocks(latest);
+          removed = !blocks.some(x => x.id === item.id);
+          if (removed) {
+            message = rlText("该忙时段已不在列表中", "This busy block is no longer listed");
+          } else {
+            removalIssues.set(item.id,{
+              needsCheck:false,
+              message: checkOnly
+                ? rlText("该忙时段仍在列表中，请核对当前信息后再操作。", "This busy block is still listed. Review its current details before trying again.")
+                : writeError?.code === "update_conflict"
+                  ? rlText("忙时段已更新，请核对当前信息后再移除。", "This busy block changed. Review its updated details before removing it.")
+                  : writeError?.status === 429
+                    ? writeError.message
+                    : rlText("忙时段尚未移除，请重试。", "The busy block was not removed. Try again."),
+            });
+          }
+        } catch {
+          if (!available()) return;
+          removalIssues.set(item.id,unknownRemoval());
+        }
+      }
+      if (!available()) return;
+      restoreRemovalFocus(button, oldOrder, item.id, removed);
+      settled = true;
+      if (message) dismissBusyToast = toast(message);
+      else {
+        const problem = removalIssues.get(item.id);
+        if (problem && !document.activeElement?.closest('[data-busy-id="' + item.id + '"]'))
+          dismissBusyToast = toast(problem.message);
+      }
+    } finally {
+      unlock?.();
+      removing = false;
+      if (unlock && !settled && !available()) deferStatusCheck(button,item,oldOrder);
+    }
+  }
   function draw() {
     if (!valid()) return;
+    const unknown = blocks.filter(x => removalIssues.get(x.id)?.needsCheck).length;
     const live = blocks.filter(
-      (x) => Date.parse(x.lastEnd) > Date.now(),
+      (x) => !removalIssues.get(x.id)?.needsCheck && Date.parse(x.lastEnd) > Date.now(),
     ).length;
     const visible = blocks.filter(
       (x) =>
@@ -326,15 +506,16 @@ export async function renderBusy(valid = () => true) {
         ic("link", 15) +
         rlText(" 预约链接</a></div>", " Booking links</a></div>") +
         (edit ? editor(edit) : "") +
+        '<span id="busy-action-status" class="sr" role="status" aria-atomic="true"></span>' +
         (!blocks.length || edit ? "" : rlText(
           '<div class="panel"><div class="panel-heading"><div><h2>我的忙时段 <span class="pill">',
           '<div class="panel"><div class="panel-heading"><div><h2>My busy blocks <span class="pill">',
         ) +
-        live +
+        live + rlText(" 条生效规则", live === 1 ? " active rule" : " active rules") +
+        (unknown ? " · " + unknown + rlText(" 条状态未知", unknown === 1 ? " unknown status" : " unknown statuses") : "") +
         rlText(
-          " 条生效规则</span></h2><p>私人名称仅在你自己的管理页面和月历显示。忙时段不会改变已经确定的安排。</p></div></div>",
-          (live === 1 ? " active rule" : " active rules") +
-            "</span></h2><p>Private names appear only in your own management view and calendar. Busy blocks do not change confirmed commitments.</p></div></div>",
+          "</span></h2><p>私人名称仅在你自己的管理页面和月历显示。忙时段不会改变已经确定的安排。</p></div></div>",
+          "</span></h2><p>Private names appear only in your own management view and calendar. Busy blocks do not change confirmed commitments.</p></div></div>",
         ) +
         rlText(
           '<div class="actions" role="group" aria-label="时段状态">',
@@ -360,7 +541,7 @@ export async function renderBusy(valid = () => true) {
           .join("") +
         "</div></div>") +
         (edit ? "" : visible.length
-          ? '<div class="work-grid">' + visible.map(card).join("") + "</div>"
+          ? '<div class="work-grid">' + visible.map(b => card(b, removalIssues.get(b.id))).join("") + "</div>"
           : '<div class="list-blank"><span class="list-blank-icon" aria-hidden="true">' + ic("lock", 22) +
             '</span><div><h2>' + (!blocks.length ? rlText("还没有私人忙时段", "No busy blocks yet") :
               filter === "past" ? rlText("没有已结束的忙时段", "No completed busy blocks") :
@@ -371,7 +552,7 @@ export async function renderBusy(valid = () => true) {
       rlText("私人忙时段", "Private busy blocks"),
     );
     const newBlock = async () => {
-      if (!(await leaveDraft())) return;
+      if (!(await leaveDraft()) || removing || !valid()) return;
       edit = blank(zone);
       draw();
       $("#busy-form input[name=title]")?.focus();
@@ -381,8 +562,7 @@ export async function renderBusy(valid = () => true) {
     $$("[data-busy-filter]").forEach(
       (b) =>
         (b.onclick = async () => {
-          if (!(await leaveDraft())) return;
-          if (!valid()) return;
+          if (!(await leaveDraft()) || removing || !valid()) return;
           filter = b.dataset.busyFilter;
           edit = null;
           draw();
@@ -392,48 +572,20 @@ export async function renderBusy(valid = () => true) {
     $$("[data-edit-busy]").forEach(
       (b) =>
         (b.onclick = async () => {
-          if (!(await leaveDraft())) return;
+          if (!(await leaveDraft()) || removing || !valid()) return;
           edit = blocks.find((x) => x.id === b.dataset.editBusy);
           draw();
           $("#busy-form input[name=title]")?.focus();
         }),
     );
-    $$("[data-delete-busy]").forEach(
-      (b) =>
-        (b.onclick = async () => {
-          if (b.disabled || !(await leaveDraft())) return;
-          const item = blocks.find((x) => x.id === b.dataset.deleteBusy);
-          if (
-            !item ||
-            !(await confirmAction(
-              rlText("移除忙时段？", "Remove this busy block?"),
-              rlText(
-                "将移除该规则的所有重复时段并释放时间。其他预约和活动不受影响。",
-                "All occurrences in the rule will be removed and their time released. Other bookings and activities stay unchanged.",
-              ),
-              rlText("移除忙时段", "Remove busy block"),
-            ))
-          )
-            return;
-          b.disabled = true;
-          try {
-            await api(
-              "/api/busy-blocks/" + encodeURIComponent(item.id),
-              "DELETE",
-              { version: item.version },
-            );
-            await refresh();
-            if (!valid()) return;
-            edit = null;
-            draw();
-            toast(rlText("忙时段已移除", "Busy block removed"));
-          } catch (e) {
-            if (valid()) toast(e.message);
-          } finally {
-            b.disabled = false;
-          }
-        }),
-    );
+    $$("[data-delete-busy],[data-check-busy]").forEach(b => {
+      b.onclick = () => {
+        if (removing || b.disabled || b.getAttribute("aria-disabled") === "true") return;
+        const check = b.hasAttribute("data-check-busy");
+        const item = blocks.find(x => x.id === (check ? b.dataset.checkBusy : b.dataset.deleteBusy));
+        void removeOrCheck(b,item,check);
+      };
+    });
     const f = $("#busy-form");
     if (f) {
       initialDraft = draftText();
@@ -443,6 +595,8 @@ export async function renderBusy(valid = () => true) {
         $("#repeat-controls").hidden = f.elements.repeatMode.value !== "weekly";
       };
       bindForm(f, async (fd) => {
+        dismissBusyToast?.();
+        dismissBusyToast = null;
         const editing = edit,
           payload = busyPayload(fd, editing.id ? editing.version : undefined);
         const result = await api(
@@ -452,6 +606,7 @@ export async function renderBusy(valid = () => true) {
           payload,
         );
         if (!valid()) return;
+        removalIssues.delete(result.block.id);
         blocks = editing.id
           ? blocks.map((x) => (x.id === result.block.id ? result.block : x))
           : [result.block, ...blocks];
@@ -461,7 +616,7 @@ export async function renderBusy(valid = () => true) {
         const next = $$("[data-edit-busy]").find(x=>x.dataset.editBusy===result.block.id);
         focusVisible(next || $("#new-busy"), {block:"nearest",blockMargin:8});
         revealSequence([next?.closest("article")?.querySelector(".tile-icon"), next?.closest("article")?.querySelector(".pill")].filter(Boolean), {kind:"confirmation"});
-        toast(rlText("忙时段已保存", "Busy block saved"));
+        dismissBusyToast = toast(rlText("忙时段已保存", "Busy block saved"));
       });
     }
   }

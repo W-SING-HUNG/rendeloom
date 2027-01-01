@@ -23,6 +23,47 @@ export const mime = {
   ".jpg": "image/jpeg",
   ".zip": "application/zip",
 };
+// Only the allowlisted JavaScript and stylesheets are negotiated by the Node
+// HTTP adapter. Never infer compressibility solely from a response MIME type:
+// other responses can contain account or invitation data.
+export function publicTextCoding(path, header, size) {
+  if (!/\.(?:css|js)$/.test(path) || !publicFiles.has("public" + path))
+    return undefined;
+  const preferences = new Map();
+  for (const entry of (header || "").split(",")) {
+    const [raw, ...params] = entry.trim().toLowerCase().split(";");
+    const token = raw.trim(), coding = token === "x-gzip" ? "gzip" : token;
+    if (!["br", "gzip", "identity", "*"].includes(coding)) continue;
+    let quality = 1;
+    if (params.length) {
+      const match = params.length === 1 &&
+        /^\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)\s*$/.exec(params[0]);
+      quality = match ? Number(match[1]) : 0;
+    }
+    // A duplicate preference must not override an explicit refusal.
+    preferences.set(coding, Math.min(preferences.get(coding) ?? 1, quality));
+  }
+  const wildcard = preferences.get("*");
+  const weight = coding => preferences.get(coding) ?? wildcard ?? 0;
+  const identity = preferences.get("identity") ?? (wildcard === 0 ? 0 : 1);
+  // Tiny resources generally cost more in compressor setup than they save.
+  // If identity was explicitly refused, honor a valid supported coding instead.
+  if (identity > 0 && Number.isFinite(size) && size < 1024) return "identity";
+  const br = weight("br"), gzip = weight("gzip");
+  const best = Math.max(br, gzip);
+  if (best > 0 && (!preferences.has("identity") || best >= identity))
+    return br >= gzip ? "br" : "gzip";
+  // Undefined means this is not a negotiated asset; null means every offered
+  // representation was explicitly refused, so there is no acceptable one.
+  return identity > 0 ? "identity" : null;
+}
+
+export function varyByEncoding(value) {
+  const fields = (value || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (!fields.some(x => x === "*" || x.toLowerCase() === "accept-encoding"))
+    fields.push("Accept-Encoding");
+  return fields.join(", ");
+}
 export async function walkPublic(root, verified = () => {}) {
   const files = [];
   async function walk(dir) {
@@ -109,7 +150,8 @@ export async function diskAssets(root) {
       return new Response(payload, {headers});
     }
     headers.ETag = 'W/"' + revision + '"';
-    if (type === "application/zip") headers["Content-Length"] = String(info.size);
+    if (type === "application/zip" || /\.(?:css|js)$/.test(path))
+      headers["Content-Length"] = String(info.size);
     // A HEAD or a cache hit never needs to read the file body.
     const body = ReadableStream.from(fileChunks(file, revision, Number(info.size)));
     return new Response(body, {headers});

@@ -290,10 +290,7 @@
   max-width: 100%;
 }
 .series-page.activity-workbench .page-heading > div { min-width: 0; }
-.series-page .series-list-tools label:first-child { min-width: min(14rem, 100%); }
-.series-page .series-list-tools select { width: 100%; margin: 0; }
 .series-page #series-result-summary { margin: 0; }
-.series-page .activity-summary { margin-bottom: 12px; }
 .series-page .activity-list-row:focus-visible { outline-offset: -3px; }
 
 /* The results stay in the same document; compact layouts offer a direct route

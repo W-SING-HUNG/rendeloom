@@ -7,7 +7,7 @@ from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from secrets import token_hex
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 import os,sys,shutil,socket,subprocess,time,urllib.request,json
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -124,6 +124,10 @@ with TemporaryDirectory(prefix='rendeloom-component-review-') as temp:
      initial_writes=len(writes)
      kbutton(submit);dialog=page.locator('dialog[open]');dialog.wait_for()
      assert dialog.get_attribute('aria-label')
+     detail_id=dialog.get_attribute('aria-describedby');description=dialog.locator('form > p').inner_text()
+     assert detail_id and description and dialog.locator('form > p').get_attribute('id')==detail_id
+     assert page.locator('#'+detail_id).count()==1
+     expect(dialog).to_have_accessible_description(description)
      initial=page.evaluate(ACTIVE);safe=dialog.locator('button[value=cancel]');assert safe.evaluate('e=>e===document.activeElement')
      traversed=[]
      for key in ('Tab','Tab','Shift+Tab','Shift+Tab','Tab'):
@@ -133,7 +137,11 @@ with TemporaryDirectory(prefix='rendeloom-component-review-') as temp:
      escape_focus=page.evaluate(ACTIVE);escape_rect=submit.evaluate(GEO)
      assert len(writes)==initial_writes and field.input_value()==PASSWORD
      assert req('/api/me')['user']['email']==email
-     kbutton(submit);dialog.wait_for();kbutton(safe);dialog.wait_for(state='detached')
+     kbutton(submit);dialog.wait_for()
+     second_id=dialog.get_attribute('aria-describedby')
+     assert second_id and second_id!=detail_id and page.locator('#'+detail_id).count()==0 and page.locator('#'+second_id).count()==1
+     expect(dialog).to_have_accessible_description(description)
+     kbutton(safe);dialog.wait_for(state='detached')
      page.wait_for_function("()=>!document.querySelector('#delete button[type=submit]').disabled")
      cancel_focus=page.evaluate(ACTIVE);cancel_rect=submit.evaluate(GEO)
      assert len(writes)==initial_writes and req('/api/me')['user']['email']==email

@@ -1,5 +1,5 @@
 import { t } from "./i18n.js";
-import { esc } from "./ui.js";
+import { esc, ic } from "./ui.js";
 import { repliesOpen } from "./lifecycle-ui.js";
 
 export const activityModes = ["all", "open", "closed", "final", "archived"];
@@ -42,11 +42,12 @@ export function activityCountLabel(mode, count) {
   return activityLabel(mode) + " (" + Number(count) + ")";
 }
 
-export function activityFilterOptions(rows, { currentValue = "current" } = {}) {
+export function activityFilterOptions(rows, { currentValue = "current", compact = false } = {}) {
   const counts = activityCounts(rows);
+  const compactNames = { open:t("征集中","Open"), closed:t("回应已关闭","Closed") };
   return activityModes
     .map((mode) => '<option value="' + (mode === "all" && currentValue === "current" ? "current" : mode) + '">' +
-      esc(activityCountLabel(mode, counts[mode])) + "</option>")
+      esc(compact && compactNames[mode] ? compactNames[mode] + " (" + counts[mode] + ")" : activityCountLabel(mode, counts[mode])) + "</option>")
     .join("");
 }
 
@@ -57,4 +58,34 @@ export function activityFilterButtons(rows, selected = "all") {
       '<span class="activity-filter-label">' + esc(activityLabel(mode)) +
       '</span><span class="activity-status-count" data-count="' + mode + '">' + counts[mode] + "</span></button>")
     .join("");
+}
+
+// A single list vocabulary and DOM structure keep all three activity views
+// recognizable, without making their query or permission behavior interdependent.
+export const activityRowLabel = mode => ({
+  open: t("征集中", "Replies open"),
+  closed: t("回应已关闭", "Replies closed"),
+  final: activityLabel("final"),
+  archived: activityLabel("archived"),
+})[mode] || activityLabel(mode);
+
+export function activityRow({href, title, meta, mode, deadline="", team=false}) {
+  const css = team ? "team-poll-card" : "poll-tile";
+  const label=activityRowLabel(mode);
+  return '<a class="'+css+' activity-list-row" href="'+esc(href)+'"><span class="tile-icon" aria-hidden="true">'+
+    ic("calendar",20)+'</span><span class="tile-main'+(team?' team-info':'')+'"><span class="activity-row-heading"><strong>'+
+    esc(title)+'</strong><span class="pill '+esc(mode)+(mode==="final"?" done":"")+'">'+esc(label)+'</span></span>'+
+    '<span class="activity-meta">'+meta.filter(Boolean).map(item=>'<span>'+esc(item)+'</span>').join("")+
+    (deadline?'<span class="activity-deadline">'+esc(deadline)+'</span>':"")+
+    '</span></span>'+ic("right",16)+'</a>';
+}
+
+export function activitySearchField(id, placeholder) {
+  return '<label class="activity-filter-field activity-search"><span>'+t("搜索","Search")+
+    '</span><span class="activity-input-wrap">'+ic("search",18)+'<input type="search" id="'+esc(id)+
+    '" placeholder="'+esc(placeholder)+'"></span></label>';
+}
+
+export function activitySelectField(id,label,options="") {
+  return '<label class="activity-filter-field"><span>'+esc(label)+'</span><select id="'+esc(id)+'">'+options+'</select></label>';
 }

@@ -1,11 +1,12 @@
 import { createServer } from "node:http";
 import { clientAddressResolver } from "./client-ip.mjs";
 import { Readable, pipeline } from "node:stream";
+import { createGzip, createBrotliCompress, constants as zlib } from "node:zlib";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./database.mjs";
 import { privateDataPath } from "./private-path.mjs";
-import { diskAssets } from "./assets.mjs";
+import { diskAssets, publicTextCoding, varyByEncoding } from "./assets.mjs";
 import { createWorker } from "../src/worker.mjs";
 
 // Private database files, including SQLite journal sidecars, are owner-only on Unix.
@@ -58,8 +59,35 @@ const server = createServer(async (input, output) => {
         { DB: db, CLIENT_IP: clientIP },
         { waitUntil: (p) => p.catch(() => {}) },
       );
+    const coding = ["GET", "HEAD"].includes(req.method) &&
+      [200, 304].includes(res.status) &&
+      !res.headers.has("content-encoding") &&
+      !res.headers.has("content-range") &&
+      (res.status === 304 || /^(?:text\/(?:css|javascript))\b/i.test(res.headers.get("content-type") || ""))
+        ? publicTextCoding(new URL(req.url).pathname, req.headers.get("accept-encoding"),
+            res.headers.has("content-length") ? Number(res.headers.get("content-length")) : undefined)
+        : undefined;
+    if (coding === null) {
+      await res.body?.cancel();
+      output.writeHead(406, {
+        "Cache-Control": "no-store",
+        Vary: varyByEncoding(res.headers.get("vary")),
+        "X-Content-Type-Options": "nosniff",
+      }).end();
+      return;
+    }
     for (const [k, v] of res.headers)
       if (k !== "set-cookie") output.setHeader(k, v);
+    // A 304 revalidates the existing negotiated representation. The weak
+    // validator describes the source semantics across codings; Vary selects
+    // the cached variant. Do not overwrite its Content-Encoding metadata.
+    const compressed = res.status !== 304 && (coding === "br" || coding === "gzip");
+    if (coding !== undefined)
+      output.setHeader("Vary", varyByEncoding(res.headers.get("vary")));
+    if (compressed) {
+      output.setHeader("Content-Encoding", coding);
+      output.removeHeader("Content-Length");
+    }
     const cookies = res.headers.getSetCookie();
     if (cookies.length) output.setHeader("set-cookie", cookies);
     output.statusCode = res.status;
@@ -67,7 +95,16 @@ const server = createServer(async (input, output) => {
     else if (output.destroyed) await res.body.cancel();
     else {
       // Closing the socket also cancels the response body and its file handle.
-      pipeline(Readable.fromWeb(res.body), output, () => {});
+      // Moderate compression levels and streaming keep work and memory bounded;
+      // the same pipeline also cancels the asset reader if the client leaves.
+      // HEAD/304 never acquire a compressor or read a response body.
+      const stream = Readable.fromWeb(res.body);
+      if (compressed) {
+        const encoder = coding === "br"
+          ? createBrotliCompress({ params: { [zlib.BROTLI_PARAM_QUALITY]: 4 } })
+          : createGzip({ level: 4 });
+        pipeline(stream, encoder, output, () => {});
+      } else pipeline(stream, output, () => {});
     }
   } catch {
     if (!output.headersSent) output.writeHead(400);

@@ -8,6 +8,7 @@ import {
   activityLabel,
   activityFilterOptions,
   activityFilterButtons,
+  activityRow,activityRowLabel,activitySearchField,activitySelectField,
 } from "../public/activity-overview.js";
 
 const rows = Object.freeze([
@@ -42,4 +43,26 @@ test("shared activity controls use the selected locale, true counts and stable v
   } finally {
     setLocale("zh");
   }
+});
+
+test("all activity list surfaces share an escaped title, explicit state and native labeled controls",()=>{
+  try{
+    setLocale("en");
+    assert.equal(activityRowLabel("open"),"Replies open");
+    assert.match(activityFilterOptions(rows,{compact:true}),/value="open">Open \(2\)/);
+    assert.match(activityFilterOptions(rows,{compact:true}),/value="closed">Closed \(1\)/);
+    const props={href:'/p/"&',title:'<script>bad</script>',meta:['A&B','<private>'],mode:"closed"};
+    for(const team of [false,true]){
+      const html=activityRow({...props,team});
+      assert.match(html,/activity-row-heading"><strong>&lt;script&gt;bad&lt;\/script&gt;<\/strong>/);
+      assert.match(html,/pill closed">Replies closed/);
+      assert.match(html,/A&amp;B/);
+      assert.doesNotMatch(html,/<script>|<private>/);
+      assert.match(html,/href="\/p\/&quot;&amp;"/);
+    }
+    assert.match(activitySearchField("search","Poll titles"),/<label[\s\S]*Search[\s\S]*type="search" id="search"/);
+    assert.match(activitySelectField("filters","Status",activityFilterOptions(rows)),/<label[\s\S]*Status[\s\S]*select id="filters"/);
+    setLocale("zh");
+    assert.equal(activityRowLabel("closed"),"回应已关闭");
+  }finally{setLocale("zh");}
 });
