@@ -75,7 +75,7 @@ export function atWall(segments, wall) {
     ),
   ].sort((a, b) => a - b);
 }
-// Civil dates depend only on the runtime IANA rules. Account preferences, events,
+// Civil dates depend only on the shared IANA rules. Account preferences, events,
 // names and availability never enter this fixed-size process-local cache.
 const geometry = new Map();
 const geometryCapacity = 256;

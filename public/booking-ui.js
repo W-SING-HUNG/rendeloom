@@ -1,3 +1,4 @@
+import { zonedFormatter, canonicalZone } from "./iana-clock.js";
 import { appointmentCreationId,appointmentCreationValues,newAppointmentCreationKey } from "./appointment-creation-key.js";
 import { appointmentFieldsData,captureAppointmentFields,restoreAppointmentFields,sameAppointmentFields } from "./appointment-type-draft.js";
 import { t as rlText, publicLink, localizedValues } from "./i18n.js";
@@ -54,7 +55,7 @@ function offsetLabel(stamp, zone) {
   if (!offsetFormatters.has(zone))
     offsetFormatters.set(
       zone,
-      new Intl.DateTimeFormat("en-US", {
+      zonedFormatter("en-US", {
         timeZone: zone,
         timeZoneName: "shortOffset",
         hour: "2-digit",
@@ -211,7 +212,7 @@ export function appointmentPayload(fd, version) {
   else if (fd.has("timezone")) {
     const timezone = String(fd.get("timezone"));
     try {
-      new Intl.DateTimeFormat("en", { timeZone: timezone });
+      canonicalZone(timezone);
     } catch {
       throw Error(rlText("请选择有效时区。", "Choose a valid time zone."));
     }

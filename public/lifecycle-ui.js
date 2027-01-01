@@ -1,3 +1,4 @@
+import { zonedFormatter } from "./iana-clock.js";
 import { t as rlText, publicLink, localizedValues } from "./i18n.js";
 import {
   $,
@@ -72,7 +73,7 @@ export function shiftedSlots(slots, newDate, zone) {
     const relative = (dateValue(date) - dateValue(first)) / dayMs;
     const base = wallToISO(dateShift(newDate, relative), time, zone);
     const second = Number(
-      new Intl.DateTimeFormat("en-CA", {
+      zonedFormatter("en-CA", {
         timeZone: zone,
         second: "2-digit",
       }).format(new Date(s.start)),

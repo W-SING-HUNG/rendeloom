@@ -70,7 +70,7 @@ npx --yes wrangler@4.177.0 d1 migrations list DB --local --persist-to .wrangler/
 npx --yes wrangler@4.177.0 d1 execute DB --local --persist-to .wrangler/state --config wrangler.local.jsonc --command "SELECT name FROM d1_migrations ORDER BY id;"
 ```
 
-1.22.0 与 1.22.1 均包含从 `0001_auth.sql` 至 `0012_response_transfers.sql` 的 12 个迁移文件。首次 list 显示待执行迁移；apply 后再次 list 应显示没有剩余迁移，账本列出全部 12 个文件。Wrangler 管理 D1 的 `d1_migrations` 记录，不需要手工拆分 SQL 文件或另建数据库表。
+1.22.0 至 1.23.0 均包含从 `0001_auth.sql` 至 `0012_response_transfers.sql` 的 12 个迁移文件。首次 list 显示待执行迁移；apply 后再次 list 应显示没有剩余迁移，账本列出全部 12 个文件。Wrangler 管理 D1 的 `d1_migrations` 记录，不需要手工拆分 SQL 文件或另建数据库表。
 
 启动本地服务：
 

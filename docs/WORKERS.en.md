@@ -70,7 +70,7 @@ npx --yes wrangler@4.177.0 d1 migrations list DB --local --persist-to .wrangler/
 npx --yes wrangler@4.177.0 d1 execute DB --local --persist-to .wrangler/state --config wrangler.local.jsonc --command "SELECT name FROM d1_migrations ORDER BY id;"
 ```
 
-Releases 1.22.0 and 1.22.1 both have 12 migration files, from `0001_auth.sql` through `0012_response_transfers.sql`. The first list shows the pending files. After applying them, the second list should show no outstanding migrations and the ledger should list all twelve. Wrangler records D1 migrations in `d1_migrations`; do not split the SQL files manually or create their tables separately.
+Versions 1.22.0 through 1.23.0 have 12 migration files, from `0001_auth.sql` through `0012_response_transfers.sql`. The first list shows the pending files. After applying them, the second list should show no outstanding migrations and the ledger should list all twelve. Wrangler records D1 migrations in `d1_migrations`; do not split the SQL files manually or create their tables separately.
 
 Start the local service:
 

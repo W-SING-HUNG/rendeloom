@@ -1,3 +1,4 @@
+import { visibleWorkspaceIds } from "./event-access.mjs";
 import { json, fail, readJSON, randomId } from "./http.mjs";
 import { rateLimit, clientNetwork } from "./rate-limit.mjs";
 
@@ -137,7 +138,7 @@ export async function workspaces(req, env, ctx) {
       const list = rows(
         await q(
           db,
-          `SELECT w.id,w.name,w.created_at,${roleSQL} AS role FROM workspaces w WHERE w.owner_id=? OR EXISTS(SELECT 1 FROM workspace_members m WHERE m.workspace_id=w.id AND m.user_id=?) ORDER BY w.created_at DESC,w.id`,
+          `SELECT w.id,w.name,w.created_at,${roleSQL} AS role FROM workspaces w WHERE w.id IN (${visibleWorkspaceIds}) ORDER BY w.created_at DESC,w.id`,
           viewer,
           viewer,
           viewer,

@@ -18,7 +18,7 @@ When booking or rescheduling, the date range opens a native date field bounded b
 
 ## Civil time and personal hours
 
-The calendar and booking engine use the same [IANA time-zone data](https://www.iana.org/time-zones) supplied by the runtime through [ECMA-402](https://tc39.es/ecma402/#sec-intl.datetimeformat.prototype.formattoparts). A local date maps to zero or more UTC intervals, not a presumed 24 hours. Each process keeps at most 256 immutable date/zone entries. Only public UTC offsets and interval boundaries are shared. Weekly hours, exception dates, booking limits, occupied periods and event contents are computed per request. Updating the runtime's time-zone data and restarting loads the revised local rules.
+The calendar and booking engine share the [IANA rules shipped with the application](TIME-ZONES.md) from January 1, 2020 (inclusive) to January 1, 2040 (exclusive), measured in UTC. Outside that interval they use the time-zone data available to the runtime. A local date maps to zero or more UTC intervals, not a presumed 24 hours. Each process keeps at most 256 immutable date/zone entries. Only public UTC offsets and interval boundaries are shared. Weekly hours, exception dates, booking limits, occupied periods and event contents are computed per request. An update to the bundled rules takes effect when the new application is deployed; previously confirmed UTC instants do not change.
 
 ## First use and receipt
 

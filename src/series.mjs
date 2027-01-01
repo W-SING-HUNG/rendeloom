@@ -1,3 +1,4 @@
+import { canonicalZone } from "../public/iana-clock.js";
 import { json, fail, readJSON, randomId, cookie } from "./http.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
 import { field, assertExpectedResponse } from "./polls.mjs";
@@ -6,6 +7,7 @@ import { candidateConflict, candidateView, voteSummary, activeVote, assertCandid
 import {
   eventAccess,
   eventPermission,
+  visibleEventList,
   accessArgs,
   assertManage,
   assertExpectedAccount,
@@ -37,8 +39,7 @@ const requireOpen = (s) => {
 const zoneOf = (v) => {
   try {
     if (typeof v !== "string" || v.length > 80 || /^[+-]/.test(v)) throw 0;
-    return new Intl.DateTimeFormat("en", { timeZone: v }).resolvedOptions()
-      .timeZone;
+    return canonicalZone(v);
   } catch {
     fail(400, "请选择有效时区。");
   }
@@ -188,7 +189,7 @@ export async function series(req, env, ctx) {
       return json({
         series: list(
           await q(
-            `SELECT s.*,(SELECT count(*) FROM series_ballots b WHERE b.series_id=s.id) AS response_count, (SELECT name FROM workspaces w WHERE w.id=s.workspace_id) AS workspace_name FROM series s WHERE ${eventPermission("s", false)} ORDER BY created_at DESC,id`,
+            `SELECT s.*,(SELECT count(*) FROM series_ballots b WHERE b.series_id=s.id) AS response_count, (SELECT name FROM workspaces w WHERE w.id=s.workspace_id) AS workspace_name FROM series s WHERE ${visibleEventList("s")} ORDER BY created_at DESC,id`,
             ...accessArgs(u),
           ).all(),
         ).map((s) => ({

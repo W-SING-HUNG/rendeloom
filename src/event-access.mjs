@@ -10,6 +10,22 @@ export function eventPermission(alias, edit = true) {
     EXISTS (SELECT 1 FROM workspaces w WHERE w.id=${alias}.workspace_id AND
       (w.owner_id=? OR EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id=w.id AND m.user_id=? ${members}))))`;
 }
+// For collection reads start with the account's indexed ownership and membership
+// lists. IN deduplicates a team if its owner also has a membership record.
+export const visibleWorkspaceIds = `SELECT w.id FROM workspaces w WHERE w.owner_id=?
+  UNION ALL SELECT m.workspace_id FROM workspace_members m JOIN workspaces w ON w.id=m.workspace_id
+  WHERE m.user_id=?`;
+
+// Personal events and workspace events are disjoint. A creator who leaves
+// a team must not see its events through the personal ownership branch.
+// For personal events, use the owner index rather than probing all NULL team
+// keys across accounts. SQLite’s unary + excludes only that index term;
+// the IS NULL check still filters exactly the same rows.
+export function visibleEventList(alias) {
+  if (alias !== "p" && alias !== "s") throw new Error("Invalid list alias");
+  return `((${alias}.owner_id=? AND +${alias}.workspace_id IS NULL)
+    OR ${alias}.workspace_id IN (${visibleWorkspaceIds}))`;
+}
 export const accessArgs = (user) => [user.id, user.id, user.id];
 // New planning forms bind writes to the account that opened the form. This
 // guards a shared browser whose session changes in another tab; it never

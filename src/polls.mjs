@@ -1,3 +1,4 @@
+import { canonicalZone } from "../public/iana-clock.js";
 import { json, fail, readJSON, randomId, cookie } from "./http.mjs";
 import { clientNetwork, rateLimit } from "./rate-limit.mjs";
 import { handleResponseTransfer } from "./response-transfer.mjs";
@@ -17,6 +18,7 @@ import {
 import {
   eventAccess,
   eventPermission,
+  visibleEventList,
   accessArgs,
   assertManage,
   assertExpectedAccount,
@@ -72,8 +74,7 @@ function tz(s) {
   if (typeof s !== "string" || s.length > 80 || !s.trim() || /^[+\-]/.test(s))
     fail(400, "请选择有效时区");
   try {
-    return new Intl.DateTimeFormat("en", { timeZone: s }).resolvedOptions()
-      .timeZone;
+    return canonicalZone(s);
   } catch {
     fail(400, "请选择有效时区");
   }
@@ -233,7 +234,7 @@ export async function polls(req, env, ctx) {
     if (method === "GET") {
       const rows = allEntries(
         await query(
-          `SELECT p.*,(SELECT count(*) FROM ballots b WHERE b.poll_id=p.id) AS response_count, (SELECT name FROM workspaces w WHERE w.id=p.workspace_id) AS workspace_name FROM polls p WHERE ${eventPermission("p", false)} ORDER BY created_at DESC,id`,
+          `SELECT p.*,(SELECT count(*) FROM ballots b WHERE b.poll_id=p.id) AS response_count, (SELECT name FROM workspaces w WHERE w.id=p.workspace_id) AS workspace_name FROM polls p WHERE ${visibleEventList("p")} ORDER BY created_at DESC,id`,
           ...accessArgs(user),
         ).all(),
       );

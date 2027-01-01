@@ -2,6 +2,7 @@ import {
   $, $$, put, accountApi, accountDownload, saveFileBlob, ic, esc, kicker, linkButton, TZ, zones, localDate, clock,
   dt, toast, copy, confirmAction,
 } from "./ui.js";
+import { offsetAt } from "./iana-clock.js";
 import { t, locale } from "./i18n.js";
 import { reveal } from "./motion.js";
 import { bindCompactDisclosure, compactDisclosureOpen, rememberCompactDisclosure, focusVisible } from "./mobile-flow.js";
@@ -49,6 +50,55 @@ export function indexCalendarDays(events,dateRanges){
   for(const [name,items] of index)index.set(name,items.sort((a,b)=>a.start-b.start||String(a.e.id??"").localeCompare(String(b.e.id??""))||a.i-b.i).map(x=>x.e));
   return index;
 }
+// The selected day's intervals come from the calendar service. Midnight is
+// exclusive; a civil day need not contain 24 hours (or one continuous span).
+function agendaClock(zone) {
+  // Nearby offset candidates are shared by every row on the same UTC day.
+  // Two separate events entirely inside the two copies of a repeated hour
+  // need an offset even if neither event crosses the transition itself.
+  const days=new Map(), day=86400000;
+  return value => {
+    const ms=Date.parse(value), noon=Math.floor(ms/day)*day+day/2;
+    if(!days.has(noon)) days.set(noon,new Set([-2,-1,0,1,2].map(d=>offsetAt(noon+d*day,zone))));
+    const offset=offsetAt(ms,zone), repeated=[...days.get(noon)].some(other=>
+      other!==offset && offsetAt(ms+offset-other,zone)===other);
+    return {offset, repeated};
+  };
+}
+const offsetText=ms=>{
+  const s=Math.abs(ms)/1000,h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;
+  return "UTC"+(ms<0?"−":"+")+h+(m||r?":"+String(m).padStart(2,"0"):"")+(r?":"+String(r).padStart(2,"0"):"");
+};
+export function agendaInterval(event, dayRanges, zone, describeClock=agendaClock(zone)) {
+  const {start, end} = event, a = Date.parse(start), b = Date.parse(end);
+  const inside = value => dayRanges.some(([lo, hi]) => lo <= value && value < hi);
+  const full = dayRanges.length > 0 && dayRanges.every(([lo, hi]) => a <= lo && hi <= b);
+  const startsHere = inside(a), endsHere = inside(b);
+  const left=describeClock(start), right=describeClock(end);
+  const offsets=left.offset!==right.offset || left.repeated || right.repeated;
+  const clockOptions = {hour:"2-digit", minute:"2-digit", hourCycle:"h23"};
+  const stamp = (value, label) => '<time datetime="'+esc(value)+'">'+esc(label)+'</time>';
+  const clockStamp=(value,offset)=>'<time datetime="'+esc(value)+'">'+esc(clock(value,zone))+
+    (offsets?' <span class="calendar-event-offset">'+esc(offsetText(offset))+'</span>':'')+'</time>';
+  const startTime=clockStamp(start,left.offset), endTime=clockStamp(end,right.offset);
+  if (!full && startsHere && endsHere) {
+    return {rail:'<span class="sr">'+t("开始：","Starts: ")+'</span>'+startTime+
+      '<small><span class="sr">'+t("结束：","Ends: ")+'</span>'+endTime+'</small>', detail:""};
+  }
+  const firstDate = localDate(start,zone), lastDate = localDate(end,zone);
+  const dateOptions = {month:"short",day:"numeric",...clockOptions,
+    ...(firstDate.slice(0,4)!==lastDate.slice(0,4)?{year:"numeric"}:{}),
+    ...(offsets?{timeZoneName:"shortOffset"}:{})};
+  const word = full ? t("覆盖全天","Full day") : startsHere ? t("开始","Starts") :
+    endsHere ? t("结束","Ends") : t("跨日","Multi-day");
+  const rail = (full || (!startsHere && !endsHere)) ? '<span class="calendar-span-word">'+word+'</span>' :
+    '<span class="calendar-span-caption">'+word+'</span>'+(startsHere?startTime:endTime);
+  const detail = '<span class="calendar-event-span"><span class="sr">'+t("完整时段：","Full interval: ")+
+    '</span>'+stamp(start,dt(start,zone,dateOptions))+'<span aria-hidden="true"> – </span>'+
+    '<span class="sr">'+t(" 至 "," to ")+'</span>'+stamp(end,dt(end,zone,dateOptions))+'</span>';
+  return {rail,detail};
+}
+
 function calendarRequest(snapshot,dayOnly=false){
  const [year,m]=snapshot.month.split("-").map(Number);
  return {from:dayOnly?snapshot.selected:snapshot.month+"-01",to:dayOnly?plusDay(snapshot.selected,1):addMonth(year,m,1)+"-01",timezone:snapshot.zone,lang:locale()==="en"?"en":"zh"};
@@ -58,7 +108,8 @@ async function fetchCalendar(api,snapshot,preferDay=false){
  try{data=await api("/api/calendar?"+query);}
  catch(e){if(e.status!==413||preferDay)throw e;dayOnly=true;query=new URLSearchParams(calendarRequest(snapshot,true)).toString();data=await api("/api/calendar?"+query);}
  if(!Array.isArray(data.events)||!Array.isArray(data.dateRanges))throw Error(t("日历数据格式不完整，请刷新后查看。","Calendar data is incomplete. Refresh to try again."));
- return {events:data.events,index:indexCalendarDays(data.events,data.dateRanges),dayOnly,url:query};
+ const boundaries=new Map(data.dateRanges.map(day=>[day.date,(day.ranges||[]).map(r=>[Date.parse(r.start),Date.parse(r.end)])]));
+ return {events:data.events,index:indexCalendarDays(data.events,data.dateRanges),boundaries,dayOnly,url:query};
 }
 const subscriptionEndpoint="/api/calendar/subscription";
 const defaultDraft=()=>({mode:"busy",horizonDays:90,locale:locale()});
@@ -159,6 +210,8 @@ export async function renderCalendar(valid=()=>true){
      toast(e.message);
    }
  }
+ const subscriptionMarkup=()=>subscriptionPanel({subscription,draft:subDraft,raw,error:subError,loading:subBusy,loaded:subLoaded,disclosure:subscriptionDisclosure});
+ const bindSubscriptionDisclosure=()=>bindCompactDisclosure($("#calendar-subscription"),subscriptionDisclosure,{motionSelector:".subscription-intro,.subscription-body > p.hint:first-of-type"});
  function bindSubscription(){
    const retry=$("#reload-subscription");
    if(retry)retry.onclick=async()=>{if(subBusy||!valid())return;subBusy=true;draw();try{await refreshSubscription();}catch(e){if(valid())subError=e.message;}if(valid()){subBusy=false;draw();}};
@@ -215,11 +268,14 @@ export async function renderCalendar(valid=()=>true){
    const monthButton='<button type="button" id="cal-date-toggle" class="calendar-month-toggle" aria-controls="cal-date-form" aria-expanded="'+dateOpen+'" aria-label="'+esc(t("跳转到日期，当前显示","Go to date, showing ")+monthName)+'">'+esc(monthName)+ic("chevronDown",16)+'</button>';
    const jumpForm='<form id="cal-date-form" class="calendar-date-form"'+(dateOpen?"":" hidden")+'><label>'+t("跳转到日期","Go to date")+'<input required id="cal-specific-date" type="date" min="'+firstDay+'" max="'+lastDay+'" value="'+esc(dateDraft)+'"></label><button type="submit" class="btn primary">'+t("前往","Go")+'</button></form>';
    const agendaJump='<button id="calendar-agenda-jump" type="button" class="calendar-agenda-jump" aria-controls="calendar-agenda"><span class="calendar-agenda-copy"><strong><time datetime="'+esc(selected)+'">'+esc(selectedLabel)+'</time></strong><small>'+esc(countLabel(active.length))+'</small></span><span class="calendar-agenda-link">'+t("查看日程","View day")+' '+ic("right",16)+'</span></button>';
-   const itemsHTML=shown.map(e=>{
-     const body='<span class="calendar-event-date">'+esc(clock(e.start,zone))+"<small>"+esc(clock(e.end,zone))+'</small></span><div class="calendar-event-body"><span class="calendar-event-type"><i class="cal-'+esc(e.kind)+'"></i>'+
-       esc(kinds[e.kind]||t("日程","Event"))+'</span><strong>'+esc(e.title)+'</strong>'+(e.location?'<span class="hint">'+esc(e.location)+'</span>':"")+"</div>";
+   const dayRanges=state.boundaries.get(selected)||[], describeClock=agendaClock(zone);
+   const itemHTML=e=>{
+     const {rail,detail}=agendaInterval(e,dayRanges,zone,describeClock);
+     const body='<span class="calendar-event-date">'+rail+'</span><div class="calendar-event-body"><span class="calendar-event-type"><i class="cal-'+esc(e.kind)+'"></i>'+
+       esc(kinds[e.kind]||t("日程","Event"))+'</span><strong>'+esc(e.title)+'</strong>'+detail+(e.location?'<span class="hint">'+esc(e.location)+'</span>':"")+"</div>";
      return e.url?'<a class="calendar-event" href="'+esc(e.url)+'">'+body+ic("right")+"</a>":'<div class="calendar-event">'+body+"</div>";
-   }).join("");
+   };
+   const itemsHTML=shown.map(itemHTML).join("");
    put('<section class="wrap page calendar-page"><div class="page-heading"><div>'+kicker(t("个人日程","Personal schedule"))+
      '<h1>'+t("我的日历","My calendar")+'</h1><p>'+t("已确定的邀约、系列场次、个人预约与私人忙时，在同一个日历里。","Confirmed group plans, series sessions, appointments and private busy time in one calendar.")+
      '</p></div><details class="calendar-actions compact-disclosure" id="calendar-actions"'+(compactDisclosureOpen(actionDisclosure)?" open":"")+'><summary><span>'+t("日历操作","Calendar actions")+'</span></summary><div class="actions compact-disclosure-body">'+linkButton("/busy",t("私人忙时","Private busy"),"lock","quiet")+
@@ -241,9 +297,9 @@ export async function renderCalendar(valid=()=>true){
        (active.length>limit?'<button class="btn quiet" id="more-calendar">'+t("显示更多日程","Show more events")+'</button>':""):
        '<div class="empty"><h3>'+t("这天没有已定日程","No confirmed events on this day")+'</h3><p>'+t("发起新的邀约、分享预约链接，或为个人安排保留忙时。","Start a group poll, share an appointment link, or reserve private time.")+'</p><div class="actions">'+
        linkButton("/new",t("发起邀约","Create a poll"),"plus","quiet")+linkButton("/appointment-types",t("预约链接","Appointment links"),"link","quiet")+linkButton("/busy",t("添加私人忙时","Add private busy time"),"lock","quiet")+'</div></div>')+
-     '</section>'+subscriptionPanel({subscription,draft:subDraft,raw,error:subError,loading:subBusy,loaded:subLoaded,disclosure:subscriptionDisclosure})+'</section>',t("我的日历","My calendar"));
+     '</section>'+subscriptionMarkup()+'</section>',t("我的日历","My calendar"));
    bindCompactDisclosure($("#calendar-actions"),actionDisclosure);
-   bindCompactDisclosure($("#calendar-subscription"),subscriptionDisclosure,{motionSelector:".subscription-intro,.subscription-body > p.hint:first-of-type"});
+   bindSubscriptionDisclosure();
    const jump=$("#calendar-agenda-jump");
    if(jump)jump.onclick=()=>{
      if(navBusy||!valid())return;
@@ -279,7 +335,17 @@ export async function renderCalendar(valid=()=>true){
        if(next!==null){e.preventDefault();selectDay(next);}
      };
    });
-   const more=$("#more-calendar");if(more)more.onclick=()=>{limit+=100;draw();$("#more-calendar")?.focus({preventScroll:true});};
+   const more=$("#more-calendar");
+   if(more)more.onclick=()=>{
+     if(navBusy||!valid())return;
+     const list=$("#calendar-agenda .calendar-events"), firstNew=list.children.length;
+     const added=active.slice(firstNew,firstNew+100);
+     list.insertAdjacentHTML("beforeend",added.map(itemHTML).join(""));
+     limit=firstNew+added.length;
+     if(limit===active.length)more.remove();
+     const row=list.children[firstNew];
+     if(row){focusVisible(row,{block:"nearest",blockMargin:4});reveal($(".calendar-event-date",row),{kind:"selection"});}
+   };
    $("#download-calendar").onclick=downloadCalendar;
    bindSubscription();controlsBusy(navBusy);
  }
@@ -289,10 +355,17 @@ export async function renderCalendar(valid=()=>true){
    if(result.value){subscription=result.value.subscription;subDraft=fromSubscription(subscription);}
    else subError=result.reason?.message||t("无法读取订阅设置。","Could not load subscription settings.");
    subLoaded=true;
-   const active=document.activeElement,focus=active?.id,date=active?.dataset?.day,
-     disclosure=active?.closest?.("details[data-compact-disclosure] > summary")?.parentElement?.id;
-   draw();
-   const next=focus?document.getElementById(focus):date?$('[data-day="'+date+'"]'):disclosure?$("#"+disclosure+" > summary"):null;
-   next?.focus({preventScroll:true});
+   const panel=$("#calendar-subscription");
+   if(!panel)return;
+   // Subscription metadata loads independently; it must not replace the
+   // day grid, the agenda a visitor is reading, or an active date field.
+   const focused=panel.contains(document.activeElement), activeId=focused?document.activeElement.id:"";
+   rememberCompactDisclosure(panel,subscriptionDisclosure);
+   panel.outerHTML=subscriptionMarkup();
+   bindSubscriptionDisclosure();bindSubscription();
+   if(focused){
+     const next=(activeId?document.getElementById(activeId):null)||$("#calendar-subscription > summary");
+     next?.focus({preventScroll:true});
+   }
  });
 }

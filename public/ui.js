@@ -1,4 +1,4 @@
-import { wallInstants } from "./iana-clock.js";
+import { wallInstants, wallString, zonedFormatter } from "./iana-clock.js";
 export { publicLink } from "./i18n.js";
 import { t, locale, setLocale, localizedLink, explicitLocale } from "./i18n.js";
 import { reveal, cancelMotion } from "./motion.js";
@@ -66,7 +66,7 @@ export function dt(
   if (!caches.has(k))
     caches.set(
       k,
-      new Intl.DateTimeFormat(locale(), { timeZone: zone, ...opts }),
+      zonedFormatter(locale(), { timeZone: zone, ...opts }),
     );
   return caches.get(k).format(new Date(v));
 }
@@ -143,23 +143,8 @@ export function zones(z = TZ, {shortAlias=false} = {}) {
     })
     .join("");
 }
-const dateFormatters = new Map();
 export function localDate(v, z = TZ) {
-  let fmt = dateFormatters.get(z);
-  if (!fmt) {
-    fmt = new Intl.DateTimeFormat("en-CA", {
-      timeZone: z,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-    if (dateFormatters.size >= 128)
-      dateFormatters.delete(dateFormatters.keys().next().value);
-    dateFormatters.set(z, fmt);
-  }
-  const parts = fmt.formatToParts(new Date(v));
-  const get = (k) => parts.find((x) => x.type === k).value;
-  return get("year") + "-" + get("month") + "-" + get("day");
+  return wallString(new Date(v).getTime(), z).slice(0, 10);
 }
 function wallTimeError(code, zh, en) {
   return Object.assign(Error(t(zh, en)), { code });

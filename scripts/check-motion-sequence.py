@@ -46,6 +46,90 @@ def verify_motion(page,target,mode,minimum,sequence=False):
     found=calls(page,target)
     assert all(c["engine"]==("native" if mode=="blocked" else "motion") for c in found),(target,mode,found)
     if sequence and mode=="normal":assert all(c["offsets"] for c in found),(target,found)
+def verify_entry_independence(browser, origin):
+    # Hold the genuine initial entrance at an intermediate frame. The
+    # production watchdog naturally releases an outstanding effect after its
+    # bounded deadline; this controlled probe takes every measurement in one
+    # browser task. The ten preceding scenarios still exercise real touch taps
+    # and the ordinary animation lifecycle without altering animation timing.
+    ctx=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,
+        locale="en-US",timezone_id="Asia/Shanghai",reduced_motion="no-preference")
+    try:
+        response=ctx.request.post(origin+"/api/auth/register",headers={"Origin":origin},data={
+            "name":"Sequence entry fixture","email":"sequence-entry@example.invalid","password":"Motion-Sequence-fixture_72"})
+        assert response.status==201,response.status
+        page=ctx.new_page()
+        page.add_init_script("""(() => {
+          const animate=Element.prototype.animate;
+          let captured=false;
+          Element.prototype.animate=function(frames,timing) {
+            const animation=animate.call(this,frames,timing);
+            if(this.matches('.calendar-page')&&!captured) {
+              captured=true;
+              const entry=this, created=performance.now();
+              // The page has committed its DOM; let the application finish
+              // connecting handlers. No timer or separate browser roundtrip
+              // can run between beginning and ending the measurements.
+              queueMicrotask(()=>{
+                const heading=entry.querySelector('h1'),toggle=document.querySelector('#workspace-menu'),
+                  panel=document.querySelector('#workbench-links'),nav=document.querySelector('#app-navigation');
+                const sample=()=>({y:heading.getBoundingClientRect().y+scrollY,
+                  layout:(()=>{let y=0;for(let n=heading;n;n=n.offsetParent)y+=n.offsetTop;return y})(),
+                  translate:parseFloat(getComputedStyle(entry).translate.split(' ').at(-1)),
+                  navHeight:nav.getBoundingClientRect().height,
+                  paused:animation.playState==='paused',
+                  sameAnimation:entry.isConnected && entry.getAnimations().includes(animation),
+                  time:animation.currentTime, duration:animation.effect.getTiming().duration,
+                  expanded:toggle.getAttribute('aria-expanded')});
+                animation.pause();animation.currentTime=30;
+                const before=sample();
+                // Programmatic activation of the real menu handler. This is
+                // solely the controlled geometry probe, not a touch simulation.
+                toggle.click();
+                const after=sample();
+                const position=panel.style.position;
+                try {
+                  panel.style.position='static';
+                  const pushed=sample();
+                  window.sequenceEntryProbe={before,after,pushed};
+                } finally {
+                  panel.style.position=position;
+                }
+                animation.addEventListener('cancel',()=>{
+                  window.sequenceEntryProbe.cleanup={
+                    afterMs:performance.now()-created, state:animation.playState,
+                    stillAttached:entry.getAnimations().includes(animation)};
+                },{once:true});
+              });
+            }
+            return animation;
+          };
+        })()""")
+        pending=[]
+        page.route("**/api/calendar/subscription",lambda route:pending.append(route),times=1)
+        page.goto(origin+"/calendar?lang=en")
+        page.wait_for_function("() => !!window.sequenceEntryProbe")
+        result=page.evaluate("() => window.sequenceEntryProbe")
+        before,after,pushed=(result[k] for k in ("before","after","pushed"))
+        assert before["translate"]>1 and before["expanded"]=="false",result
+        assert before["paused"] and before["sameAnimation"] and before["time"]==30 and before["duration"]==220,result
+        assert after["expanded"]=="true" and after["paused"] and after["sameAnimation"] and after["time"]==30,result
+        assert before["layout"]==after["layout"] and before["navHeight"]==after["navHeight"],result
+        assert before["translate"]==after["translate"] and abs(after["y"]-before["y"])<1,result
+        # A genuine layout displacement must fail those exact measurements.
+        assert abs(pushed["y"]-after["y"])>=1 and pushed["layout"]!=after["layout"],result
+        assert pushed["sameAnimation"] and pushed["translate"]==after["translate"],result
+        # While subscription remains pending, the unmodified watchdog must
+        # release this deliberately paused effect; the menu must not have
+        # canceled the entrance prematurely. Never hold or extend this timer.
+        page.wait_for_function("() => !!window.sequenceEntryProbe?.cleanup",timeout=8000)
+        cleanup=page.evaluate("() => window.sequenceEntryProbe.cleanup")
+        assert cleanup["state"]=="idle" and not cleanup["stillAttached"] and cleanup["afterMs"]>=before["duration"],cleanup
+        assert len(pending)==1;pending[0].continue_()
+        print("en 390: menu independence during real entrance, plus deliberate layout-push negative control: OK",flush=True)
+    finally:
+        ctx.close()
+
 with TemporaryDirectory(prefix="rendeloom-sequence-") as tmp:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
@@ -87,10 +171,21 @@ with TemporaryDirectory(prefix="rendeloom-sequence-") as tmp:
                     toggle=page.locator("#workspace-menu");links=page.locator("#workbench-links");first=links.locator("a").first
                     assert toggle.get_attribute("aria-expanded")=="false" and not links.is_visible()
                     heading = page.locator("main h1").first
+                    # The independent page entrance can still translate the
+                    # heading by up to 5px. Observe geometric menu displacement
+                    # after that animation naturally finishes rather than
+                    # comparing two different frames of the entrance.
+                    page.locator("#subscription-form").wait_for(state="attached")
+                    page.wait_for_function("""() => document.querySelector('.calendar-page').getAnimations()
+                      .every(a => a.playState !== 'running' && a.playState !== 'pending')""")
+                    layout_y = "(e)=>{let y=0;for(;e;e=e.offsetParent)y+=e.offsetTop;return y;}"
+                    layout_before = heading.evaluate(layout_y)
                     before = heading.bounding_box()["y"] + page.evaluate("window.scrollY")
                     toggle.tap()
                     after = heading.bounding_box()["y"] + page.evaluate("window.scrollY")
                     assert abs(after-before)<1,(lang,w,"menu must not push page content",before,after)
+                    assert heading.evaluate(layout_y) == layout_before,(lang,w,"menu changed document layout")
+                    assert running(page,".calendar-page")==0,(lang,w,"menu restarted page entrance")
                     assert toggle.get_attribute("aria-expanded")=="true" and links.is_visible()
                     if mode=="normal":
                         page.wait_for_function("()=>window.sequenceCalls.filter(c=>c.target==='menu').length===4")
@@ -188,6 +283,7 @@ with TemporaryDirectory(prefix="rendeloom-sequence-") as tmp:
                 if mode=="reduced":assert not any(r.endswith(VENDOR) for r in requests)
                 print(lang,w,h,mode,"menu semantics, keyboard, cancel/reduce, actual sequence/native fallback OK",flush=True)
                 ctx.close()
+            verify_entry_independence(browser,origin)
             browser.close()
     finally:
         proc.terminate()

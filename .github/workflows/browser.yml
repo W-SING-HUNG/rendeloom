@@ -76,6 +76,8 @@ jobs:
           python scripts/check-vote-matrix.py
           python scripts/check-ballot-shortcuts.py
           python scripts/check-vote-language.py
+      - name: Verify inbox filters, unread updates and reading position
+        run: python scripts/check-inbox-triage.py
       - name: Verify in-app pending form history and language recovery
         run: python scripts/check-navigation-drafts.py
       - name: Verify private response transfers and stale device protection

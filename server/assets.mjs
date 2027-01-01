@@ -3,6 +3,10 @@ import { publicFiles } from "./distribution.mjs";
 import { assertNotDatabaseAsset, assertNotDatabaseBytes } from "./private-path.mjs";
 import { open, readFile, readdir, stat } from "node:fs/promises";
 import { extname, resolve, join, relative, sep } from "node:path";
+// The Worker and a standalone Node server share these browser-safe source modules.
+export const sharedRuntimeFiles = Object.freeze([
+  "public/iana-clock.js", "public/zone-data.js", "public/appointment-creation-key.js",
+]);
 export const mime = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",

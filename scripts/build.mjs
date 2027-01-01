@@ -2,7 +2,7 @@ import { readFile, mkdir, writeFile, realpath } from "node:fs/promises";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assetTable, assetReader } from "./worker-assets.mjs";
-import { mime, walkPublic } from "../server/assets.mjs";
+import { mime, walkPublic, sharedRuntimeFiles } from "../server/assets.mjs";
 import { sourceFiles } from "../server/distribution.mjs";
 import { assertNotDatabaseAsset, assertNotDatabaseBytes, assertOutputDirectory, privateDataPath } from "../server/private-path.mjs";
 
@@ -30,7 +30,7 @@ const pack = async (file) => {
     m;
   while ((m = matcher.exec(source))) {
     const dep = resolve(dirname(file), m[2]);
-    if (!dep.startsWith(resolve(root, "src") + sep) && !["public/iana-clock.js","public/appointment-creation-key.js"].some(file=>dep===resolve(root,file)))
+    if (!dep.startsWith(resolve(root, "src") + sep) && !sharedRuntimeFiles.some(file=>dep===resolve(root,file)))
       throw new Error("Only local source modules may be bundled.");
     const label = await pack(dep);
     s +=

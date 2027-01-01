@@ -1,3 +1,4 @@
+import { recordedOffset, recordedName } from "./zone-data.js";
 // Browser and server share only civil-time geometry. No account or calendar data.
 const fmtCache = new Map();
 const fmt = (zone) => {
@@ -19,8 +20,15 @@ const fmt = (zone) => {
   }
   return fmtCache.get(zone);
 };
-export const canonicalZone = zone => fmt(zone).resolvedOptions().timeZone;
-export const wallString = (ms, z) => {
+export function canonicalZone(zone) {
+  try { return fmt(zone).resolvedOptions().timeZone; }
+  catch (error) {
+    const known = recordedName(zone);
+    if (known && error instanceof RangeError) return known;
+    throw error;
+  }
+}
+const nativeWallString = (ms, z) => {
   if (z === "UTC") return new Date(ms).toISOString().slice(0, 19);
   const p = Object.fromEntries(
     fmt(z)
@@ -41,10 +49,57 @@ export const wallString = (ms, z) => {
     p.second
   );
 };
-export const offsetAt = (ms, zone) =>
-  zone === "UTC"
-    ? 0
-    : Date.parse(wallString(ms, zone) + "Z") - Math.floor(ms / 1000) * 1000;
+const nativeOffset = (ms, zone) =>
+  zone === "UTC" ? 0 :
+    Date.parse(nativeWallString(ms, zone) + "Z") - Math.floor(ms / 1000) * 1000;
+export const offsetAt = (ms, zone) => recordedOffset(ms, zone) ?? nativeOffset(ms, zone);
+export function wallString(ms, zone) {
+  const offset = recordedOffset(ms, zone);
+  return offset === undefined
+    ? nativeWallString(ms, zone)
+    : new Date(Number(ms) + offset).toISOString().slice(0, 19);
+}
+
+function numericOffset(ms) {
+  if (ms === 0) return "GMT";
+  const minutes = Math.abs(ms) / 60000;
+  const tail = minutes % 60;
+  return "GMT" + (ms < 0 ? "-" : "+") + Math.floor(minutes / 60) +
+    (tail ? ":" + String(tail).padStart(2, "0") : "");
+}
+
+// Keep locale-specific names and punctuation from Intl, but use the same civil
+// rules as availability and export. If the operating system has older rules,
+// its abbreviation (e.g. CST rather than CDT) cannot be used for that instant.
+export function zonedFormatter(locale, options) {
+  const zone = options.timeZone;
+  let native, unavailable;
+  try { native = new Intl.DateTimeFormat(locale, options); }
+  catch (error) {
+    if (!(error instanceof RangeError) || !recordedName(zone)) throw error;
+    // Some engines predate a new IANA identifier. The same calendar fields and
+    // options still need to be valid; use the recorded rule only inside its range.
+    new Intl.DateTimeFormat(locale, {...options, timeZone: "UTC"});
+    unavailable = error;
+  }
+  let civil;
+  const utc = () => civil ??= new Intl.DateTimeFormat(locale, {...options, timeZone: "UTC"});
+  const display = (value, parts) => {
+    const ms = Number(value);
+    const offset = recordedOffset(ms, zone);
+    if (!native && offset === undefined) throw unavailable;
+    if (native && (offset === undefined || zone === "UTC" ||
+        (options.timeZoneName && nativeOffset(ms, zone) === offset)))
+      return parts ? native.formatToParts(value) : native.format(value);
+    const shifted = ms + offset;
+    if (!options.timeZoneName)
+      return parts ? utc().formatToParts(shifted) : utc().format(shifted);
+    const corrected = utc().formatToParts(shifted).map(part => part.type === "timeZoneName"
+      ? {...part, value: numericOffset(offset)} : part);
+    return parts ? corrected : corrected.map(part => part.value).join("");
+  };
+  return {format: value => display(value, false), formatToParts: value => display(value, true)};
+}
 export function wallInstants(wall, zone) {
   const t = Date.parse(wall + "Z");
   if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 19) !== wall)

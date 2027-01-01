@@ -9,9 +9,9 @@ function harness(t){
  let i=1;
  function client(){
    const ip='192.0.2.'+(i++),jar=new Map();
-   return async function send(path,method='GET',body,expected=200){
+   return async function send(path,method='GET',body,expected=200,headers={}){
   body=await modernBallotBody(path,method,body,event=>send(event));
-     const r=await app.fetch(new Request(base+path,{method,headers:{origin:base,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')},...(method==='GET'?{}:{body:JSON.stringify(body??{})})}),{DB,CLIENT_IP:ip});
+     const r=await app.fetch(new Request(base+path,{method,headers:{origin:base,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; '),...headers},...(method==='GET'?{}:{body:JSON.stringify(body??{})})}),{DB,CLIENT_IP:ip});
      for(const s of r.headers.getSetCookie()){const[k,v]=s.split(';')[0].split('=');jar.set(k,v);}
      const d=await r.json();assert.equal(r.status,expected,path+' '+JSON.stringify(d));return d;
    };
@@ -62,12 +62,23 @@ test('workspace recipients are scoped at the event and at read; role changes rem
  await host(wp+'/members/'+e.id,'PUT',{role:'viewer'});
  assert.ok(!(await inbox(editor)).items.some(x=>x.subject===p.id));
  await editor('/api/inbox/'+old.id+'/read','PUT',{},404);
+ await editor('/api/inbox/'+old.id+'/unread','PUT',{},404);
+ assert.ok(!(await editor('/api/inbox?view=unread')).items.some(x=>x.subject===p.id));
  assert.ok((await inbox(editor)).items.some(x=>x.action==='role_changed'));
  await host(wp+'/members/'+e.id,'PUT',{role:'editor'});
  assert.ok(!(await inbox(editor)).items.some(x=>x.subject===p.id),'re-promotion does not restore removed history');
  await guest(path+'/ballot','PUT',{name:'仅管理者可见',choices:{...choices,[p.slots[0].id]:'maybe'}});
- assert.ok((await inbox(editor)).items.some(x=>x.subject===p.id));assert.ok(!(await inbox(late)).items.some(x=>x.subject===p.id));
+ const departureFeed=(await inbox(editor)).items.filter(x=>x.subject===p.id||x.subject===w.id);
+ assert.ok(departureFeed.some(x=>x.subject===p.id));assert.ok(departureFeed.some(x=>x.subject===w.id));
+ assert.ok(!(await inbox(late)).items.some(x=>x.subject===p.id));
  await editor(wp+'/members/'+e.id,'DELETE',{});
+ assert.ok(!(await inbox(editor)).items.some(x=>x.subject===p.id||x.subject===w.id));
+ assert.ok(!(await editor('/api/inbox?view=unread')).items.some(x=>x.subject===p.id||x.subject===w.id));
+ for(const stale of departureFeed) {
+   await editor('/api/inbox/'+stale.id+'/read','PUT',{},404);
+   await editor('/api/inbox/'+stale.id+'/unread','PUT',{},404);
+ }
+ await editor('/api/inbox/read-all','PUT',{});
  assert.ok(!(await inbox(editor)).items.some(x=>x.subject===p.id||x.subject===w.id));
  assert.ok((await inbox(host)).items.some(x=>x.action==='member_left'));
  await host(wp,'DELETE',{});
@@ -150,4 +161,98 @@ test('account download includes only current lifecycle, personal busy rules and 
  exported=await editor('/api/account/export','POST',{password});
  assert.ok(!exported.polls.some(x=>x.id===p.id));assert.ok(!exported.updates.some(x=>x.subject===p.id||x.subject===w.id));
  assert.equal(exported.busyBlocks[0].title,'我的私人安排');
+});
+
+test('unread view finds older notices before paging; read and unread can be replayed without changing other accounts', async t => {
+  const {DB,client,register}=harness(t);
+  const host=client(), other=client(), guest=client();
+  const h=await register(host,'reader-one'); await register(other,'reader-two');
+  const {workspace:w}=await host('/api/workspaces','POST',{name:'Shared calendar notices'},201);
+  const epoch=Math.floor(Date.now()/1000);
+  const insert=DB.prepare("INSERT INTO inbox_items(user_id,kind,subject_id,scope_id,action,bucket,created_at,read_at) VALUES(?,'workspace',?,?,'member_joined',?,?,?)");
+  const ids=[];
+  for(let i=0;i<83;i++) {
+    const result=await insert.bind(h.id,w.id,w.id,i,epoch,i<3?null:epoch).run();
+    ids.push(result.meta.last_row_id);
+  }
+  const all=await host('/api/inbox?limit=30');
+  assert.equal(all.items.length,30);
+  assert.equal(all.unreadCount,3);
+  assert.ok(all.items.every(x=>x.read),'ordinary first page contains no unread item');
+  const endpoint='/api/inbox?view=unread&limit=2';
+  const first=await host(endpoint);
+  assert.deepEqual(first.items.map(x=>x.id),[ids[2],ids[1]]);
+  assert.equal(first.nextCursor,ids[1]);
+  assert.equal(first.unreadCount,3);
+  const last=await host(endpoint+'&before='+first.nextCursor);
+  assert.deepEqual(last.items.map(x=>x.id),[ids[0]]);
+  assert.equal(last.nextCursor,null);
+  assert.deepEqual((await other(endpoint)).items,[]);
+  await guest(endpoint,'GET',undefined,401);
+  await other('/api/inbox/'+ids[82]+'/unread','PUT',{},404);
+  await guest('/api/inbox/'+ids[82]+'/unread','PUT',{},401);
+  await host('/api/inbox?view=unsupported','GET',undefined,400);
+  const path='/api/inbox/'+ids[82];
+  for(let i=0;i<2;i++) await host(path+'/unread','PUT',{});
+  const reopened=await host(endpoint);
+  assert.equal(reopened.unreadCount,4);
+  assert.equal(reopened.items[0].id,ids[82]);
+  assert.equal(reopened.items[0].read,false);
+  for(let i=0;i<2;i++) await host(path+'/read','PUT',{});
+  assert.equal((await host(endpoint)).unreadCount,3);
+  await host('/api/inbox/read-all','PUT',{});
+  assert.deepEqual(await host(endpoint),{items:[],unreadCount:0,nextCursor:null});
+  await host(path+'/unread','PUT',{});
+  assert.deepEqual((await host(endpoint)).items.map(x=>x.id),[ids[82]]);
+  await DB.prepare('UPDATE inbox_items SET created_at=? WHERE id=?').bind(epoch-91*86400,ids[82]).run();
+  await host(path+'/unread','PUT',{},404);
+  assert.equal((await host(endpoint)).unreadCount,0);
+});
+
+
+test('stale account headers reject inbox writes, and independent sessions set one read state atomically', async t => {
+  const {DB,client,register}=harness(t);
+  const a=client(), anotherSession=client(), b=client();
+  const first=await register(a,'notice-a'), second=await register(b,'notice-b');
+  await anotherSession('/api/auth/login','POST',{email:'notice-a@example.test',password});
+  const ids=[];
+  for(const [c,u] of [[a,first],[b,second]]) {
+    const {workspace:w}=await c('/api/workspaces','POST',{name:'My workspace'},201);
+    const result=await DB.prepare("INSERT INTO inbox_items(user_id,kind,subject_id,scope_id,action,bucket,created_at,read_at) VALUES(?,'workspace',?,?,'member_joined',1,?,NULL)").bind(u.id,w.id,w.id,Math.floor(Date.now()/1000)).run();
+    ids.push(result.meta.last_row_id);
+  }
+  const scoped=u=>({'X-RL-Context':'1','X-RL-Expected-Account':u.id});
+  const own=scoped(first), foreign=scoped(second);
+  const path='/api/inbox/'+ids[0], otherPath='/api/inbox/'+ids[1];
+  const state=async (c,h)=>await c('/api/inbox?view=unread','GET',undefined,200,h);
+  // Another tab signed into B while A's old notification controls are open.
+  for(const target of [path+'/read',path+'/unread',otherPath+'/read',otherPath+'/unread','/api/inbox/read-all']) {
+    const denied=await b(target,'PUT',{},409,own);
+    assert.equal(denied.code,'account_context_changed');
+  }
+  assert.equal((await state(a,own)).unreadCount,1);
+  assert.equal((await state(b,foreign)).unreadCount,1);
+  // Two real sessions for the same account may both perform legitimate
+  // state-setting operations. Replays are harmless; last committed intent wins.
+  await Promise.all([a(path+'/read','PUT',{},200,own),anotherSession(path+'/read','PUT',{},200,own)]);
+  assert.equal((await state(a,own)).unreadCount,0);
+  const stamped=(await DB.prepare('SELECT read_at FROM inbox_items WHERE id=?').bind(ids[0]).first()).read_at;
+  await anotherSession(path+'/read','PUT',{},200,own);
+  assert.equal((await DB.prepare('SELECT read_at FROM inbox_items WHERE id=?').bind(ids[0]).first()).read_at,stamped);
+  await Promise.all([a(path+'/unread','PUT',{},200,own),anotherSession(path+'/unread','PUT',{},200,own)]);
+  assert.equal((await state(a,own)).unreadCount,1);
+  for(let i=0;i<8;i++) {
+    await Promise.all([a(path+'/read','PUT',{},200,own),anotherSession(path+'/unread','PUT',{},200,own)]);
+    const row=await DB.prepare('SELECT read_at FROM inbox_items WHERE id=?').bind(ids[0]).first();
+    const visible=await state(a,own);
+    assert.equal(visible.unreadCount,row.read_at===null?1:0);
+    assert.deepEqual(visible.items.map(x=>x.id),row.read_at===null?[ids[0]]:[]);
+  }
+  await a('/api/inbox/read-all','PUT',{},200,own);
+  await anotherSession(path+'/unread','PUT',{},200,own);
+  assert.equal((await state(a,own)).unreadCount,1);
+  await anotherSession(path+'/unread','PUT',{},200,own);
+  await a('/api/inbox/read-all','PUT',{},200,own);
+  assert.equal((await state(a,own)).unreadCount,0);
+  assert.equal((await state(b,foreign)).unreadCount,1);
 });

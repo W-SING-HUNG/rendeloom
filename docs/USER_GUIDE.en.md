@@ -82,7 +82,7 @@ For a downloaded file, replace or update an existing entry after changes. The ca
 
 ## 8. Read notifications
 
-Open **Notifications / 站内通知** (`/inbox`) while signed in. Where your current account has the relevant permissions, it shows updates to responses, scheduling decisions, team membership and bookings. You can mark one or all messages as read. Notifications do not disclose guest contact details or reach anonymous participants by email or external push. If your access to an activity or team is removed, the notification is no longer visible.
+Open **Notifications / 站内通知** (`/inbox`) while signed in. Where your current account has the relevant permissions, it shows updates to responses, scheduling decisions, team membership and bookings. Choose **Unread** to see unread updates from across your inbox, or **All** to return to its history. Mark an update as read when you finish, or mark it unread to return to it later. **Mark all as read** clears your unread count without removing the updates. Notifications do not disclose guest contact details or reach anonymous participants by email or external push. If your access to an activity or team is removed, the notification is no longer visible.
 
 ## 9. Manage your account and your data
 

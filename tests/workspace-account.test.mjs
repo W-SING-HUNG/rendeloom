@@ -139,3 +139,47 @@ test('password-confirmed export includes only the current account subscription s
  assert.equal((await a('/api/account/export','POST',{password})).calendarSubscription,null);
  assert.equal((await b('/api/account/export','POST',{password})).calendarSubscription.mode,'details');
 });
+
+test('personal and shared activity lists follow live team membership, including archived items and tied dates', async t => {
+  const { DB, client, register } = setup(t);
+  const account = client(), peer = client();
+  const me = await register(account, 'organizer'), other = await register(peer, 'teamlead');
+  const id = n => n.toString(16).padStart(32, '0');
+  const [own, edit, view, foreign] = [1, 2, 3, 4].map(id);
+  for (const [team, owner, name] of [[own, me, 'My team'], [edit, other, 'Editors'], [view, other, 'Readers'], [foreign, other, 'Another team']]) {
+    await DB.prepare('INSERT INTO workspaces(id,owner_id,name,created_at) VALUES(?,?,?,100)')
+      .bind(team, owner.id, name).run();
+  }
+  // An overlapping membership must not duplicate the owner's team or downgrade its role.
+  for (const [team, role] of [[own, 'viewer'], [edit, 'editor'], [view, 'viewer']]) {
+    await DB.prepare('INSERT INTO workspace_members(workspace_id,user_id,role,joined_at) VALUES(?,?,?,100)')
+      .bind(team, me.id, role).run();
+  }
+  const fixtures = [
+    [1, me, null, false], [2, other, own, false], [3, me, edit, false],
+    [4, other, view, true], [5, me, foreign, false], [6, other, null, false],
+  ];
+  for (const table of ['polls', 'series']) {
+    const series = table === 'series';
+    const insert = DB.prepare(`INSERT INTO ${table}(id,owner_id,workspace_id,title,timezone,duration,slots,created_at,archived${series ? ',session_count' : ''})
+      VALUES(?,?,?,?,'UTC',30,?,'2030-01-01',?${series ? ',2' : ''})`);
+    const slots = JSON.stringify([1, 2, 3].map(n => ({ id: 's' + n, start: `2030-02-0${n}T10:00:00Z` })));
+    for (const [number, owner, team, archived] of fixtures) {
+      await insert.bind(id(number), owner.id, team, 'Event ' + number, slots, Number(archived)).run();
+    }
+  }
+  async function checkLists(expectedEvents, teams) {
+    const { workspaces } = await account('/api/workspaces');
+    assert.deepEqual(workspaces.map(w => [w.id, w.role]), teams);
+    for (const key of ['polls', 'series']) {
+      const result = (await account('/api/' + key))[key];
+      assert.deepEqual(result.map(row => row.id), expectedEvents.map(id));
+      assert.equal(result.find(row => row.id === id(4)).archived, true);
+      assert.equal(result.find(row => row.id === id(4)).workspaceName, 'Readers');
+    }
+  }
+  await checkLists([1, 2, 3, 4], [[own, 'owner'], [edit, 'editor'], [view, 'viewer']]);
+  await peer('/api/workspaces/' + edit + '/members/' + me.id, 'DELETE', {});
+  // The creator's revoked team events must not reappear as personal events.
+  await checkLists([1, 2, 4], [[own, 'owner'], [view, 'viewer']]);
+});

@@ -1,3 +1,4 @@
+import { focusVisible } from "./mobile-flow.js";
 import { t as rlText, localizedValues } from "./i18n.js";
 import { $, $$, put, esc, kicker, ic, accountApi, dt, toast, state } from "./ui.js";
 
@@ -76,19 +77,11 @@ function row(item) {
     '">' +
     esc(timestamp(item.createdAt)) +
     "</time></div>" +
-    (item.read
-      ? ""
-      : '<button class="btn quiet small inbox-read" type="button" data-inbox-read="' +
-        esc(item.id) +
-        '" aria-label="' +
-        esc(
-          rlText("将 ", "Mark ") +
-            title +
-            rlText(" 的", "  — ") +
-            action +
-            rlText("标为已读", " as read"),
-        ) +
-        rlText('">标为已读</button>', '">Mark as read</button>')) +
+    '<button class="btn quiet small inbox-read" type="button" ' +
+    (item.read ? 'data-inbox-unread="' : 'data-inbox-read="') + esc(item.id) +
+    '" aria-label="' + esc(rlText("将 ", "Mark ") + title + rlText(" 的", " — ") + action +
+      (item.read ? rlText("标为未读", " as unread") : rlText("标为已读", " as read"))) +
+    '">' + (item.read ? rlText("标为未读", "Mark as unread") : rlText("标为已读", "Mark as read")) + "</button>" +
     "</li>"
   );
 }
@@ -99,6 +92,7 @@ export async function renderInbox(valid = () => true) {
   let items = [],
     nextCursor = null,
     unreadCount = null,
+    viewMode = new URL(location.href).searchParams.get("view") === "unread" ? "unread" : "all",
     working = false,
     error = "";
   const reportCount = () => {
@@ -107,15 +101,16 @@ export async function renderInbox(valid = () => true) {
         new CustomEvent("rl:inbox-updated", { detail: { unreadCount } }),
       );
   };
-  const fetchPage = (cursor, limit) =>
+  const fetchPage = (cursor, limit, view) =>
     api(
       "/api/inbox?" +
         new URLSearchParams({
           limit: String(limit),
+          ...(view === "unread" ? { view } : {}),
           ...(cursor == null ? {} : { before: String(cursor) }),
         }),
     );
-  async function refresh(count = pageSize) {
+  async function refresh(count = pageSize, desiredView = viewMode) {
     const fetched = [];
     let cursor = null,
       first = true,
@@ -124,6 +119,7 @@ export async function renderInbox(valid = () => true) {
       const data = await fetchPage(
         cursor,
         Math.min(100, Math.max(1, count - fetched.length)),
+        desiredView,
       );
       if (!alive()) return;
       if (first) freshCount = data.unreadCount;
@@ -131,6 +127,7 @@ export async function renderInbox(valid = () => true) {
       fetched.push(...data.items);
       cursor = data.nextCursor;
     } while (cursor != null && fetched.length < count);
+    viewMode = desiredView;
     items = fetched;
     nextCursor = cursor;
     unreadCount = freshCount;
@@ -139,12 +136,18 @@ export async function renderInbox(valid = () => true) {
   function disable() {
     if (!alive()) return;
     $("#inbox-rows")?.setAttribute("aria-busy", "true");
-    $$("[data-inbox-read],#inbox-more,#inbox-refresh,#inbox-read-all").forEach(
-      (b) => (b.disabled = true),
+    $$("[data-inbox-read],[data-inbox-unread],[data-inbox-view],#inbox-more,#inbox-refresh,#inbox-read-all").forEach(
+      (b) => b.setAttribute("aria-disabled", "true"),
     );
   }
   function draw(focus = "") {
     if (!alive()) return;
+    const filterBar = '<div class="inbox-views" role="group" aria-label="' +
+      esc(rlText("筛选通知", "Filter notifications")) + '">' +
+      [["all", rlText("全部", "All")], ["unread", rlText("未读", "Unread")]].map(([v, label]) =>
+        '<button type="button" class="btn small ' + (v === viewMode ? "primary" : "quiet") +
+        '" data-inbox-view="' + v + '" aria-pressed="' + (v === viewMode) + '">' + label + '</button>'
+      ).join("") + '</div>';
     const countText =
       unreadCount == null
         ? rlText("未读数稍后更新", "Unread count updating")
@@ -164,7 +167,7 @@ export async function renderInbox(valid = () => true) {
           ' Mark all as read</button></div></div><section class="panel inbox-panel"><div class="panel-heading"><h2>Recent updates</h2><span class="inbox-count" role="status" aria-live="polite">',
         ) +
         esc(countText) +
-        '</span></div><div id="inbox-error" role="alert" class="form-error" ' +
+        '</span></div>' + filterBar + '<div id="inbox-error" role="alert" class="form-error" ' +
         (error ? "" : "hidden") +
         ">" +
         esc(error) +
@@ -173,10 +176,13 @@ export async function renderInbox(valid = () => true) {
           ? '<ol class="inbox-list">' + items.map(row).join("") + "</ol>"
           : (error ? "" : '<div class="list-blank"><span class="list-blank-icon" aria-hidden="true">' +
             ic("bell", 23) +
-            rlText(
+            (viewMode === "unread" ? rlText(
+              "</span><div><h3>没有未读通知</h3><p>选择「全部」可查看已读通知。</p></div></div>",
+              "</span><div><h3>No unread notifications</h3><p>Choose All to see updates you’ve read.</p></div></div>"
+            ) : rlText(
               "</span><div><h3>还没有新动态</h3><p>有人回应邀约或更改预约时，你会在这里看到消息。</p></div></div>",
               "</span><div><h3>No updates yet</h3><p>When someone responds to a poll or changes a booking, you’ll see it here.</p></div></div>",
-            ))) +
+            )))) +
         "</div>" +
         (nextCursor != null
           ? rlText(
@@ -194,60 +200,73 @@ export async function renderInbox(valid = () => true) {
     $("#inbox-read-all").onclick = () =>
       run(async () => {
         await api("/api/inbox/read-all", "PUT", {});
-        items = items.map((i) => ({ ...i, read: true }));
+        items = viewMode === "unread" ? [] : items.map((i) => ({ ...i, read: true }));
+        if (viewMode === "unread") nextCursor = null;
         unreadCount = null;
         await refresh(Math.max(pageSize, items.length));
         if (alive()) toast(rlText("已标为已读", "Marked as read"));
-      }, "#inbox-refresh");
-    $$("[data-inbox-read]").forEach(
+      }, () => viewMode === "unread" ? $('[data-inbox-view="unread"]') : $("#inbox-refresh"));
+    $$("[data-inbox-view]").forEach((button) => {
+      const selection = button.dataset.inboxView;
+      button.onclick = () => {
+        if (selection === viewMode) return;
+        return run(async () => {
+          await refresh(pageSize, selection);
+          if (!alive()) return;
+          const url = new URL(location.href);
+          if (selection === "unread") url.searchParams.set("view", "unread");
+          else url.searchParams.delete("view");
+          history.replaceState(history.state, "", url.href);
+        }, () => $('[data-inbox-view="' + selection + '"]'));
+      };
+    });
+    $$("[data-inbox-read],[data-inbox-unread]").forEach(
       (b) =>
         (b.onclick = () => {
-          const id = b.dataset.inboxRead;
-          return run(
-            async () => {
-              try {
-                await api(
-                  "/api/inbox/" + encodeURIComponent(id) + "/read",
-                  "PUT",
-                  {},
-                );
-              } catch (e) {
-                if (e.status !== 404) throw e;
-                items = items.filter((i) => String(i.id) !== id);
-                unreadCount = null;
-                await refresh(Math.max(pageSize, items.length));
-                if (alive())
-                  toast(
-                    rlText(
-                      "这条更新已不可查看",
-                      "This update is no longer available",
-                    ),
-                  );
-                return;
-              }
-              items = items.map((i) =>
-                String(i.id) === id ? { ...i, read: true } : i,
-              );
-              unreadCount = null;
-              await refresh(Math.max(pageSize, items.length));
-            },
-            '[data-notification="' + CSS.escape(id) + '"] .inbox-subject',
-          );
+          const markingRead = b.hasAttribute("data-inbox-read");
+          const id = b.dataset.inboxRead || b.dataset.inboxUnread;
+          const index = items.findIndex((item) => String(item.id) === id);
+          const targetCount = Math.max(pageSize, items.length);
+          return run(async () => {
+            let missing = false;
+            try {
+              await api("/api/inbox/" + encodeURIComponent(id) + (markingRead ? "/read" : "/unread"), "PUT", {});
+            } catch (e) {
+              if (e.status !== 404) throw e;
+              missing = true;
+            }
+            if (!alive()) return;
+            items = missing || (markingRead && viewMode === "unread")
+              ? items.filter(i => String(i.id) !== id)
+              : items.map(i => String(i.id) === id ? { ...i, read: markingRead } : i);
+            unreadCount = null;
+            await refresh(targetCount);
+            if (missing && alive()) toast(rlText("这条更新已不可查看", "This update is no longer available"));
+          }, () => {
+            const current = $('[data-notification="' + CSS.escape(id) + '"] .inbox-read');
+            const neighbor = $$('.inbox-read')[Math.max(0, Math.min(index, items.length - 1))];
+            return current || neighbor || $('[data-inbox-view="' + viewMode + '"]');
+          });
         }),
     );
-    $("#inbox-more")?.addEventListener("click", () =>
-      run(async () => {
-        if (nextCursor != null)
-          await refresh(Math.min(1000, items.length + pageSize));
-      }, "#inbox-more"),
-    );
+    $("#inbox-more")?.addEventListener("click", () => {
+      const boundary = items.at(-1)?.id;
+      let firstNew = null;
+      return run(async () => {
+        if (nextCursor == null) return;
+        await refresh(Math.min(1000, items.length + pageSize));
+        firstNew = items.find(item => item.id < boundary)?.id;
+      }, () => (firstNew && $('[data-notification="' + firstNew + '"] .inbox-subject')) ||
+        $("#inbox-more") || $('[data-inbox-view="' + viewMode + '"]'));
+    });
     if (focus)
-      ($(focus) || $("#inbox-refresh"))?.focus({ preventScroll: true });
+      focusVisible((typeof focus === "function" ? focus() : $(focus)) || $("#inbox-refresh"), { blockMargin: 4 });
   }
   async function run(fn, focus) {
     if (working || !alive()) return;
     error = "";
     working = true;
+    const initiator = document.activeElement;
     disable();
     try {
       await fn();
@@ -260,7 +279,24 @@ export async function renderInbox(valid = () => true) {
         );
     } finally {
       working = false;
-      if (alive()) draw(focus);
+      if (alive()) {
+        // A slow response must not pull someone away from a different control.
+        const active = document.activeElement;
+        if (active && active !== initiator && active !== document.body) {
+          if (!active.closest(".inbox-page")) focus = "";
+          else {
+            const rowId = active.closest("[data-notification]")?.dataset.notification;
+            if (rowId) {
+              const selector = '[data-notification="' + CSS.escape(rowId) + '"] ' +
+                (active.closest("a") ? ".inbox-subject" : ".inbox-read");
+              focus = () => $(selector) || $('[data-inbox-view="' + viewMode + '"]');
+            } else if (active.dataset.inboxView) {
+              focus = '[data-inbox-view="' + active.dataset.inboxView + '"]';
+            } else if (active.id) focus = "#" + CSS.escape(active.id);
+          }
+        }
+        draw(focus);
+      }
     }
   }
   await refresh();

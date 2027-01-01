@@ -1,3 +1,4 @@
+import { zonedFormatter } from "./iana-clock.js";
 import { $, $$, esc, dt, localDate, ic, visitorDownload, saveFileBlob } from "./ui.js";
 import { t } from "./i18n.js";
 import { focusVisible } from "./mobile-flow.js";
@@ -9,7 +10,7 @@ const offsetFormats=new Map();
 function utcOffset(value,zone){
   if(!offsetFormats.has(zone)){
     if(offsetFormats.size>=32)offsetFormats.delete(offsetFormats.keys().next().value);
-    offsetFormats.set(zone,new Intl.DateTimeFormat("en-US",{timeZone:zone,hour:"numeric",timeZoneName:"shortOffset"}));
+    offsetFormats.set(zone,zonedFormatter("en-US",{timeZone:zone,hour:"numeric",timeZoneName:"shortOffset"}));
   }
   return offsetFormats.get(zone).formatToParts(new Date(value)).find(p=>p.type==="timeZoneName")?.value||zone;
 }

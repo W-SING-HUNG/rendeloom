@@ -1,5 +1,6 @@
 // Calendar arithmetic and candidate planning. No DOM, network or mutation of
 // caller-owned data; date/time selections are interpreted in the event's zone.
+import { canonicalZone } from "./iana-clock.js";
 import { wallToISO } from "./ui.js";
 import { dateShift } from "./lifecycle-ui.js";
 
@@ -67,7 +68,7 @@ function canonicalEpoch(value) {
 }
 function zoneIsValid(zone) {
   if (typeof zone !== "string" || !zone || zone.length>80 || /^[+-]/.test(zone)) return false;
-  try { new Intl.DateTimeFormat("en",{timeZone:zone}).resolvedOptions(); return true; }
+  try { canonicalZone(zone); return true; }
   catch { return false; }
 }
 const stableWallErrors = new Set(["invalid_wall_format","invalid_wall_date","ambiguous_wall_time","nonexistent_wall_time"]);

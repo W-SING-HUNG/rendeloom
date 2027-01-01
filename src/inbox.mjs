@@ -70,11 +70,15 @@ export async function inbox(req, env, ctx) {
         Number.MAX_SAFE_INTEGER,
         Number.MAX_SAFE_INTEGER,
       );
+    const viewMode = u.searchParams.get("view") ?? "all";
+    if (viewMode !== "all" && viewMode !== "unread")
+      fail(400, "查询范围不正确。", "invalid_page");
+    const unreadOnly = viewMode === "unread" ? " AND i.read_at IS NULL" : "";
     const [items, count] = await db.batch([
       q(
         db,
         `SELECT i.id,i.kind,i.subject_id,i.action,i.created_at,i.read_at,${title} AS title
-       FROM inbox_items i WHERE i.user_id=? AND i.id<? AND i.created_at>=? AND ${access}
+       FROM inbox_items i WHERE i.user_id=? AND i.id<? AND i.created_at>=?${unreadOnly} AND ${access}
        ORDER BY i.id DESC LIMIT ?`,
         id,
         before,
@@ -119,13 +123,13 @@ export async function inbox(req, env, ctx) {
     ).run();
     return json({ ok: true });
   }
-  const item = /^\/api\/inbox\/(\d{1,16})\/read$/.exec(p);
+  const item = /^\/api\/inbox\/(\d{1,16})\/(read|unread)$/.exec(p);
   if (item && m === "PUT") {
     const n = integer(item[1], null, Number.MAX_SAFE_INTEGER);
     const r = await q(
       db,
-      `UPDATE inbox_items AS i SET read_at=COALESCE(read_at,?) WHERE i.id=? AND i.user_id=? AND i.created_at>=? AND ${access}`,
-      now(),
+      `UPDATE inbox_items AS i SET read_at=${item[2] === "read" ? "COALESCE(read_at,?)" : "?"} WHERE i.id=? AND i.user_id=? AND i.created_at>=? AND ${access}`,
+      item[2] === "read" ? now() : null,
       n,
       id,
       cutoff,

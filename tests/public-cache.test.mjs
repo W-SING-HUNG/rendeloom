@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { get as httpGet } from 'node:http';
 import { tmpdir } from 'node:os';
-import { diskAssets } from '../server/assets.mjs';
+import { diskAssets, sharedRuntimeFiles } from '../server/assets.mjs';
 import { assetReader,assetTable } from '../scripts/worker-assets.mjs';
 import { createWorker } from '../src/worker.mjs';
 
@@ -127,7 +127,7 @@ test('disconnecting a slow download closes its file and leaves the server availa
       await rm(dir,{recursive:true,force:true});
     });
     await mkdir(join(pub,'downloads'),{recursive:true});
-    for(const p of ['src','server','drizzle','package.json','public/iana-clock.js','public/appointment-creation-key.js'])
+    for(const p of ['src','server','drizzle','package.json',...sharedRuntimeFiles])
       await cp(new URL('../'+p,import.meta.url),join(dir,p),{recursive:true});
     await writeFile(file,''); await truncate(file,64*1024*1024);
     child=spawn(process.execPath,['server/start.mjs'],{cwd:dir,

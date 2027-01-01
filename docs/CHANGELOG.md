@@ -1,5 +1,19 @@
 # 版本说明 / Release notes
 
+## 1.23.0
+
+- 预约链接、个人日程与日历导出共用同一套时区规则。以哈瓦那为例，2027 年 1 月 15 日当地上午 9 点的预约对应 UTC 13:00，在上海显示为晚上 9 点。已确认预约的实际时刻不变。[时区数据和维护方法](TIME-ZONES.md)
+- 站内通知可以只看未读，也可以将已读消息重新标为未读，留待稍后处理。较早的未读消息不必先翻过几页已读通知才能找到。
+- 在个人日历逐天查看跨日安排时，可分清哪天开始、哪天覆盖全天、哪天结束；夏令时回拨产生两个同名钟点时，分别显示其时差。
+- 团队、邀约和系列列表从当前账号拥有或加入的团队读取，不必扫描其他账号的所有活动。查看权限和排序不变。从 1.22.1 升级无需数据库迁移。
+
+### English
+
+- Booking links, calendar views and exports use the same time-zone rules. A 9:00 am appointment in Havana on January 15, 2027 is 13:00 UTC and 9:00 pm in Shanghai. Existing confirmed appointments keep their original instant. [Time-zone data and maintenance](TIME-ZONES.md)
+- Filter notifications to see unread updates, including older ones, or mark a message as unread to return to it later.
+- The daily agenda distinguishes the start, full days and end of a multi-day event. When an event crosses a clock change, its offsets distinguish otherwise identical local times.
+- Workspace, group-poll and series lists use the account's own records and team memberships rather than scanning unrelated accounts' activities. Permissions and sort order are unchanged. No database migration is needed when upgrading from 1.22.1.
+
 ## 1.22.1
 
 - 维护版本：补充 [Cloudflare Workers + D1 双语部署指南](WORKERS.md)，从新建本地数据库、应用迁移、启动及发布前检查，到正式部署和已有数据库的升级与恢复。产品功能及数据库结构不变，从 1.22.0 升级无需迁移。

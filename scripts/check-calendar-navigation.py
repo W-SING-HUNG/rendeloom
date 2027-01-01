@@ -13,6 +13,39 @@ def shift(d, months):
     year, m = divmod(d.year*12 + d.month-1 + months, 12)
     return date(year, m+1, min(d.day, calendar.monthrange(year,m+1)[1]))
 
+def check_agenda_paging(pg, origin, today, lang):
+    # Isolate the client pagination boundary without manufacturing hundreds of
+    # real bookings. The application still provides the original day ranges.
+    def dense(route):
+        response=route.fetch(); payload=response.json(); prefix=str(today)
+        payload["events"]=[{"id":f"sample-{i:03d}", "kind":"busy", "title":f"Session {i+1}",
+            "start":prefix+"T10:00:00.000Z", "end":prefix+"T11:00:00.000Z",
+            "url":"/busy" if i!=100 else None} for i in range(205)]
+        route.fulfill(response=response,json=payload)
+    pg.route("**/api/calendar?*",dense)
+    subscriptions=[]
+    pg.route("**/api/calendar/subscription",lambda route:subscriptions.append(route),times=1)
+    pg.goto(origin+"/calendar?lang="+lang, wait_until="domcontentloaded")
+    rows=pg.locator("#calendar-agenda .calendar-event"); more=pg.locator("#more-calendar")
+    expect(rows).to_have_count(100)
+    first=rows.first.element_handle()
+    for index,count in [(100,200),(200,205)]:
+        more.focus(); more.press("Enter")
+        expect(rows).to_have_count(count); expect(rows.nth(index)).to_be_focused()
+        assert first.evaluate("e=>e.isConnected && e===document.querySelector('.calendar-event')")
+        assert rows.nth(index).locator("strong").inner_text()==f"Session {index+1}"
+        assert rows.nth(index).evaluate("e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}")
+        if pg.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"):
+            assert rows.nth(index).locator(".calendar-event-date").evaluate("e=>e.getAnimations().length===0")
+        if index==100:
+            assert len(subscriptions)==1
+            subscriptions[0].continue_()
+            expect(pg.locator("#subscription-form")).to_have_count(1)
+            expect(rows.nth(index)).to_be_focused()
+            assert first.evaluate("e=>e.isConnected")
+        pg.keyboard.press("Tab"); expect(rows.nth(index+1)).to_be_focused()
+    expect(more).to_have_count(0)
+
 def run(browser, origin, width, height, touch, lang):
     ctx=browser.new_context(viewport={"width":width, "height":height}, has_touch=touch,
           is_mobile=touch, locale="zh-CN" if lang=="zh" else "en-US", timezone_id="UTC",
@@ -80,8 +113,9 @@ def run(browser, origin, width, height, touch, lang):
         if touch:
             chosen_date=shift(today,0).replace(day=2)
             tap(pg.locator(f'[data-day="{chosen_date}"]'));chosen(chosen_date)
+        check_agenda_paging(pg,origin,today,lang)
         assert not errors,errors
-        print(f"{width}×{height} {lang}: date lookup, daily agenda, keyboard, retry and touch targets passed.",flush=True)
+        print(f"{width}×{height} {lang}: date lookup, daily agenda, pagination focus, keyboard, retry and touch targets passed.",flush=True)
     finally:ctx.close()
 
 if __name__=="__main__":

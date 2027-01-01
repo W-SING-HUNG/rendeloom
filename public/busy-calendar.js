@@ -1,9 +1,9 @@
+import { wallString, zonedFormatter } from "./iana-clock.js";
 import { t as rlText, locale, setLocale } from "./i18n.js";
 // Local-only iCalendar comparison. A busy interval uses [start, end), so adjacent appointments do not conflict.
 const DAY = 86400000,
   MAX_BYTES = 1048576,
   names = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-const clockFmt = new Map();
 const bad = () => {
   throw Error(
     rlText(
@@ -13,49 +13,12 @@ const bad = () => {
   );
 };
 const dateISO = (n) => new Date(n * DAY).toISOString().slice(0, 10);
-function fmt(zone) {
-  if (!clockFmt.has(zone)) {
-    if (clockFmt.size > 64) clockFmt.clear();
-    clockFmt.set(
-      zone,
-      new Intl.DateTimeFormat("en-CA", {
-        timeZone: zone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23",
-      }),
-    );
-  }
-  return clockFmt.get(zone);
-}
 function parts(ms, zone) {
   if (typeof zone === "object") {
     if (zone.unsupported) bad();
     return new Date(ms + zone.offsetAt(ms)).toISOString().slice(0, 19);
   }
-  if (zone === "UTC") return new Date(ms).toISOString().slice(0, 19);
-  const p = Object.fromEntries(
-    fmt(zone)
-      .formatToParts(ms)
-      .map((x) => [x.type, x.value]),
-  );
-  return (
-    p.year +
-    "-" +
-    p.month +
-    "-" +
-    p.day +
-    "T" +
-    p.hour +
-    ":" +
-    p.minute +
-    ":" +
-    p.second
-  );
+  return wallString(ms, zone);
 }
 function possibleInstants(wall, zone) {
   const n = Date.parse(wall + "Z");
@@ -1009,7 +972,7 @@ export function mountBusyCheck(container, config) {
               " Some events could not be expanded. Review times marked “Check manually”.",
             )
           : "");
-      const f = new Intl.DateTimeFormat(locale(), {
+      const f = zonedFormatter(locale(), {
         timeZone: config.timezone || "UTC",
         year: "numeric",
         month: "long",

@@ -1,3 +1,4 @@
+import { zonedFormatter } from "./iana-clock.js";
 import { t, locale } from "./i18n.js";
 import { day, clock, dt, localDate, durationLabel, esc, ic } from "./ui.js";
 
@@ -10,7 +11,7 @@ export function voteMatrixRows(slots, zone, {
   const rowClass = key === "series" ? "series-choice" : "ballot-row";
   const choicesClass = key === "series" ? "series-choices" : "segmented";
   const labelClass = key === "series" ? "series-option" : "choice";
-  const offsetFormat = new Intl.DateTimeFormat(locale(), {
+  const offsetFormat = zonedFormatter(locale(), {
     timeZone: zone, timeZoneName: "shortOffset",
   });
   const slotsWithLocalTime = slots.map(slot => ({
