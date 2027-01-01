@@ -1,3 +1,5 @@
+import { appointmentCreationId,appointmentCreationValues,newAppointmentCreationKey } from "./appointment-creation-key.js";
+import { appointmentFieldsData,captureAppointmentFields,restoreAppointmentFields,sameAppointmentFields } from "./appointment-type-draft.js";
 import { t as rlText, publicLink, localizedValues } from "./i18n.js";
 import { reveal, revealSequence } from "./motion.js";
 import { createTimePickerState, mountTimePicker } from "./time-picker.js";
@@ -243,21 +245,156 @@ function editorFields(t) {
   );
 }
 export async function renderAppointmentTypes(valid = () => true) {
-  const api=accountApi(valid);
+  const navigation=state.navigationDraft,owner=state.user?.id;
+  const api=accountApi(valid),writeApi=accountApi(valid,owner,{lateWrites:true});
   let [{ types }, { schedule }] = await Promise.all([
     api("/api/appointment-types"),
     api("/api/availability"),
   ]);
   if (!valid()) return;
-  let editor = null;
-  const fetchTypes = async () => {
-    const result = await api("/api/appointment-types");
-    if (valid()) types = result.types;
+  const remembered=navigation?.take("appointment-type");
+  let editor=remembered?.editor??null,baseline=remembered?.baseline??null,
+    fields=remembered?.fields??null,disclosures=remembered?.disclosures??[false,false],
+    operation=remembered?.operation??null,conflict=!!remembered?.conflict,form=null,
+    restored=!!remembered,listNotice="",reviewed=false,errorMessage="",listLoading=false,listLoadError=false,lastSaved=null;
+  const currentType=()=>editor==="new"?typeDefaults:types.find(t=>t.id===editor);
+  const fetchTypes=async()=>{
+    const result=await api("/api/appointment-types");
+    if(valid())types=result.types;
+  };
+  function capture(){
+    if(!form?.isConnected)return;
+    fields=captureAppointmentFields(form);
+    disclosures=$$("details.booking-option-disclosure",form).map(d=>d.open);
+  }
+  const dirty=()=>!!(editor&&fields&&baseline&&!sameAppointmentFields(fields,baseline.fields));
+  function snapshot(collect=true){
+    if(collect)capture();
+    if(!editor||!baseline||!fields||(!dirty()&&!operation))return null;
+    return {editor,baseline,fields,disclosures,operation,conflict};
+  }
+  function currentStatus(){
+    if(operation?.phase==="pending")return rlText("正在保存预约链接…","Saving booking link…");
+    if(operation?.phase==="conflict")return rlText("这次创建对应的链接已更改或不可用。请核对预约链接。","The link from this creation request has changed or is unavailable. Review your booking links.");
+    if(operation?.phase==="uncertain"&&operation.unkeyed)return rlText(
+      "尚未确认是否保存成功。请先查看已有预约链接，避免重复创建。",
+      "The save result is not confirmed. Review your existing booking links before creating another.");
+    if(operation?.phase==="uncertain")return reviewed
+      ?rlText("尚未找到对应的保存结果。可以重试同一次请求。","The saved result has not been found yet. You can retry the same request.")
+      :rlText("尚未确认保存结果。请先核对，或重试同一次请求。","The save result is not confirmed yet. Check the result or retry the same request.");
+    if(conflict)return rlText("其他页面已更新此链接。未保存的编辑仍在，请核对最新设置。","This link changed on another page. Your edits are kept; review the latest settings.");
+    if(dirty())return restored?rlText("已恢复未保存的更改","Unsaved changes restored"):rlText("尚未保存","Unsaved changes");
+    return "";
+  }
+  const isCurrent=()=>valid()&&state.identityKnown&&state.user?.id===owner;
+  function sync(collect=true){
+    if(!isCurrent())return;
+    navigation?.saveAppointmentType(snapshot(collect));state.formTouched=dirty()||!!operation;
+    const status=$("#type-draft-status");if(status){status.textContent=currentStatus();status.hidden=!status.textContent;}
+  }
+  state.captureDraft={owner,read(){
+    if(!valid())return null;
+    const value=snapshot();
+    return value?{kind:"appointment-type",value}:null;
+  }};
+  function clearDraft(notice=""){
+    editor=null;baseline=null;fields=null;operation=null;conflict=false;restored=false;reviewed=false;
+    disclosures=[false,false];listNotice=notice;errorMessage="";form=null;
+    if(isCurrent()){navigation?.saveAppointmentType(null);state.formTouched=false;}
+  }
+  const equivalent=(type,payload)=>JSON.stringify(appointmentCreationValues(type))===JSON.stringify(appointmentCreationValues(payload));
+  function equivalentFields(type){
+    try{return equivalent(type,appointmentPayload(appointmentFieldsData(fields)));}catch{return false;}
+  }
+  function normalizeInitialZone(){
+    if(editor==="new"&&baseline&&fields&&schedule.version!==0&&!operation){
+      delete baseline.fields.timezone;delete fields.timezone;
+    }
+  }
+  function reconcile(){
+    if(!editor)return;
+    if(editor!=="new"){
+      const actual=currentType();
+      if(!actual){clearDraft(rlText("这条预约链接已不在列表中。","This booking link is no longer in your list."));return;}
+      if(baseline&&actual.version!==baseline.version){
+        if(equivalentFields(actual)){
+          clearDraft(rlText("预约链接已保存","Booking link saved"));return;
+        }
+        conflict=true;operation=null;
+      }
+    }else if(operation?.creationId){
+      const actual=types.find(t=>t.id===operation.creationId);
+      if(actual){
+        if(actual.version===1&&equivalent(actual,operation.payload)){
+          clearDraft(rlText("预约链接已保存","Booking link saved"));return;
+        }
+        operation.phase="conflict";
+      }
+    }
+    normalizeInitialZone();
+  }
+  reconcile();
+  const locked=()=>!!operation;
+  const reviewOnly=()=>operation?.phase==="uncertain"&&operation.unkeyed;
+  const submitBlocked=()=>conflict||reviewOnly()||["pending","conflict"].includes(operation?.phase);
+  function focusSaved(type,fresh){
+    const next=$$(fresh&&type.active?"[data-copy-type]":"[data-edit-type]")
+      .find(x=>x.dataset.copyType===type.id||x.dataset.editType===type.id);
+    focusVisible(next||$("#new-type"),{block:"nearest",blockMargin:8});
+    revealSequence([next?.closest("article")?.querySelector(".tile-icon"),next?.closest("article")?.querySelector(".pill")].filter(Boolean),{kind:"confirmation"});
+  }
+  async function refreshSavedList(){
+    listLoading=true;listLoadError=false;draw();
+    try{
+      const [result,availability]=await Promise.all([api("/api/appointment-types"),api("/api/availability")]);
+      if(!isCurrent())return;
+      types=result.types;schedule=availability.schedule;listLoading=false;
+      draw();
+      if(document.activeElement===document.body||document.activeElement===$("#main")){
+        const actual=lastSaved&&types.find(t=>t.id===lastSaved.id);
+        if(actual)focusSaved(actual,lastSaved.fresh);else focusVisible(lastSaved?$("#new-type"):$("#main h1"));
+      }
+    }catch(e){
+      if(!isCurrent())return;
+      listLoading=false;listLoadError=true;draw();focusVisible($("#type-list-retry"));
+    }
+  }
+  function saved(type,fresh,late=false){
+    clearDraft(rlText("预约链接已保存","Booking link saved"));
+    // An old response must never replace a newly opened view's current
+    // records, or show an earlier timezone after the first link is created.
+    if(late||fresh&&schedule.version===0){lastSaved={id:type.id,fresh};void refreshSavedList();}
+    else{
+      types=fresh?[type,...types.filter(t=>t.id!==type.id)]:types.map(t=>t.id===type.id?type:t);
+      draw();focusSaved(type,fresh);
+    }
+    toast(rlText("预约链接已保存","Booking link saved"));
+  }
+  state.onAppointmentDraftSettled=({token,value,outcome})=>{
+    if(!isCurrent()||operation?.token!==token)return;
+    if(outcome.kind==="saved"){saved(outcome.type,outcome.fresh,outcome.late);return;}
+    if(value){
+      editor=value.editor;baseline=value.baseline;fields=value.fields;disclosures=value.disclosures;
+      operation=value.operation;conflict=value.conflict;
+    }else{operation=null;conflict=!!outcome.conflict;}
+    reviewed=false;restored=false;errorMessage=outcome.message||"";
+    draw();
+    if(errorMessage&&form)formError(form,errorMessage);
   };
   function draw() {
     if (!valid()) return;
-    const current =
-      editor === "new" ? typeDefaults : types.find((t) => t.id === editor);
+    form=null;
+    if(listLoading||listLoadError){
+      put('<section class="wrap page booking-links-page"><div class="page-heading"><div>'+kicker(rlText("个人预约","Personal bookings"))+
+        '<h1>'+rlText("预约链接","Booking links")+'</h1></div></div><section class="panel">'+
+        '<p role="status">'+esc(listLoading?rlText("正在加载预约链接…","Loading booking links…"):
+          lastSaved?rlText("预约链接已保存。暂时无法加载列表，请重试。","The booking link was saved. Could not load the list. Try again."):
+            rlText("暂时无法加载预约链接，请重试。","Could not load booking links. Try again."))+'</p>'+
+        (listLoadError?'<button type="button" class="btn quiet" id="type-list-retry">'+rlText("重试","Try again")+'</button>':"")+'</section></section>',
+        rlText("预约链接","Booking links"));
+      $("#type-list-retry")?.addEventListener("click",refreshSavedList);return;
+    }
+    const current = currentType();
     put(
       '<section class="wrap page booking-links-page"><div class="page-heading"><div>' +
         kicker(rlText("个人预约", "Personal bookings")) +
@@ -269,6 +406,7 @@ export async function renderAppointmentTypes(valid = () => true) {
         '</div><div class="workbench-subnav"><a href="/availability">' + ic("clock", 15) +
         rlText(" 设置可用时间", " Set availability") + '</a><a href="/bookings">' + ic("calendar", 15) +
         rlText(" 查看预约记录", " View bookings") + "</a></div>" +
+        (listNotice?'<p class="hint" role="status">'+esc(listNotice)+"</p>":"") +
         (!current && (types.length || schedule.version) ? '<p class="hint">' +
           rlText("可预约时段按此时区显示：", "Availability time zone: ") + esc(zoneLabel(schedule.timezone)) + "</p>" : "") +
         (current
@@ -282,6 +420,7 @@ export async function renderAppointmentTypes(valid = () => true) {
             ) +
             ic("no") +
             '</button></div><form id="type-form">' +
+            '<p id="type-draft-status" class="hint" role="status" hidden></p>' +
             (editor === "new" && schedule.version === 0
               ? rlText(
                   '<label>首次规则时区<select name="timezone">',
@@ -295,10 +434,13 @@ export async function renderAppointmentTypes(valid = () => true) {
               : "") +
             editorFields(current) +
             errbox +
-            rlText(
-              '<button class="btn primary" type="submit">保存预约链接</button></form></section>',
-              '<button class="btn primary" type="submit">Save booking link</button></form></section>',
-            )
+            '<div class="actions">'+(reviewOnly()
+              ?'<button type="button" class="btn primary" id="type-review-links">'+rlText("查看已有预约链接","Review booking links")+'</button>'
+              :'<button class="btn primary" type="submit"'+(submitBlocked()?" disabled":"")+'>'+
+                (operation?.phase==="uncertain"?rlText("重试同一次保存","Retry this save"):rlText("保存预约链接","Save booking link"))+
+                '</button>'+(operation&&operation.phase!=="pending"?'<button type="button" class="btn quiet" id="type-check-save">'+rlText("核对保存结果","Check saved result")+'</button>':""))+
+            (conflict&&!operation?'<button type="button" class="btn quiet" id="type-reload">'+rlText("加载最新设置","Reload latest settings")+'</button>':"")+
+            '</div></form></section>'
           : "") +
         (current ? "" : types.length
           ? '<div class="work-grid">' +
@@ -362,7 +504,7 @@ export async function renderAppointmentTypes(valid = () => true) {
       rlText("预约链接", "Booking links"),
     );
     function open(id) {
-      editor = id;
+      editor=id;baseline=null;fields=null;operation=null;conflict=false;restored=false;reviewed=false;errorMessage="";listNotice="";disclosures=[false,false];
       draw();
       $("#type-form input[name=title]")?.focus();
     }
@@ -410,87 +552,174 @@ export async function renderAppointmentTypes(valid = () => true) {
           }
         }),
     );
-    if (current) {
-      const typeForm = $("#type-form");
-      const snapshot = () => JSON.stringify([...new FormData(typeForm)]);
-      const initial = snapshot();
-      $("#close-type").onclick = async () => {
-        if (typeForm.dataset.busy || !valid()) return;
-        if (
-          snapshot() !== initial && !(await confirmAction(
-            rlText("关闭编辑？", "Close the editor?"),
-            rlText(
-              "本次未保存的内容会被清除。",
-              "Unsaved changes will be discarded.",
-            ),
-            rlText("关闭", "Close"),
-          ))
-        )
-          return;
-        if (!valid() || !typeForm.isConnected || typeForm.dataset.busy) return;
-        const previous = editor;
-        editor = null;
-        draw();
-        focusVisible($$("[data-edit-type]").find(x => x.dataset.editType === previous) || $("#new-type"), {block:"nearest",blockMargin:8});
-      };
-      typeForm.addEventListener("input",()=>{
+    if(current){
+      form=$("#type-form");
+      if(!baseline){
+        baseline={version:editor==="new"?null:current.version,fields:captureAppointmentFields(form)};
+        fields=structuredClone(baseline.fields);
+      }else{
+        normalizeInitialZone();
+        restoreAppointmentFields(form,fields);
+      }
+      const typeForm=form;
+      function updateSummaries(){
         const f=typeForm.elements;
         $("[data-optional-filled]",typeForm).textContent=(f.location.value.trim()||f.description.value.trim())?" · "+rlText("已填写","Provided"):"";
         $("[data-booking-rules-summary]",typeForm).textContent=rlText(
           "时间间距 "+f.step.value+" 分钟 · 提前 "+f.minNotice.value+" 分钟 · 未来 "+f.horizonDays.value+" 天",
           f.step.value+" min interval · "+f.minNotice.value+" min notice · "+f.horizonDays.value+" day horizon");
-      });
-      typeForm.addEventListener("invalid", (event) => {
-        const disclosure = event.target.closest("details");
-        if (disclosure) disclosure.open = true;
-      }, true);
-      for (const disclosure of $$("details.booking-option-disclosure", typeForm)) {
-        disclosure.addEventListener("toggle", () => {
-          if (disclosure.open) revealSequence([$("summary small", disclosure), $(".hint", disclosure)].filter(Boolean), { kind: "disclosure" });
+      }
+      updateSummaries();
+      for(const [i,disclosure] of $$("details.booking-option-disclosure",typeForm).entries()){
+        disclosure.open=!!disclosures[i];
+        disclosure.addEventListener("toggle",()=>{
+          if(!isCurrent()||!disclosure.isConnected)return;
+          if(disclosure.open!==disclosures[i]&&disclosure.open)revealSequence([$("summary small",disclosure),$(".hint",disclosure)].filter(Boolean),{kind:"disclosure"});
+          sync();
         });
       }
-      bindForm(typeForm, async (fd) => {
-        const data = appointmentPayload(
-          fd,
-          editor === "new" ? undefined : current.version,
-        );
-        try {
-          const fresh = editor === "new",
-            endpoint =
-              "/api/appointment-types" +
-              (fresh ? "" : "/" + encodeURIComponent(current.id));
-          const result = await api(endpoint, fresh ? "POST" : "PUT", data);
-          if (!valid()) return;
-          if (fresh && data.timezone) {
-            try {
-              schedule = (await api("/api/availability")).schedule;
-            } catch {}
-          }
-          if (!valid()) return;
-          types = fresh
-            ? [result.type, ...types]
-            : types.map((t) => (t.id === result.type.id ? result.type : t));
-          editor = null;
-          draw();
-          const next = $$(fresh && result.type.active ? "[data-copy-type]" : "[data-edit-type]")
-            .find(x => x.dataset.copyType === result.type.id || x.dataset.editType === result.type.id);
-          focusVisible(next || $("#new-type"), {block:"nearest",blockMargin:8});
-          revealSequence([next?.closest("article")?.querySelector(".tile-icon"), next?.closest("article")?.querySelector(".pill")].filter(Boolean), {kind:"confirmation"});
-          toast(rlText("预约链接已保存", "Booking link saved"));
-        } catch (e) {
-          if (e.code === "update_conflict")
-            throw Error(
-              rlText(
-                "其他设备刚刚更新了这个预约链接。请重新打开后再编辑。",
-                "This booking link was just updated on another device. Reopen it before editing.",
-              ),
-            );
-          throw e;
-        }
+      if(locked())$$("input,select,textarea",typeForm).forEach(control=>control.disabled=true);
+      $("#close-type").disabled=operation?.phase==="pending";
+      for(const event of ["input","change"])typeForm.addEventListener(event,e=>{
+        e.stopPropagation();if(operation)return;
+        restored=false;updateSummaries();sync();
       });
-    }
+      async function closeEditor(){
+        if(typeForm.dataset.busy||operation?.phase==="pending"||!isCurrent())return;
+        capture();
+        const review=!!operation,refresh=review||conflict;
+        if((dirty()||operation)&&!(await confirmAction(
+          review?rlText("查看已有预约链接？","Review your booking links?"):rlText("关闭编辑？","Close the editor?"),
+          review?rlText("将关闭本次编辑并重新加载列表，请先核对是否已保存。","Close this editor and reload your links to check whether the earlier save succeeded."):
+            operation?rlText("保存结果尚未确认。关闭后请在预约链接中核对。","The save result is not confirmed. Review your booking links after closing."):
+            rlText("本次未保存的内容会被清除。","Unsaved changes will be discarded."),
+          review?rlText("查看链接","Review links"):rlText("关闭","Close"))))return;
+        if(!isCurrent()||!typeForm.isConnected||typeForm.dataset.busy)return;
+        if(refresh){
+          lastSaved=null;clearDraft(review?rlText("请核对已有预约链接。","Review your existing booking links."):"");
+          void refreshSavedList();return;
+        }
+        const previous=editor;clearDraft();draw();
+        focusVisible($$("[data-edit-type]").find(x=>x.dataset.editType===previous)||$("#new-type"),{block:"nearest",blockMargin:8});
+      }
+      $("#close-type").onclick=closeEditor;
+      $("#type-review-links")?.addEventListener("click",closeEditor);
+      typeForm.addEventListener("invalid",e=>{const disclosure=e.target.closest("details");if(disclosure)disclosure.open=true;},true);
+      // These are read-only checks, but do not let a second check, retry,
+      // close or edit race with the settings the user has just agreed to reload.
+      function lockCheck(trigger,message){
+        const controls=[...$$("input,select,textarea,button",typeForm),$("#close-type")].filter(Boolean),
+          original=controls.map(control=>[control,control.disabled]);
+        typeForm.dataset.busy="1";typeForm.setAttribute("aria-busy","true");
+        const live=$("[data-form-status]");
+        if(live)live.textContent=message;
+        formError(typeForm,"");
+        for(const control of controls)control.disabled=true;
+        return ()=>{
+          if(!typeForm.isConnected)return;
+          delete typeForm.dataset.busy;typeForm.removeAttribute("aria-busy");
+          if(live?.isConnected)live.textContent="";
+          for(const [control,disabled] of original)control.disabled=disabled;
+          if(trigger.isConnected&&(document.activeElement===document.body||document.activeElement===trigger))
+            focusVisible(trigger,{block:"nearest",blockMargin:8});
+        };
+      }
+      $("#type-reload")?.addEventListener("click",async e=>{
+        if(typeForm.dataset.busy||!isCurrent())return;
+        const trigger=e.currentTarget;
+        if(!(await confirmAction(rlText("加载最新设置？","Reload latest settings?"),
+          rlText("本次未保存的编辑会被清除。","Unsaved changes will be discarded."),rlText("加载","Reload"))))return;
+        if(!isCurrent()||!typeForm.isConnected||typeForm.dataset.busy)return;
+        const unlock=lockCheck(trigger,rlText("正在加载最新设置…","Loading latest settings…"));
+        try{
+          await fetchTypes();if(!isCurrent()||!typeForm.isConnected)return;
+          const still=currentType();
+          if(!still){clearDraft(rlText("这条预约链接已不在列表中。","This booking link is no longer in your list."));draw();return;}
+          baseline=null;fields=null;conflict=false;disclosures=[false,false];restored=false;errorMessage="";
+          navigation?.saveAppointmentType(null);draw();focusVisible($("#type-form input[name=title]"));
+        }catch(e){if(isCurrent())formError(typeForm,e.message);}
+        finally{unlock();}
+      });
+      $("#type-check-save")?.addEventListener("click",async e=>{
+        if(!isCurrent()||!operation||operation.phase==="pending"||typeForm.dataset.busy)return;
+        const trigger=e.currentTarget,captured=operation.token,
+          unlock=lockCheck(trigger,rlText("正在核对保存结果…","Checking saved result…"));
+        try{
+          await fetchTypes();if(!isCurrent()||!typeForm.isConnected||operation?.token!==captured)return;
+          const actual=types.find(t=>t.id===(operation.creationId||editor));
+          if(actual&&equivalent(actual,operation.payload)&&
+            (operation.creationId?actual.version===1:actual.version!==baseline.version)){
+            saved(actual,editor==="new");return;
+          }
+          if(editor!=="new"&&!actual){
+            clearDraft(rlText("这条预约链接已不在列表中。","This booking link is no longer in your list."));draw();return;
+          }
+          if(actual&&(editor==="new"||actual.version!==baseline.version)){
+            if(editor==="new")operation.phase="conflict";
+            else{operation=null;conflict=true;}
+          }
+          reviewed=true;sync(false);draw();focusVisible($("#type-check-save")||$("#type-reload"));
+        }catch(error){if(isCurrent())formError(typeForm,error.message);}
+        finally{unlock();}
+      });
+      typeForm.addEventListener("submit",e=>{
+        if(!submitBlocked())return;
+        e.preventDefault();e.stopImmediatePropagation();
+      },true);
+      bindForm(typeForm,async(fd)=>{
+        if(!isCurrent()||submitBlocked())return;
+        capture();
+        const fresh=editor==="new",retry=operation?.phase==="uncertain",
+          payload=retry?operation.payload:appointmentPayload(fd,fresh?undefined:baseline.version),
+          target=fresh?"/api/appointment-types":"/api/appointment-types/"+encodeURIComponent(editor),
+          token=crypto.randomUUID?.()||newKey();
+        // The older browser's unkeyed create never guaranteed
+        // creation replay. Retain a single ordinary save on a protected
+        // local HTTP installation lacking Web Crypto digest support.
+        const unkeyed=fresh&&(retry?!!operation.unkeyed:!crypto.subtle);
+        operation={token,phase:"pending",payload,creationId:retry?operation.creationId:null,unkeyed};
+        reviewed=false;restored=false;errorMessage="";
+        sync(false);
+        $$("input,select,textarea",typeForm).forEach(control=>control.disabled=true);
+        $("#close-type").disabled=true;
+        const settle=(value,outcome)=>navigation?.settleAppointmentType(owner,token,value,outcome);
+        let dispatched=false;
+        try{
+          if(fresh&&!operation.unkeyed&&!payload.creationKey){
+            payload.creationKey=await newAppointmentCreationKey(payload);
+            operation.creationId=await appointmentCreationId(owner,payload.creationKey);
+            // No network write was sent if the user left while generating
+            // the key. Preserve ordinary editable input in that case.
+            if(!isCurrent()){
+              settle(dirty()?{...snapshot(false),operation:null}:null,{kind:"not-sent"});return;
+            }
+            sync(false);
+          }
+          dispatched=true;
+          const result=await writeApi(target,fresh?"POST":"PUT",payload);
+          const correctId=fresh&&operation.unkeyed?/^[0-9a-f]{32}$/.test(result?.type?.id||""):
+            result?.type?.id===(fresh?operation.creationId:editor);
+          if(!result?.type||!correctId||!equivalent(result.type,payload))
+            throw Error(rlText("没有收到完整的保存结果。","The save result was incomplete."));
+          settle(null,{kind:"saved",type:result.type,fresh,late:!valid()});
+        }catch(error){
+          const code=error.code||"",known=Number.isInteger(error.status)&&error.status<500;
+          let nextOperation=operation,nextConflict=conflict;
+          if(!dispatched&&!retry)nextOperation=null;
+          else if(code==="update_conflict"&&!fresh){nextOperation=null;nextConflict=true;}
+          else if(code==="appointment_creation_conflict"||code==="appointment_creation_mismatch")nextOperation={...operation,phase:"conflict"};
+          else if(known&&!retry&&![401,403].includes(error.status))nextOperation=null;
+          else nextOperation={...operation,phase:"uncertain"};
+          const value=dirty()||nextOperation?{...snapshot(false),operation:nextOperation,conflict:nextConflict}:null;
+          settle(value,{kind:"error",conflict:nextConflict,message:nextOperation?.phase==="uncertain"?"":dispatched?error.message:
+            rlText("暂时无法准备保存，请重试。","Could not prepare the save. Try again.")});
+        }
+      },{submitDisabled:submitBlocked});
+      sync(false);
+    }else form=null;
   }
   draw();
+  state.translateVote=()=>{capture();draw();};
 }
 const newKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) =>

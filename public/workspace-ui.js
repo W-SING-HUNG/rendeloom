@@ -229,7 +229,11 @@ export async function renderWorkspace(id, valid = () => true) {
     activitySerial = 0,
     accessLost = false;
   if (!valid()) return;
-  const scopeUser = state.user?.id;
+  const scopeUser = state.user?.id, remembered=state.navigationDraft?.take("workspace-list");
+  showArchived=remembered?.archived===true;
+  state.captureDraft={owner:scopeUser,read(){
+    return showArchived?{kind:"workspace-list",value:{archived:true}}:null;
+  }};
   const cache = { polls: null, series: null };
   const errors = { polls: "", series: "" };
   const signatures = new WeakMap();
@@ -769,7 +773,7 @@ export async function renderWorkspace(id, valid = () => true) {
         }),
     );
     if (roleOperation) lockMembership(true);
-    void listActivities(w);
+    return listActivities(w);
   }
   const lists = [
     { key: "polls", path: "/api/polls", selector: "#team-poll-list", link: "/p/" },
@@ -914,7 +918,9 @@ export async function renderWorkspace(id, valid = () => true) {
     if (usable()) renderSummary(false);
   }
 
-  draw();
+  // A history target belongs to the actual freshly fetched list, not
+  // its loading placeholders. Both existing reads already run in parallel.
+  await draw();
 }
 
 export async function renderWorkspaceInvitation(token, valid = () => true) {

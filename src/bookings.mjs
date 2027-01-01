@@ -1,3 +1,4 @@
+import { appointmentCreationId,appointmentCreationValues,matchesAppointmentCreationKey } from "../public/appointment-creation-key.js";
 import { accountContextRequired } from "./account-context.mjs";
 import { readJSON, json, fail, randomId } from "./http.mjs";
 import { field } from "./polls.mjs";
@@ -35,6 +36,10 @@ const invalid = (msg) => fail(400, msg, "validation");
 const missing = () => fail(404, "找不到此预约链接。", "not_found");
 const conflict = () =>
   fail(409, "设置已由另一页面更新，请刷新后再保存。", "update_conflict");
+const creationConflict = () =>
+  fail(409,"这次创建对应的链接已更改或归档，请核对预约链接。","appointment_creation_conflict");
+const creationMismatch = () =>
+  fail(409,"创建请求与原设置不一致，请核对后再新建。","appointment_creation_mismatch");
 const unavailable = () =>
   fail(409, "这个时间已不可约，请重新选择。", "slot_unavailable");
 const removed = () =>
@@ -419,18 +424,45 @@ export async function bookings(req, env, ctx) {
     const data = await readJSON(req),
       a = typeInput(data),
       initialZone =
-        data.timezone === undefined ? "UTC" : zoneName(data.timezone);
+        data.timezone === undefined ? "UTC" : zoneName(data.timezone),
+      keyed=data.creationKey!==undefined;
+    let typeId;
+    if(keyed){
+      if(typeof data.creationKey!=="string"||!/^[0-9a-f]{128}$/.test(data.creationKey))invalid("创建请求凭据格式不正确。");
+      // Bind the operation key to the actual validated, normalized business
+      // fields (including the explicitly supplied initial-zone string).
+      // No raw key, payload fingerprint, or extra customer data is stored.
+      const creation={...a,...(data.timezone===undefined?{}:{timezone:data.timezone})};
+      if(!await matchesAppointmentCreationKey(data.creationKey,creation))creationMismatch();
+      typeId=await appointmentCreationId(id,data.creationKey);
+    }else typeId=randomId();
+    const previous=()=>q("SELECT * FROM appointment_types WHERE id=? AND owner_id=?",typeId,id).first();
+    const replay=row=>{
+      if(row.archived||row.version!==1||
+        JSON.stringify(appointmentCreationValues(typeView(row)))!==JSON.stringify(appointmentCreationValues(a)))creationConflict();
+      return json({type:typeView(row),replayed:true});
+    };
+    // Replays do not initialize or modify the owner's availability, even if
+    // a booking link has already been edited, archived, or the limit reached.
+    if(keyed){const existing=await previous();if(existing)return replay(existing);}
     await ensureSchedule(id, initialZone);
     const r = await q(
       `INSERT INTO appointment_types(id,owner_id,title,description,location,duration,step,buffer_before,buffer_after,min_notice,horizon_days,daily_limit,active,created_at)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM appointment_types WHERE owner_id=? AND archived=0)<100 RETURNING *`,
-      randomId(),
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM appointment_types WHERE owner_id=? AND archived=0)<100
+      ON CONFLICT(id) DO NOTHING RETURNING *`,
+      typeId,
       id,
       ...typeArgs(a),
       created(),
       id,
     ).first();
-    if (!r) fail(409, "预约类型数量已达上限，请先整理旧链接。", "capacity");
+    if (!r){
+      if(keyed){const existing=await previous();if(existing)return replay(existing);}
+      const count=await q("SELECT count(*) AS n FROM appointment_types WHERE owner_id=? AND archived=0",id).first("n");
+      if(count>=100||!keyed)fail(409,"预约类型数量已达上限，请先整理旧链接。","capacity");
+      // A collision can never read or return a link owned by another account.
+      fail(409,"无法确认原创建结果，请核对预约链接。","appointment_creation_conflict");
+    }
     return json({ type: typeView(r) }, 201);
   }
   let m = /^\/api\/appointment-types\/([a-f0-9]{32})$/.exec(path);

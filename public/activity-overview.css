@@ -83,6 +83,16 @@
   align-items: center;
   padding: 16px 18px;
 }
+/* The grouped poll list clips its outer edge; keep the same complete
+   inset keyboard outline already used by the series and team lists. */
+.poll-list .activity-list-row:focus-visible { outline-offset: -3px; }
+/* A keyboard history restoration is an actual focus, not a selected row.
+   Preserve the normal focus treatment when the UA loses that modality. */
+main [data-list-keyboard-focus]:focus {
+  outline: 3px solid #bc760c;
+  outline-offset: 4px;
+}
+main .activity-list-row[data-list-keyboard-focus]:focus { outline-offset: -3px; }
 .activity-list-row .tile-main { min-width: 0; }
 .activity-list-row .tile-main strong {
   overflow-wrap: anywhere;

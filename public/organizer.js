@@ -79,6 +79,7 @@ export async function dashboard(valid = () => true) {
   const api = accountApi(valid);
   const { polls } = await api("/api/polls");
   if (!valid()) return;
+  const navigation=state.navigationDraft,owner=state.user?.id,remembered=navigation?.take("poll-list");
   put(
     '<section class="wrap page activity-workbench"><div class="page-heading"><div>' +
       kicker(rlText("工作台", "Workspace")) +
@@ -93,15 +94,28 @@ export async function dashboard(valid = () => true) {
           '"></label><label class="activity-filter-field"><span>' + esc(rlText("状态","Status")) +
           '</span><select id="filters">' + activityFilterOptions(polls,{currentValue:"all"}) +
           '</select></label><label class="activity-filter-field"><span>' +
-          esc(rlText("所属空间", "Space")) + '</span><select id="poll-space"></select></label></div><div id="list-status" class="sr" role="status" aria-live="polite"></div><div id="list"></div></div>'
+          esc(rlText("所属空间", "Space")) + '</span><select id="poll-space"></select></label></div><p class="hint" id="poll-space-note" role="status" hidden></p><div id="list-status" class="sr" role="status" aria-live="polite"></div><div id="list"></div></div>'
         : noPollsHTML()) + '</section>',
     rlText("我的邀约", "My group polls"),
   );
   if (!polls.length) return;
-  let mode = "all", space = "all";
+  let mode=["all","open","closed","final","archived"].includes(remembered?.mode)?remembered.mode:"all",
+    space=typeof remembered?.space==="string"?remembered.space:"all";
+  $("#search").value=typeof remembered?.query==="string"?remembered.query:"";
   const spaces = [...new Map(polls.filter((p) => p.workspaceId).map((p) => [p.workspaceId, p.workspaceName])).entries()];
   $("#poll-space").innerHTML = rlText('<option value="all">所有空间</option><option value="">个人空间</option>', '<option value="all">All spaces</option><option value="">Personal space</option>') +
     spaces.map(([key, name]) => '<option value="' + esc(key) + '">' + esc(name) + '</option>').join("");
+  if(space!==""&&space!=="all"&&!spaces.some(([key])=>key===space)){
+    space="all";
+    const notice=$("#poll-space-note");notice.hidden=false;
+    notice.textContent=rlText("原筛选空间已不在列表中，已显示所有空间。","The previously selected space is no longer in this list. Showing all spaces.");
+  }
+  $("#poll-space").value=space;
+  const clearSpaceNote=()=>{$("#poll-space-note").hidden=true;$("#poll-space-note").textContent="";};
+  state.captureDraft={owner,read(){
+    const query=$("#search")?.value||"";
+    return query||mode!=="all"||space!=="all"?{kind:"poll-list",value:{query,mode,space}}:null;
+  }};
   function draw() {
     const q = $("#search").value.trim().normalize("NFC").toLowerCase();
     const visible = polls.filter((p) => p.title.normalize("NFC").toLowerCase().includes(q) && (space === "all" || (p.workspaceId || "") === space));
@@ -122,11 +136,11 @@ export async function dashboard(valid = () => true) {
       $("#poll-space").value = "all";
       $("#search").value = "";
       $("#filters").value="all";
-      draw();
+      clearSpaceNote();draw();
       $("#search").focus();
     };
   }
-  $("#poll-space").onchange = (e) => { space = e.target.value; draw(); };
+  $("#poll-space").onchange = (e) => { space = e.target.value; clearSpaceNote();draw(); };
   $("#filters").onchange = (e) => {
     mode = e.target.value;
     draw();

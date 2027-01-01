@@ -17,6 +17,7 @@ import {
 } from "./ui.js";
 import { setAppShell } from "./app-shell.js";
 import { cancelMotion } from "./motion.js";
+import { focusVisible } from "./mobile-flow.js";
 // A transfer link's capability stays in this document's memory. The fragment
 // is removed before any route or account fetch, and never copied into history state.
 function captureResponseTransfer() {
@@ -144,20 +145,58 @@ localizeDocument();
 document.addEventListener("rendeloom:language", localizeDocument);
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 const navMemory = new Map(), navDrafts = new Map();
-let draftOwner = null, availabilityDraft = null;
-function preventAvailabilityLoss(event){
-  if(!availabilityDraft)return;
+// History can restore an actual focus without the browser retaining its
+// keyboard-visible heuristic. Keep only the current input modality; an
+// explicit list restoration can then preserve the existing focus indicator.
+let keyboardNavigation=false,pointerEpoch=0,listKeyboardFocus=null;
+function clearListKeyboardFocus(){
+  const prior=listKeyboardFocus;listKeyboardFocus=null;
+  if(prior){
+    prior.removeEventListener("blur",clearListKeyboardFocus);
+    prior.removeAttribute("data-list-keyboard-focus");
+  }
+}
+document.addEventListener("keydown",event=>{
+  if(event.isTrusted&&!event.isComposing&&
+    !["Shift","Control","Alt","Meta","CapsLock","NumLock","ScrollLock"].includes(event.key))
+    keyboardNavigation=true;
+},true);
+document.addEventListener("pointerdown",event=>{
+  if(!event.isTrusted)return;
+  keyboardNavigation=false;pointerEpoch++;clearListKeyboardFocus();
+},{capture:true,passive:true});
+const keyboardRestoreIntent=()=>keyboardNavigation?pointerEpoch:null;
+const retryKeyboardIntent=event=>event.isTrusted?keyboardRestoreIntent():null;
+function focusListReturn(element,options,intent){
+  const focused=focusVisible(element,options);
+  if(focused&&intent!==null&&intent===pointerEpoch&&keyboardNavigation&&
+    element.matches("a.activity-list-row,#search,#series-search,[data-team-archived]")){
+    clearListKeyboardFocus();
+    listKeyboardFocus=element;
+    element.setAttribute("data-list-keyboard-focus","");
+    element.addEventListener("blur",clearListKeyboardFocus,{once:true});
+  }
+  return focused;
+}
+let draftOwner=null,deferredAppointmentSettlement=null;
+const editorDrafts=new Map(),editorKinds={"/availability":"availability","/appointment-types":"appointment-type"};
+function preventEditorLoss(event){
+  if(!editorDrafts.size)return;
   event.preventDefault();
   event.returnValue="";
 }
-function setAvailabilityDraft(value){
-  availabilityDraft=value;
-  if(value)window.addEventListener("beforeunload",preventAvailabilityLoss);
-  else window.removeEventListener("beforeunload",preventAvailabilityLoss);
+function setEditorDraft(kind,value){
+  if(value)editorDrafts.set(kind,value);else editorDrafts.delete(kind);
+  if(editorDrafts.size)window.addEventListener("beforeunload",preventEditorLoss);
+  else window.removeEventListener("beforeunload",preventEditorLoss);
 }
 const accountKey = () => state.user?.id || null;
 function alignDraftOwner() {
-  if(draftOwner!==accountKey()) { navDrafts.clear();setAvailabilityDraft(null);draftOwner=accountKey(); }
+  if(draftOwner!==accountKey()) {
+    clearListKeyboardFocus();
+    navDrafts.clear();editorDrafts.clear();deferredAppointmentSettlement=null;window.removeEventListener("beforeunload",preventEditorLoss);
+    draftOwner=accountKey();
+  }
 }
 function rememberNavigationDraft(entry,saved) {
   navDrafts.delete(entry);
@@ -169,22 +208,31 @@ function captureNavigationDraft() {
   const source=state.captureDraft;
   if(!source || source.owner!==accountKey())return;
   const draft=source.read();
-  if(state.path==="/availability"){
-    // This route edits one account profile rather than creating a new item.
-    // Keep only its latest dirty copy, regardless of the history entry.
-    if(state.identityKnown)setAvailabilityDraft(draft?.kind==="availability"?{owner:accountKey(),value:structuredClone(draft.value)}:null);
+  const editorKind=editorKinds[state.path];
+  if(editorKind){
+    // One editor per account and tool; keep only its latest dirty copy,
+    // independent of older browser history entries.
+    if(state.identityKnown)setEditorDraft(editorKind,draft?.kind===editorKind?{owner:accountKey(),value:structuredClone(draft.value)}:null);
     return;
   }
   if(!draft) { navDrafts.delete(activeEntry);return; }
   rememberNavigationDraft(activeEntry,{owner:accountKey(),path:state.path,data:structuredClone(draft)});
 }
 function draftAccess(entry,path,restore) {
+  const editorKind=editorKinds[path];
+  function saveEditor(kind,value){
+    alignDraftOwner();
+    if(editorKind!==kind||state.path!==path||activeEntry!==entry||!state.identityKnown||
+      !accountKey()||state.captureDraft?.owner!==accountKey())return;
+    setEditorDraft(kind,value?{owner:accountKey(),value:structuredClone(value)}:null);
+  }
   return {
     take(kind) {
       alignDraftOwner();
-      if(kind==="availability"){
-        if(path!=="/availability"||!state.identityKnown||!accountKey()||availabilityDraft?.owner!==accountKey())return null;
-        return structuredClone(availabilityDraft.value);
+      if(kind===editorKind){
+        const saved=editorDrafts.get(kind);
+        if(!state.identityKnown||!accountKey()||saved?.owner!==accountKey())return null;
+        return structuredClone(saved.value);
       }
       if(!restore)return null;
       const saved=navDrafts.get(entry);
@@ -193,13 +241,24 @@ function draftAccess(entry,path,restore) {
     },
     forget() {
       navDrafts.delete(entry);
-      if(path==="/availability"&&availabilityDraft?.owner===accountKey())setAvailabilityDraft(null);
+      if(editorKind&&editorDrafts.get(editorKind)?.owner===accountKey())setEditorDraft(editorKind,null);
     },
-    saveAvailability(value) {
+    saveAvailability(value){saveEditor("availability",value);},
+    saveAppointmentType(value){saveEditor("appointment-type",value);},
+    // A write may finish after its old editor has been replaced. Its result
+    // can settle only the still-matching operation under the original owner.
+    settleAppointmentType(owner,token,value,outcome){
       alignDraftOwner();
-      if(path!=="/availability"||state.path!==path||activeEntry!==entry||!state.identityKnown||
-        !accountKey()||state.captureDraft?.owner!==accountKey())return;
-      setAvailabilityDraft(value?{owner:accountKey(),value:structuredClone(value)}:null);
+      const current=editorDrafts.get("appointment-type");
+      if(path!=="/appointment-types"||owner!==accountKey()||current?.owner!==owner||
+        current.value.operation?.token!==token)return false;
+      setEditorDraft("appointment-type",value?{owner,value:structuredClone(value)}:null);
+      if(state.path==="/appointment-types"){
+        const result={token,value:value?structuredClone(value):null,outcome};
+        if(state.identityKnown)state.onAppointmentDraftSettled?.(result);
+        else deferredAppointmentSettlement={owner,result};
+      }
+      return true;
     },
     forgetUnsubmittedResponse(kind) {
       for(const [key,saved] of navDrafts)
@@ -222,6 +281,7 @@ const preserve = (focusHref) => {
   navMemory.set(activeEntry, {
     ...previous,
     y: accountOverlay?.pageScroll.y ?? window.scrollY,
+    owner:state.identityKnown?accountKey():previous.owner,
     ...(focusHref ? { focusHref } : {}),
   });
 };
@@ -269,13 +329,15 @@ document.addEventListener("click", (e) => {
   preserve(a.getAttribute("href"));
   go(pathOf(url) + url.search);
 });
-async function route({ initial = false, restore = null, historyReturn=false,identityVerified=false } = {}) {
+async function route({ initial = false, restore = null, historyReturn=false,identityVerified=false,keyboardRestore=null } = {}) {
   routing = true;
+  clearListKeyboardFocus();
   releaseAccountOverlay({discard:true});
   state.formTouched = false;
   state.translateVote = null;
   state.translateRoute=null;
   state.onAccountChanged=null;
+  state.onAppointmentDraftSettled=null;
   state.captureDraft=null;
   const token = ++state.generation,
     valid = () => token === state.generation;
@@ -289,16 +351,19 @@ async function route({ initial = false, restore = null, historyReturn=false,iden
     else state.responseTransfer.entry=activeEntry;
   }
   state.navigationDraft=draftAccess(activeEntry,path,historyReturn);
-  if(path==="/availability")state.translateRoute=async next=>{
+  const listFocus=path==="/dashboard"?"#search":path==="/series"?"#series-search":
+    /^\/workspaces\/[A-Za-z0-9_-]+$/.test(path)?'[data-team-archived][aria-pressed="true"]':null;
+  if(path==="/availability"||listFocus)state.translateRoute=async next=>{
     if(!valid()||!state.identityKnown||!state.user)return false;
-    if($("#schedule-form")?.dataset.busy)return true;
+    if($("#main form[aria-busy=true]"))return true;
     captureNavigationDraft();
+    const languageReturn=listFocus?{y:window.scrollY,owner:accountKey(),languageSwitch:true}:null;
     setLocale(next,{inPlace:true});
     document.dispatchEvent(new Event("rendeloom:language"));
     $("#foot")?.replaceChildren();
-    const translated=route(),generation=state.generation;
+    const translated=route(listFocus?{restore:languageReturn,historyReturn:true}:{}),generation=state.generation;
     await translated;
-    if(state.generation===generation&&state.path==="/availability")$("#language-switch")?.focus({preventScroll:true});
+    if(state.generation===generation&&state.path===path)$("#language-switch")?.focus({preventScroll:true});
     return true;
   };
   chrome();
@@ -320,7 +385,7 @@ async function route({ initial = false, restore = null, historyReturn=false,iden
       if(!valid())return;
       if(!checked.known) {
         errorPanel(t("暂时无法确认当前账户。未提交内容已保留，请重新加载后继续。","The current account could not be checked. Your unsent entries are kept. Retry to continue."));
-        $("#again").onclick=()=>route({restore,historyReturn:true});
+        $("#again").onclick=event=>route({restore,historyReturn:true,keyboardRestore:retryKeyboardIntent(event)});
         return;
       }
       setAppShell(path,!!view?.private&&!!state.user);
@@ -330,7 +395,10 @@ async function route({ initial = false, restore = null, historyReturn=false,iden
       if (!valid()) return;
       if (!state.identityKnown) {
         errorPanel(t("暂时无法确认登录状态。请检查网络后重新加载。","Could not check your session. Check your connection and reload."));
-        $("#again").onclick=async()=>{await checkAccount({react:false});if(valid())route({restore,historyReturn});};
+        $("#again").onclick=async event=>{
+          const intent=retryKeyboardIntent(event);
+          await checkAccount({react:false});if(valid())route({restore,historyReturn,keyboardRestore:intent});
+        };
         return;
       }
       if (!state.user) {
@@ -374,8 +442,24 @@ async function route({ initial = false, restore = null, historyReturn=false,iden
             (a) => a.getAttribute("href") === restore.focusHref,
           )
         : null;
-      (prior || main()).focus({ preventScroll: true });
-      if (restore) window.scrollTo(0, restore.y || 0);
+      if(listFocus&&restore){
+        const sameAccount=state.identityKnown&&restore.owner===accountKey();
+        if(sameAccount&&restore.languageSwitch)window.scrollTo(0,restore.y||0);
+        else if(sameAccount&&prior){
+          window.scrollTo(0,restore.y||0);
+          focusListReturn(prior,{block:"center",blockMargin:8},keyboardRestore);
+        }else{
+          // The old event may be removed, moved out of the filter, or no
+          // longer accessible. Restore no stale row or another account's scroll.
+          window.scrollTo(0,0);
+          const fallback=$(listFocus);
+          if(fallback)focusListReturn(fallback,{block:"nearest",blockMargin:8},sameAccount?keyboardRestore:null);
+          else main().focus({preventScroll:true});
+        }
+      }else{
+        (prior || main()).focus({ preventScroll: true });
+        if (restore) window.scrollTo(0, restore.y || 0);
+      }
     }
   } catch (e) {
     if (!valid()) return;
@@ -392,9 +476,9 @@ async function route({ initial = false, restore = null, historyReturn=false,iden
       await signIn(valid);
     } else {
       errorPanel(e.message);
-      if((historyReturn && navDrafts.has(activeEntry)) || state.responseTransfer ||
-        (path==="/availability"&&availabilityDraft?.owner===accountKey()))
-        $("#again").onclick=()=>route({restore,historyReturn});
+      if((historyReturn && (navDrafts.has(activeEntry)||(listFocus&&restore))) || state.responseTransfer ||
+        (editorKinds[path]&&editorDrafts.get(editorKinds[path])?.owner===accountKey()))
+        $("#again").onclick=event=>route({restore,historyReturn,keyboardRestore:retryKeyboardIntent(event)});
     }
   } finally {
     if (valid()) {
@@ -512,6 +596,14 @@ function showAccountCheckFailure() {
 }
 window.addEventListener("rl:account-updated",e=>{
   alignDraftOwner();
+  if(deferredAppointmentSettlement&&state.identityKnown){
+    const pending=deferredAppointmentSettlement;deferredAppointmentSettlement=null;
+    const receiver=state.onAppointmentDraftSettled;
+    queueMicrotask(()=>{
+      if(pending.owner===accountKey()&&state.identityKnown&&state.path==="/appointment-types"&&state.onAppointmentDraftSettled===receiver)
+        receiver?.(pending.result);
+    });
+  }
   if(e.detail.announce)announceAccountChange();
 });
 function checkAccount({suspend=false,react=true,initial=false,force=false,signedOutDestination=null,announce=false}={}) {
@@ -621,7 +713,7 @@ function historyNavigation(e,hashOnly=false) {
   activeEntry=entry;
   const historyReturn=e.isTrusted || sameInvitation;
   const restore=historyReturn?navMemory.get(entry):null;
-  route({restore,historyReturn});
+  route({restore,historyReturn,keyboardRestore:e.isTrusted?keyboardRestoreIntent():null});
 }
 window.addEventListener("popstate",e=>historyNavigation(e));
 window.addEventListener("hashchange",e=>historyNavigation(e,true));

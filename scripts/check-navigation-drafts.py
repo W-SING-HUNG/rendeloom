@@ -2,6 +2,7 @@
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from secrets import token_hex
+from urllib.parse import urlsplit
 import runpy
 from playwright.sync_api import sync_playwright,expect
 service=runpy.run_path(str(Path(__file__).with_name("check-account-entry.py")))
@@ -123,13 +124,38 @@ def changed_session_elsewhere(browser,origin):
         private="Before session change "+token_hex(6)
         page.locator('#create input[name=title]').fill(private)
         page.locator("#main .crumb a").click()
-        # A failed account check must not reveal private content, nor erase it.
-        page.route("**/api/me",lambda route:route.abort(),times=1)
+        page.wait_for_url(lambda url:urlsplit(url).path=="/dashboard")
+        expect(page.locator(".activity-workbench")).to_be_visible()
+        expect(page.locator("main")).to_have_attribute("aria-busy","false")
+        page.wait_for_load_state("networkidle")
+        # Interrupt exactly the real identity read for the returning form,
+        # not a background account verification from the page being left.
+        blocked=[];failed=[]
+        pattern="**/api/me"
+        def fail_return_identity(route):
+            req=route.request
+            if (not blocked and req.url==origin+"/api/me" and req.method=="GET" and
+                req.frame==page.main_frame and urlsplit(req.frame.url).path=="/new" and
+                urlsplit(page.url).path=="/new"):
+                blocked.append((req,urlsplit(page.url).path))
+                route.abort()
+            else:route.continue_()
+        def record_failure(req):
+            if req.url==origin+"/api/me":failed.append(req)
+        page.on("requestfailed",record_failure)
+        page.route(pattern,fail_return_identity)
         page.go_back()
         expect(page.locator("#again")).to_be_visible()
+        assert len(blocked)==1 and blocked[0][1]=="/new"
+        assert failed==[blocked[0][0]] and failed[0].failure
+        assert urlsplit(page.url).path=="/new"
+        expect(page.get_by_text("The current account could not be checked. Your unsent entries are kept. Retry to continue.",exact=True)).to_be_visible()
         assert not page.locator("#create").count()
         assert private not in page.locator("#main").inner_text()
-        page.locator("#again").click()
+        page.unroute(pattern,fail_return_identity)
+        page.remove_listener("requestfailed",record_failure)
+        with page.expect_response(lambda response:response.url==origin+"/api/me" and response.request.method=="GET" and response.ok):
+            page.locator("#again").click()
         expect(page.locator('#create input[name=title]')).to_have_value(private)
         page.locator("#main .crumb a").click()
         page.locator(".activity-workbench").wait_for()

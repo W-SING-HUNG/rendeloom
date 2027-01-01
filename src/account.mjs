@@ -32,6 +32,62 @@ const sessionView = (r) => ({
   expiresAt: time(r.expires_at),
   current: !!r.current,
 });
+// Keep only the identities emitted in appointmentTypes, not its objects or
+// the booking rows. Each ordinary 32-hex ID occupies 16 bytes. Charge a
+// conservative allowance per page as well as its exact retained byte length.
+const typeIndexBudget = 8 * 1024 * 1024, typePageOverhead = 384;
+const hexByte = Array.from({length:256}, (_, byte) => byte.toString(16).padStart(2,"0"));
+export function createTypeExportIndex(budget = typeIndexBudget) {
+  const pages = [], encoder = new TextEncoder(), decoder = new TextDecoder();
+  let retained = 0;
+  const tooLarge = () => { throw new RangeError("Appointment type history exceeds the export index capacity."); };
+  return {
+    append(ids) {
+      if (!ids.length) return;
+      if (ids.some(id => typeof id !== "string")) throw Error("Invalid appointment type identity.");
+      const available = budget - retained - typePageOverhead;
+      if (available < 0) tooLarge();
+      const hex = ids.every(id => /^[a-f0-9]{32}$/.test(id));
+      let data;
+      if (hex) {
+        if (ids.length * 16 > available) tooLarge();
+        data = new Uint8Array(ids.length * 16);
+        for (let i=0; i<ids.length; i++)
+          for (let j=0; j<16; j++) data[i*16+j] = parseInt(ids[i].slice(j*2,j*2+2),16);
+      } else {
+        // Preserve historical text IDs exactly, including non-ASCII and
+        // delimiters. Encode only this page, not an accumulating text list.
+        if (ids.reduce((size, id) => size + id.length, 0) > available) tooLarge();
+        const text = JSON.stringify(ids);
+        if (text.length > available) tooLarge();
+        const buffer = new Uint8Array(Math.min(available,text.length*3));
+        const result = encoder.encodeInto(text,buffer);
+        if (result.read !== text.length) tooLarge();
+        data = buffer.slice(0,result.written);
+      }
+      pages.push({hex,data});
+      retained += data.byteLength + typePageOverhead;
+    },
+    *takePages() {
+      for (let i=0; i<pages.length; i++) {
+        const {hex,data} = pages[i];
+        pages[i] = null;
+        retained -= data.byteLength + typePageOverhead;
+        if (!hex) { yield JSON.parse(decoder.decode(data)); continue; }
+        const ids = [];
+        for (let start=0; start<data.length; start+=16) {
+          let id = "";
+          for (let j=start; j<start+16; j++) id += hexByte[data[j]];
+          ids.push(id);
+        }
+        yield ids;
+      }
+      pages.length = 0;
+    },
+    clear() { pages.length = 0; retained = 0; },
+  };
+}
+
 // Enumerate large appointment histories in bounded keyset pages while emitting
 // a single JSON document. On a read failure, the response cannot parse as
 // successful JSON and the client can retry.
@@ -39,63 +95,63 @@ function exportResponse(db, id, header) {
   const enc = new TextEncoder(),
     limit = 128;
   async function* document() {
-    yield JSON.stringify(header).slice(0, -1) + ',"appointmentTypes":[';
-    let cursor = "",
+    const typeIndex = createTypeExportIndex();
+    try {
+      yield JSON.stringify(header).slice(0, -1) + ',"appointmentTypes":[';
+      let cursor = "",
+        comma = false;
+      for (;;) {
+        const page = all(
+          await stmt(
+            db,
+            "SELECT id,title,description,location,duration,step,buffer_before,buffer_after,min_notice,horizon_days,daily_limit,active,archived,created_at FROM appointment_types WHERE owner_id=? AND id>? ORDER BY id LIMIT ?",
+            id,
+            cursor,
+            limit,
+          ).all(),
+        );
+        if (!page.length) break;
+        typeIndex.append(page.map(type => type.id));
+        yield (comma ? "," : "") + page.map((x) => JSON.stringify(x)).join(",");
+        comma = true;
+        cursor = page.at(-1).id;
+        if (page.length < limit) break;
+      }
+      yield '],"appointments":[';
+      // Each booking retains its type and private receipt digest when rescheduled,
+      // cancelled or anonymized. Use the existing unique (type_id,key_hash) index
+      // instead of a mutable meeting time, and never serialize the private cursor.
       comma = false;
-    for (;;) {
-      const page = all(
-        await stmt(
-          db,
-          "SELECT id,title,description,location,duration,step,buffer_before,buffer_after,min_notice,horizon_days,daily_limit,active,archived,created_at FROM appointment_types WHERE owner_id=? AND id>? ORDER BY id LIMIT ?",
-          id,
-          cursor,
-          limit,
-        ).all(),
-      );
-      if (!page.length) break;
-      yield (comma ? "," : "") + page.map((x) => JSON.stringify(x)).join(",");
-      comma = true;
-      cursor = page.at(-1).id;
-      if (page.length < limit) break;
-    }
-    yield '],"appointments":[';
-    // Each booking retains its type and private receipt digest when rescheduled,
-    // cancelled or anonymized. Use the existing unique (type_id,key_hash) index
-    // instead of a mutable meeting time, and never serialize the private cursor.
-    let typeCursor = "";
-    comma = false;
-    const columns = "id,type_id,title,description,location,timezone,start_ms,end_ms,status,sequence,created_at,cancelled_at,updated_at,initial_start_ms,anonymized_at,key_hash";
-    for (;;) {
-      const types = all(await stmt(db,
-        "SELECT id FROM appointment_types WHERE owner_id=? AND id>? ORDER BY id LIMIT ?",
-        id, typeCursor, limit,
-      ).all());
-      if (!types.length) break;
-      // Bound both the number of queries in a round and their result size.
-      // Each batch fetches at most eight 128-row pages, even for archived types.
-      for (let i = 0; i < types.length; i += 8) {
-        let pending = types.slice(i, i+8).map(type => ({ id: type.id, cursor: null }));
-        while (pending.length) {
-          const pages = await db.batch(pending.map(({id: type, cursor}) =>
-            cursor === null
-              ? stmt(db, `SELECT ${columns} FROM bookings WHERE type_id=? AND owner_id=? ORDER BY key_hash LIMIT ?`, type, id, limit)
-              : stmt(db, `SELECT ${columns} FROM bookings WHERE type_id=? AND owner_id=? AND key_hash>? ORDER BY key_hash LIMIT ?`, type, id, cursor, limit)
-          ));
-          const next = [];
-          for (let j = 0; j < pages.length; j++) {
-            const page = all(pages[j]);
-            if (!page.length) continue;
-            yield (comma ? "," : "") + page.map(({key_hash, ...item}) => JSON.stringify(item)).join(",");
-            comma = true;
-            if (page.length === limit) next.push({ id: pending[j].id, cursor: page.at(-1).key_hash });
+      const columns = "id,type_id,title,description,location,timezone,start_ms,end_ms,status,sequence,created_at,cancelled_at,updated_at,initial_start_ms,anonymized_at,key_hash";
+      // Only visit types actually included above, even if a new link and its
+      // bookings are created while a slow client is reading the export.
+      for (const types of typeIndex.takePages()) {
+        // Bound both the number of queries in a round and their result size.
+        // Each batch fetches at most eight 128-row pages, even for archived types.
+        for (let i = 0; i < types.length; i += 8) {
+          let pending = types.slice(i, i+8).map(type => ({ id: type, cursor: null }));
+          while (pending.length) {
+            const pages = await db.batch(pending.map(({id: type, cursor}) =>
+              cursor === null
+                ? stmt(db, `SELECT ${columns} FROM bookings WHERE type_id=? AND owner_id=? ORDER BY key_hash LIMIT ?`, type, id, limit)
+                : stmt(db, `SELECT ${columns} FROM bookings WHERE type_id=? AND owner_id=? AND key_hash>? ORDER BY key_hash LIMIT ?`, type, id, cursor, limit)
+            ));
+            const next = [];
+            for (let j = 0; j < pages.length; j++) {
+              const page = all(pages[j]);
+              if (!page.length) continue;
+              yield (comma ? "," : "") + page.map(({key_hash, ...item}) => JSON.stringify(item)).join(",");
+              comma = true;
+              if (page.length === limit) next.push({ id: pending[j].id, cursor: page.at(-1).key_hash });
+            }
+            pending = next;
           }
-          pending = next;
         }
       }
-      typeCursor = types.at(-1).id;
-      if (types.length < limit) break;
+      yield "]}";
+    } finally {
+      typeIndex.clear();
     }
-    yield "]}";
   }
   const iterator = document();
   const body = new ReadableStream({

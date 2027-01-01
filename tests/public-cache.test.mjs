@@ -127,7 +127,7 @@ test('disconnecting a slow download closes its file and leaves the server availa
       await rm(dir,{recursive:true,force:true});
     });
     await mkdir(join(pub,'downloads'),{recursive:true});
-    for(const p of ['src','server','drizzle','package.json','public/iana-clock.js'])
+    for(const p of ['src','server','drizzle','package.json','public/iana-clock.js','public/appointment-creation-key.js'])
       await cp(new URL('../'+p,import.meta.url),join(dir,p),{recursive:true});
     await writeFile(file,''); await truncate(file,64*1024*1024);
     child=spawn(process.execPath,['server/start.mjs'],{cwd:dir,

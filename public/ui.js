@@ -392,9 +392,14 @@ async function scopeAfter(valid,account,epoch,method,lateWrites) {
     await waitForAccountCheck();
   scopeGuard(valid,account,epoch,true,method,lateWrites);
 }
-// A guest search uses a body to keep personal information out of URLs.
+// Private searches, credentials and export confirmations use a POST body.
+// These endpoints read records; the actual transport and authorization stay
+// unchanged, but a failed or obsolete read is not an uncertain save.
 function requestEffect(method,path) {
-  return method==="POST" && (["/api/bookings","/api/bookings/report"].includes(path)||/^\/api\/bookings\/[a-f0-9]{32}\/options$/.test(path)) ? "GET" : method;
+  const readOnlyPost=["/api/bookings","/api/bookings/report","/api/account/export"].includes(path)||
+    /^\/api\/book\/[a-f0-9]{32}\/receipt$/.test(path)||
+    /^\/api\/bookings\/[a-f0-9]{32}\/(?:options|access|calendar\.ics)$/.test(path);
+  return method==="POST"&&readOnlyPost?"GET":method;
 }
 async function request(url,method,data,timeoutMs,{expected=null,valid=()=>true,epoch=null,lateWrites=false,binary=false}={}) {
   method=String(method).toUpperCase();

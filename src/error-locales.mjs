@@ -46,6 +46,10 @@ const messages=new Map(`
 查询过于频繁，请稍后再试。|Too many queries. Please try again later.
 此网络的预约较多，请稍后再试。|Too many bookings from this network. Please try again later.
 设置已由另一页面更新，请刷新后再保存。|Settings have changed in another page. Refresh before saving again.
+这次创建对应的链接已更改或归档，请核对预约链接。|The link from this creation request has changed or been archived. Review your booking links.
+创建请求与原设置不一致，请核对后再新建。|This creation request does not match its original settings. Review them before creating a new link.
+创建请求凭据格式不正确。|The booking link creation credential is invalid.
+无法确认原创建结果，请核对预约链接。|Could not confirm the original creation result. Review your booking links.
 请选择预约链接是否开放。|Choose whether this booking link is open.
 这个时间已不可约，请重新选择。|This time is no longer available. Select another time.
 这份预约凭据已用于另一份申请。|This booking credential has already been used for a different request.

@@ -93,6 +93,7 @@ export async function renderSeriesHome(valid) {
   const api=accountApi(valid);
   const { series } = await api("/api/series");
   if (!valid()) return;
+  const navigation=state.navigationDraft,owner=state.user?.id,remembered=navigation?.take("series-list");
   put(
     '<section class="wrap page series-page activity-workbench"><div class="page-heading"><div>' +
       kicker(rlText("系列排程", "Series plans")) +
@@ -127,6 +128,11 @@ export async function renderSeriesHome(valid) {
   const list = $("#series-items");
   if (!list) return;
   const filter = $("#series-filter"), search = $("#series-search"), summary = $("#series-result-summary");
+  search.value=typeof remembered?.query==="string"?remembered.query:"";
+  filter.value=["current","open","closed","final","archived"].includes(remembered?.mode)?remembered.mode:"current";
+  state.captureDraft={owner,read(){
+    return search.value||filter.value!=="current"?{kind:"series-list",value:{query:search.value,mode:filter.value}}:null;
+  }};
   function draw(updateCounts = false) {
     const q = search.value.trim().normalize("NFC").toLowerCase();
     const mode = filter.value;
@@ -192,7 +198,7 @@ export async function renderSeriesHome(valid) {
   }
   search.oninput = () => draw(true);
   filter.onchange = () => { draw(); reveal(summary, { kind: "switch" }); };
-  draw();
+  draw(true);
 }
 export async function renderSeriesNew(valid) {
   const navigation=state.navigationDraft,expectedAccount=state.user?.id;

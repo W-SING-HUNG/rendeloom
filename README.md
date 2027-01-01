@@ -37,7 +37,7 @@ npm start
 
 [390px 手机预约 · 选择日期](docs/screenshots/booking-mobile-date.png) · [直接前往日期](docs/screenshots/booking-date-jump-mobile-zh.png) · [选择时间](docs/screenshots/booking-mobile-select.png) · [确认资料](docs/screenshots/booking-mobile-confirm.png)
 
-[手机紧凑回应](docs/screenshots/vote-mobile.png) · [手机可用时间编辑](docs/screenshots/availability-mobile.png) · [平板恢复未保存的可用时间](docs/screenshots/availability-draft-tablet-zh.png) · [手机邀约工作台](docs/screenshots/dashboard-mobile.png)
+[手机紧凑回应](docs/screenshots/vote-mobile.png) · [手机可用时间编辑](docs/screenshots/availability-mobile.png) · [平板恢复未保存的可用时间](docs/screenshots/availability-draft-tablet-zh.png) · [平板恢复预约链接设置](docs/screenshots/booking-link-draft-tablet-zh.png) · [手机邀约工作台](docs/screenshots/dashboard-mobile.png)
 
 [手机生成私人回应转移链接](docs/screenshots/response-transfer-mobile-zh.webp) · [电脑确认接收](docs/screenshots/response-transfer-desktop-zh.webp)
 
@@ -51,7 +51,7 @@ npm start
 
 [电脑版批量选择日期与开始时间](docs/screenshots/candidate-batch-desktop-zh.webp) · [手机按日期查看完整候选](docs/screenshots/candidate-summary-mobile-zh.webp)
 
-同一网站适配手机、平板横竖屏及电脑。平板竖屏使用紧凑工作台导航，宽屏保留侧栏，触控与旋转布局保留正在填写的安排。 手机预约依次选择日期、可预约小时中的具体时刻，再确认资料。预约或改期时，点击日期范围即可直接前往指定日期，也可逐周浏览。时段只来自实际可用时间，返回更改会保留原输入；键盘浏览日期时，当前焦点完整可见。长候选回应使用紧凑的三态选择列表。每周时间和日期例外独立编辑、统一保存，同一标签页内切换功能或语言后可继续未保存的编辑。日历可以直接查看选定日程，低频设置按需展开。
+同一网站适配手机、平板横竖屏及电脑。平板竖屏使用紧凑工作台导航，宽屏保留侧栏，触控与旋转布局保留正在填写的安排。 手机预约依次选择日期、可预约小时中的具体时刻，再确认资料。预约或改期时，点击日期范围即可直接前往指定日期，也可逐周浏览。时段只来自实际可用时间，返回更改会保留原输入；键盘浏览日期时，当前焦点完整可见。长候选回应使用紧凑的三态选择列表。每周时间和日期例外独立编辑、统一保存，同一标签页内切换功能或语言后可继续未保存的编辑。预约链接也可在同一标签页中往返继续编辑。邀约和系列保留搜索及筛选条件，并定位原活动；团队保留归档查看范围。日历可以直接查看选定日程，低频设置按需展开。
 
 [834×1194 平板竖屏日历](docs/screenshots/tablet-portrait.png) · [1180×820 平板横屏团队空间](docs/screenshots/tablet-landscape.png)
 

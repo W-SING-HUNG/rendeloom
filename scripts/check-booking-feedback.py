@@ -7,7 +7,7 @@ and committed in an isolated local SQLite application before recovery.
 import asyncio, os, shutil, socket, subprocess, tempfile, time, urllib.request
 from pathlib import Path
 from secrets import token_hex
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
 CHROME=os.environ.get('CHROME_BIN') or shutil.which('google-chrome') or shutil.which('chromium')
@@ -37,7 +37,9 @@ async def run(base):
       await page.route('**/vendor/motion-mini-15.0.3.js',block_library)
      else:page.on('request',lambda r:vendor.append(r.url) if r.url.endswith('/vendor/motion-mini-15.0.3.js') else None)
      async def count_bookings():return len((await req('/api/bookings'))['bookings'])
-     for i,lost in enumerate((False,True)):
+     # Preserve both ordinary and uncertain-write recovery scenarios. The
+     # third booking checks a read-only lookup after an actual lost commit.
+     for i,lost in enumerate((False,True,"receipt")):
       title=f'Synthetic appointment {i+1}'
       kind=(await req('/api/appointment-types',{'title':title,'description':'Synthetic booking feedback','duration':30,'step':15,'bufferBefore':0,'bufferAfter':0,'minNotice':0,'horizonDays':14,'dailyLimit':0,'active':True},'POST'))['type']['id']
       localpath=base+'/book/'+kind+'?lang='+lang
@@ -83,12 +85,26 @@ async def run(base):
        retry=reopened.locator('button[type=submit]');assert await retry.is_enabled()
        assert ('Check previous booking' in await retry.inner_text() if lang=='en' else '确认原预约结果' in await retry.inner_text())
        assert await count_bookings()==i+1 and posts==1
-       await retry.tap()
+       if lost=="receipt":
+        # Check the original receipt without any new write. Interrupt the
+        # actual private lookup, then retry directly from the same page.
+        lookup=page.locator('#check-receipt');await expect(lookup).to_be_visible()
+        network='Unable to connect. Check your connection and try again.' if lang=='en' else '网络连接失败，请检查后再试。'
+        queries=[]
+        async def interrupted_lookup(route):
+         assert route.request.method=='POST';queries.append(route.request.url);await route.abort('failed')
+        await page.route('**/api/book/'+kind+'/receipt',interrupted_lookup,times=1)
+        await lookup.tap();await expect(page.locator('#receipt-status')).to_have_text(network)
+        await expect(lookup).to_be_enabled()
+        assert len(queries)==1 and posts==1 and await count_bookings()==i+1
+        with_lookup=page.expect_response(lambda r:r.url.endswith('/receipt') and r.request.method=='POST' and r.ok)
+        async with with_lookup:await lookup.tap()
+       else:await retry.tap()
       await page.wait_for_url('**/booking/**',timeout=15000);await page.locator('main[aria-busy=false] h1').wait_for()
       receipt=page.locator('.booking-receipt .receipt-panel');assert await receipt.get_by_text('Booking confirmed' if lang=='en' else '预约已确认',exact=True).is_visible()
       assert await receipt.get_by_role('heading',name=title,exact=True).is_visible()
       assert not await page.locator('#guest-booking + [data-form-status]').count(),(lang,mode,'old saving status carried onto receipt')
-      assert await count_bookings()==i+1 and posts==(2 if lost else 1),(lang,mode,lost,posts)
+      assert await count_bookings()==i+1 and posts==(2 if lost is True else 1),(lang,mode,lost,posts)
       # After actual document navigation, success is meaningful text in the
       # receipt, not merely an animation. Keyboard skip must still reach main.
       await page.keyboard.press('Tab')
@@ -97,8 +113,28 @@ async def run(base):
       await page.keyboard.press('Enter')
       assert await page.evaluate('()=>document.activeElement===document.querySelector("main")'),(lang,mode,'receipt keyboard focus')
       assert not page_errors and not await page.evaluate('window.feedbackPolicyErrors'),(lang,mode,page_errors)
+      if lost=="receipt":
+       # The authorized calendar and private receipt detail are also reads.
+       # An interrupted request must not suggest that the user saved a change.
+       downloads=[];page.on('download',lambda file:downloads.append(file))
+       await page.route('**/api/bookings/*/calendar.ics',lambda route:route.abort('failed'),times=1)
+       await page.locator('#download-booking').tap()
+       await expect(page.locator('#toast')).to_have_text(network)
+       await expect(page.locator('#download-booking')).not_to_have_attribute('aria-busy','true')
+       assert not downloads
+       async with page.expect_download() as file:await page.locator('#download-booking').tap()
+       document=await file.value;assert document.suggested_filename=='rendeloom.ics'
+       assert b'BEGIN:VCALENDAR' in (await document.path()).read_bytes() and len(downloads)==1
+       await page.route('**/api/bookings/*/access',lambda route:route.abort('failed'),times=1)
+       await page.reload(wait_until='networkidle')
+       await expect(page.locator('#again')).to_be_visible()
+       await expect(page.locator('main .panel > p').last).to_have_text(network)
+       assert not await receipt.count()
+       await page.locator('#again').tap();await expect(receipt).to_be_visible()
+       assert await count_bookings()==i+1 and posts==1 and len(downloads)==1
+       assert not page_errors and not await page.evaluate('window.feedbackPolicyErrors'),(lang,mode,page_errors)
       await page.unroute(pattern,controlled)
-      print(f'{lang}/{mode}/{"recovery" if lost else "delayed-success"}: saving status, real persisted receipt, accessible action and exactly one booking passed.',flush=True)
+      print(f'{lang}/{mode}/{"read-recovery" if lost=="receipt" else "recovery" if lost else "delayed-success"}: saving status, real persisted receipt, accessible action and exactly one booking passed.',flush=True)
      assert bool(vendor)==(mode=='offline-library'),(lang,mode,'expected local library request policy',len(vendor))
      await ctx.close();await owner.dispose()
   finally:await browser.close()

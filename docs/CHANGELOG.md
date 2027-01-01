@@ -1,5 +1,17 @@
 # 版本说明 / Release notes
 
+## 1.22.0
+
+- 新建或编辑预约链接时，在同一标签页内查看可用时间、预约记录或切换语言后，可返回继续未保存的编辑。其他页面更新时，可保留当前输入并重新读取最新设置。在支持 Web Crypto 摘要功能的浏览器中，重复提交尚未收到结果的同一创建操作可找回原预约链接。
+- 从邀约和系列详情返回时，保留搜索词与筛选条件，并定位仍在筛选结果中的原活动；团队空间也保留当前或归档的查看范围。返回时重新读取当前权限内的实际记录。使用键盘返回列表或重试读取时，完整显示恢复位置的焦点。
+- 账户资料导出只纳入本次文件已列出的预约类型所对应的预约。导出期间新建的预约类型及相应预约可以在下一次导出查看，原有资料格式和隐私设置不变。导出账户资料、检查已有预约、查看预约详情或下载日历时，连接中断后可直接重试。从 1.21.0 升级无需迁移数据库。
+
+### English
+
+- Continue unsaved booking-link edits after visiting Availability or booking records, or switching languages in the same tab. Review updated settings if another page edits the link. In browsers with Web Crypto digest support, explicitly retrying the same creation operation after an interrupted response can recover the original link.
+- Returning from an invitation or series restores the search and filters, and returns focus to the prior activity if it is still in the results. Team spaces remember whether you were viewing current or archived activities. Each return reads the latest records available to your account. Returning to the list or retrying a read with the keyboard shows a complete focus outline at the restored location.
+- An account data export includes bookings for the appointment types listed within that file. Create a fresh export to include newer types and their bookings; the data format and privacy boundaries are unchanged. Interrupted account exports, receipt lookups, private booking details and calendar downloads can be retried directly. Upgrading from 1.21.0 requires no database migration.
+
 ## 1.21.0
 
 - 在同一标签页内切换站内功能或语言后，返回可用时间可以继续未保存的编辑，包括日期范围、撤销选项和正在填写的日期。保存后生效；其他设备已更新时，保留当前编辑并提示重新加载最新设置。
