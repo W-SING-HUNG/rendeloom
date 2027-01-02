@@ -84,55 +84,15 @@ Run the application checks with Node.js 24:
 npm test
 ```
 
-The browser regression suite uses Chromium with an isolated SQLite database. Install the browser driver and use an installed Chrome/Chromium instance:
+Each Chromium scenario uses an isolated local database. The [browser workflow](../.github/workflows/browser.yml) is the authoritative list, including repeated calls at different viewport sizes. To run the same checks locally:
 
 ```sh
-python -m pip install 'playwright==1.55.0'
-python scripts/check-viewport.py
-python scripts/check-home-choices.py
-python scripts/check-account-entry.py
-python scripts/check-guide-navigation.py
-python scripts/check-ballot-shortcuts.py
-python scripts/check-calendar-navigation.py
-python scripts/check-candidate-errors.py
-python scripts/check-candidate-expiry.py
-python scripts/check-candidate-revisions.py
-python scripts/check-calendar-candidates.py
-python scripts/check-invitation-calendar.py
-python scripts/check-candidate-batch.py
-python scripts/check-zone-planner.py
-python scripts/check-availability-range.py
-python scripts/check-invitation-account-scope.py
-python scripts/check-private-account-scope.py
-python scripts/check-scoped-downloads.py
-python scripts/check-sensitive-account-delivery.py
-python scripts/check-session-races.py
-python scripts/check-bilingual.py
-python scripts/check-tablet.py
-python scripts/check-accessibility.py
-python scripts/check-async-experience.py
-python scripts/check-booking-focus.py
-python scripts/check-booking-date-jump.py
-python scripts/check-unicode-search.py
-python scripts/check-booking-feedback.py
-python scripts/check-booking-list-feedback.py
-python scripts/check-booking-admin.py
-python scripts/check-booking-report.py
-python scripts/check-polish.py
-python scripts/check-workspace-activity.py
-python scripts/check-workspace-lists.py
-python scripts/check-motion.py
-python scripts/check-motion-sequence.py
-python scripts/check-mobile-flow.py
-python scripts/check-settings-flow.py
-python scripts/check-time-picker.py
-python scripts/check-time-picker-extreme.py
-python scripts/check-common-components.py
-python scripts/check-vote-matrix.py
-python scripts/check-vote-language.py
-python scripts/check-navigation-drafts.py
-python scripts/check-response-transfer.py
-python scripts/check-series-calendar.py
+python -m pip install -r scripts/browser-requirements.txt
+python -m playwright install chromium
+python scripts/browser-checks.py --list
+python scripts/browser-checks.py
 ```
+
+To focus on an area, use `--group` with an identifier from the list. Individual scripts can also be run directly when investigating a single interaction. See [local development](LOCAL_DEVELOPMENT.en.md#run-the-browser-checks-locally) for browser selection and result files.
 
 The browser tests cover measured viewport and pointer profiles, keyboard interactions, actual scheduling workflows, form geometry, language changes and selected accessibility criteria. User agents, operating systems, input methods and user preferences vary; verify relevant behavior on the environments you support.

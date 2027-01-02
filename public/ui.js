@@ -1,4 +1,4 @@
-import { wallInstants, wallString, zonedFormatter } from "./iana-clock.js";
+import { clockOccurrence, wallInstants, wallString, zonedFormatter } from "./iana-clock.js";
 export { publicLink } from "./i18n.js";
 import { t, locale, setLocale, localizedLink, explicitLocale } from "./i18n.js";
 import { reveal, cancelMotion } from "./motion.js";
@@ -50,18 +50,12 @@ export const TZ = (() => {
   }
 })();
 const caches = new Map();
-export function dt(
-  v,
-  zone = TZ,
-  opts = {
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  },
-) {
+const dateTimeOptions = {
+  month: "long", day: "numeric", weekday: "short",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+};
+const clockOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+export function dt(v, zone = TZ, opts = dateTimeOptions) {
   let k = locale() + zone + JSON.stringify(opts);
   if (!caches.has(k))
     caches.set(
@@ -70,8 +64,15 @@ export function dt(
     );
   return caches.get(k).format(new Date(v));
 }
-export const clock = (v, z) =>
-  dt(v, z, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+// The visible time must identify one instant even when its other occurrence
+// is not offered, belongs to another results page, or has already passed.
+export function occurrenceDateTime(v, zone = TZ, opts = dateTimeOptions) {
+  const ms = typeof v === "string" ? Date.parse(v) : Number(v);
+  return dt(v, zone, clockOccurrence(ms,zone).repeated
+    ? {...opts, timeZoneName:"shortOffset"} : opts);
+}
+export const occurrenceClock = (v,z) => occurrenceDateTime(v,z,clockOptions);
+export const clock = (v, z) => dt(v, z, clockOptions);
 export const day = (v, z) =>
   dt(v, z, {
     ...(localDate(v, z).slice(0, 4) !== localDate(Date.now(), z).slice(0, 4)

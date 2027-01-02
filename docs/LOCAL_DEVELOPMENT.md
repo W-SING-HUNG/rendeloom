@@ -31,7 +31,24 @@
 
 ## 修改后检查什么
 
-从项目目录运行 `npm test` 检查业务逻辑，`npm run release:source` 生成具名源码归档，`npm run build` 构建 Worker。浏览器测试单独安装 Playwright 和 Chromium，具体命令见[浏览器检查](../.github/workflows/browser.yml)。
+从项目目录运行 `npm test` 检查业务逻辑，`npm run release:source` 生成具名源码归档，`npm run build` 构建 Worker。
+
+### 在本机运行浏览器检查
+
+在 Node.js 24 和 Python 3.12 环境中安装浏览器测试所需的工具：
+
+```sh
+python -m pip install -r scripts/browser-requirements.txt
+python -m playwright install chromium
+python scripts/browser-checks.py --list
+python scripts/browser-checks.py
+```
+
+最后一条命令逐项运行[正式工作流](../.github/workflows/browser.yml)中的全部浏览器检查，使用临时账户和回环服务，不需要线上账号。推荐先在 Python 虚拟环境中安装，Linux 可用 `python -m playwright install --with-deps chromium` 补齐系统依赖。已有 Chrome 或 Chromium 时，也可用 `CHROME_BIN` 指定其可执行文件的绝对路径。
+
+- **只检查一组**：例如 `python scripts/browser-checks.py --group experience`。`--list --json` 会列出每项检查及对应的视口参数。
+- **查看结果**：每次在 `test-results/browser/` 下创建独立目录，保留每项的原始输出和 `report.json`。一项失败后，其余项继续执行；最终退出码为第一项失败的退出码。
+- **控制资源**：默认一次运行一项。资源充足时可以使用 `--jobs 2`，最多三项。日常排查仍建议按组顺序运行，避免浏览器争用资源。
 
 ## 更新前留下能恢复的副本
 

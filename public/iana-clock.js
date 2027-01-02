@@ -53,6 +53,35 @@ const nativeOffset = (ms, zone) =>
   zone === "UTC" ? 0 :
     Date.parse(nativeWallString(ms, zone) + "Z") - Math.floor(ms / 1000) * 1000;
 export const offsetAt = (ms, zone) => recordedOffset(ms, zone) ?? nativeOffset(ms, zone);
+// Offsets near a UTC day are shared by the agenda, ballots and invitation
+// results. The alternate instant must itself have the proposed offset: a
+// transition nearby does not make the entire day ambiguous.
+const nearbyOffsets = new Map();
+// Older engines can lack a zone which is present in the bundled rule window.
+// A probe outside that window is optional; the requested instant is not.
+function neighboringOffset(ms,zone) {
+  try { return offsetAt(ms,zone); }
+  catch (error) {
+    if (error instanceof RangeError && recordedName(zone)) return undefined;
+    throw error;
+  }
+}
+export function clockOccurrence(ms, zone) {
+  const offset = offsetAt(ms,zone);
+  const day = 86400000, noon = Math.floor(ms/day)*day + day/2;
+  const key = zone + "/" + noon;
+  let candidates = nearbyOffsets.get(key);
+  if (!candidates) {
+    candidates = new Set([-2,-1,0,1,2].map(d => neighboringOffset(noon+d*day,zone)).filter(Number.isFinite));
+    if (nearbyOffsets.size >= 128) nearbyOffsets.delete(nearbyOffsets.keys().next().value);
+    nearbyOffsets.set(key,candidates);
+  }
+  for (const other of candidates) {
+    if (other !== offset && neighboringOffset(ms+offset-other,zone) === other)
+      return {offset, repeated:true};
+  }
+  return {offset, repeated:false};
+}
 export function wallString(ms, zone) {
   const offset = recordedOffset(ms, zone);
   return offset === undefined

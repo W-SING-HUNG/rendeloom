@@ -37,36 +37,49 @@ export function personalDateRanges(from,to,timezone){
  return {dates,ranges:combine(ranges)};
 }
 const generic=locale=>locale==="en"?"Busy":"忙碌";
+const calendarLimit=5000,slotStart=msSQL("json_extract(c.value,'$.start')");
+const pollSource=`FROM polls p JOIN json_each(p.slots) c WHERE p.owner_id=? AND p.status='final'
+ AND json_extract(c.value,'$.id')=p.final_slot_id AND ${slotStart}<? AND ${slotStart}+p.duration*60000>?`;
+const seriesSource=`FROM series s JOIN json_each(s.slots) c JOIN json_each(s.final_slots) f ON f.value=json_extract(c.value,'$.id')
+ WHERE s.owner_id=? AND s.status='final' AND ${slotStart}<? AND ${slotStart}+s.duration*60000>?`;
+const bookingSource=includeCancelled=>`FROM bookings b WHERE b.owner_id=? AND b.status IN (${includeCancelled?"'confirmed','cancelled'":"'confirmed'"}) AND b.start_ms<? AND b.end_ms>?`;
+const busySource=`FROM busy_intervals i JOIN busy_blocks b ON b.id=i.block_id AND b.owner_id=i.owner_id
+ WHERE i.owner_id=? AND i.start_ms<? AND i.end_ms>?`;
+const beyondCalendarLimit=()=>fail(413,"该范围内日程较多，请缩短查询日期。","range_capacity");
+
+// A feed always uses one continuous UTC window. Probe for the first excess
+// event in one snapshot without transferring titles or constructing feed UIDs.
+const feedCapacitySQL="SELECT EXISTS("+[pollSource,seriesSource,bookingSource(true),busySource]
+ .map(source=>"SELECT 1 "+source).join(" UNION ALL ")+` LIMIT 1 OFFSET ${calendarLimit}) AS excess`;
+export async function checkFeedCapacity(db,owner,low,high){
+ const bounds=[owner,high,low];
+ const row=await db.prepare(feedCapacitySQL).bind(...bounds,...bounds,...bounds,...bounds).first();
+ if(row.excess)beyondCalendarLimit();
+}
 export async function readCalendarRecords(env,user,ranges,{mode="personal",locale="zh-CN",includeCancelled=false}={}){
  const merged=combine(ranges);
  if(!merged.length)return [];
- const low=merged[0][0],high=merged.at(-1)[1],db=env.DB,q=(s,...a)=>db.prepare(s).bind(...a),t=msSQL("json_extract(c.value,'$.start')");
+ const low=merged[0][0],high=merged.at(-1)[1],db=env.DB,q=(s,...a)=>db.prepare(s).bind(...a),t=slotStart;
  // Never fetch private event names in the busy-only feed. For detailed feeds,
  // membership is evaluated on every read and private busy-period labels are never selected.
  const names=mode!=="busy",showBusy=mode==="personal",permission=alias=>names?eventPermission(alias,false):"0",
        permissionArgs=names?accessArgs(user):[],
-       fields=(alias,include=true)=>names&&include?alias+".title,"+alias+".location": "'' AS title,'' AS location";
+       fields=alias=>names?alias+".title,"+alias+".location": "'' AS title,'' AS location";
  const [polls,series,bookings,busy]=await db.batch([
    q(`SELECT p.id,${fields("p")},p.sequence,p.finalized_at,${t} AS start_ms,${t}+p.duration*60000 AS end_ms,
-   CASE WHEN ${permission("p")} THEN 1 ELSE 0 END AS visible
-   FROM polls p JOIN json_each(p.slots) c WHERE p.owner_id=? AND p.status='final' AND json_extract(c.value,'$.id')=p.final_slot_id AND ${t}<? AND ${t}+p.duration*60000>? LIMIT 5001`,
+   CASE WHEN ${permission("p")} THEN 1 ELSE 0 END AS visible ${pollSource} LIMIT ${calendarLimit+1}`,
    ...permissionArgs,user.id,high,low),
    q(`SELECT s.id,${fields("s")},s.generation AS sequence,s.finalized_at,CAST(f.key AS INTEGER) AS ordinal,s.session_count,${t} AS start_ms,${t}+s.duration*60000 AS end_ms,
-   CASE WHEN ${permission("s")} THEN 1 ELSE 0 END AS visible
-   FROM series s JOIN json_each(s.slots) c JOIN json_each(s.final_slots) f ON f.value=json_extract(c.value,'$.id')
-   WHERE s.owner_id=? AND s.status='final' AND ${t}<? AND ${t}+s.duration*60000>? LIMIT 5001`,
+   CASE WHEN ${permission("s")} THEN 1 ELSE 0 END AS visible ${seriesSource} LIMIT ${calendarLimit+1}`,
    ...permissionArgs,user.id,high,low),
    q(`SELECT b.id,${fields("b")},b.sequence,COALESCE(b.updated_at,b.created_at) AS finalized_at,b.start_ms,b.end_ms,b.status,1 AS visible
-   FROM bookings b WHERE b.owner_id=? AND b.status IN (${includeCancelled?"'confirmed','cancelled'":"'confirmed'"}) AND b.start_ms<? AND b.end_ms>? LIMIT 5001`,
-   user.id,high,low),
+   ${bookingSource(includeCancelled)} LIMIT ${calendarLimit+1}`,user.id,high,low),
    q(`SELECT b.id,${showBusy?"b.title":"'' AS title"},'' AS location,b.version-1 AS sequence,b.updated_at AS finalized_at,i.ordinal,i.start_ms,i.end_ms,1 AS visible
-   FROM busy_intervals i JOIN busy_blocks b ON b.id=i.block_id AND b.owner_id=i.owner_id
-   WHERE i.owner_id=? AND i.start_ms<? AND i.end_ms>? LIMIT 5001`,user.id,high,low)
+   ${busySource} LIMIT ${calendarLimit+1}`,user.id,high,low)
  ]);
  const groups=[["poll",polls],["series",series],["booking",bookings],["busy",busy]];
  const matches=groups.flatMap(([kind,result])=>(result.results||[]).filter(r=>merged.some(([a,b])=>r.start_ms<b&&r.end_ms>a)).map(r=>({kind,r})));
- if(matches.length>5000||groups.some(([,r])=>(r.results||[]).length>5000))
-   fail(413,"该范围内日程较多，请缩短查询日期。","range_capacity");
+ if(matches.length>calendarLimit||groups.some(([,r])=>(r.results||[]).length>calendarLimit))beyondCalendarLimit();
  const records=[];
  for(let i=0;i<matches.length;i+=64){
    records.push(...await Promise.all(matches.slice(i,i+64).map(async({kind,r})=>{

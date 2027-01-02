@@ -1,6 +1,6 @@
 import { json,fail,readJSON,randomId,HttpError } from "./http.mjs";
 import { rateLimit } from "./rate-limit.mjs";
-import { readCalendarRecords, calendarContent } from "./personal-calendar.mjs";
+import { readCalendarRecords, calendarContent, checkFeedCapacity } from "./personal-calendar.mjs";
 
 const enc=new TextEncoder(),day=86400000;
 const tokenHash=async token=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode("rendeloom:calendar-feed:v1:"+token))),n=>n.toString(16).padStart(2,"0")).join("");
@@ -37,10 +37,16 @@ export async function calendarFeed(req,env){
    // Only a valid feed can allocate a polling bucket. The bucket retains a salted HMAC, not the URL.
    await rateLimit(env,[{scope:"calendar-feed:read",identity:digest,window:300,max:60}],"Calendar polling rate exceeded.");
    const now=Date.now(),start=Math.floor(now/day)*day;
-   const records=await readCalendarRecords(env,{id:row.owner_id},[[start-7*day,start+row.horizon_days*day]],{mode:row.mode,locale:row.locale,includeCancelled:true});
+   const low=start-7*day,high=start+row.horizon_days*day;
+   let content=null;
+   if(req.method==="HEAD"){
+     await checkFeedCapacity(db,row.owner_id,low,high);
+   }else{
+     const records=await readCalendarRecords(env,{id:row.owner_id},[[low,high]],{mode:row.mode,locale:row.locale,includeCancelled:true});
+     const calendarName=row.locale==="en"?"RendeLoom calendar":"RendeLoom 日历";
+     content=calendarContent(records,{calendarName,locale:row.locale});
+   }
    // An already-started request must not return a stale description after rotation/removal.
-   const calendarName=row.locale==="en"?"RendeLoom calendar":"RendeLoom 日历";
-   const content=req.method==="HEAD"?null:calendarContent(records,{calendarName,locale:row.locale});
    const current=await find();if(!current||current.owner_id!==row.owner_id||current.revision!==row.revision)return problem(req,404);
    return new Response(content,{headers:{...privateHeaders,"Content-Type":"text/calendar; charset=utf-8"}});
  }catch(e){

@@ -19,8 +19,8 @@ import {
   linkButton,
   durationLabel,
   day,
-  dt,
-  clock,
+  occurrenceDateTime,
+  occurrenceClock,
   zones,
   TZ,
   copy,
@@ -324,7 +324,7 @@ export async function pollPage(id, valid = () => true) {
         ic("flag") +
         rlText(" 时间定好了</span><strong>", " Confirmed time</span><strong>") +
         esc(
-          dt(chosen.start, zone, {
+          occurrenceDateTime(chosen.start, zone, {
             year: "numeric",
             month: "long",
             day: "numeric",
@@ -427,9 +427,9 @@ export async function pollPage(id, valid = () => true) {
       const recommendation = paginated && best && !final && p.responseCount ?
         '<div class="poll-rank-best"><div><span>' +
         esc(best.yes === p.responseCount ? rlText("所有人可参加", "Everyone available") : rlText("当前优选", "Best available")) +
-        '</span><strong>' + esc(day(best.slot.start,zone) + " · " + clock(best.slot.start,zone)) +
+        '</span><strong id="poll-rank-best-time">' + esc(day(best.slot.start,zone) + " · " + occurrenceClock(best.slot.start,zone)) +
         '</strong><small>' + esc(rlText(best.yes + " 人可以参加", best.yes + " available")) +
-        '</small></div><button type="button" class="btn quiet small" id="poll-rank-best">' +
+        '</small></div><button type="button" class="btn quiet small" id="poll-rank-best" aria-describedby="poll-rank-best-time">' +
         rlText("查看时段", "View time") + ic("right",16) + '</button></div>' : "";
       return (
         rlText('<section class="panel poll-rank-panel"><div class="panel-heading poll-rank-heading"><h2>时段汇总</h2>', "<section class=\"panel poll-rank-panel\"><div class=\"panel-heading poll-rank-heading\"><h2>Results</h2>") +
@@ -462,7 +462,7 @@ export async function pollPage(id, valid = () => true) {
               '</div><div class="rank-main"><div class="rank-title"><strong id="poll-rank-slot-' + esc(r.slotId) + '">' +
               esc(day(r.slot.start, zone)) +
               " · " +
-              esc(clock(r.slot.start, zone)) +
+              esc(occurrenceClock(r.slot.start, zone)) +
               "</strong>" +
               (p.finalSlotId === r.slotId
                 ? rlText('<span class="tag">已选定</span>', "<span class=\"tag\">Selected</span>")
@@ -808,7 +808,7 @@ export async function pollPage(id, valid = () => true) {
           if (
             !(await confirmAction(
               rlText("定在这个时间？", "Confirm this time?"),
-              dt(slot.start, zone) + rlText("。定下后将关闭回应，并开放日历下载。", ". Confirming closes responses and makes the calendar download available.") + candidateRisk([ranking.find(r=>r.slotId===slot.id)]),
+              occurrenceDateTime(slot.start, zone) + rlText("。定下后将关闭回应，并开放日历下载。", ". Confirming closes responses and makes the calendar download available.") + candidateRisk([ranking.find(r=>r.slotId===slot.id)]),
               rlText("定下时间", "Confirm time"),
             ))
           )

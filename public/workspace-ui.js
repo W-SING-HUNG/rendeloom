@@ -1,4 +1,5 @@
-import { t as rlText, publicLink, localizedValues } from "./i18n.js";
+import { bindTeamInvitations, invitationLink } from "./team-invitations.js";
+import { t as rlText, localizedValues } from "./i18n.js";
 import { activityCounts, activityMode, activityLabel, activityRow as activityListRow } from "./activity-overview.js";
 import { eventLabel } from "./lifecycle-ui.js";
 import { focusVisible } from "./mobile-flow.js";
@@ -88,8 +89,6 @@ const roleOptions = (role = "editor") =>
         "</option>",
     )
     .join("");
-const invitationLink = (token) =>
-  publicLink("/join/" + encodeURIComponent(token));
 const nameInput = (v = "") =>
   rlText(
     '<label>空间名称<input name="name" required maxlength="80" value="',
@@ -224,7 +223,6 @@ export async function renderWorkspace(id, valid = () => true) {
   const api = accountApi(valid);
   const base = endpoint(id);
   let current = await api(base),
-    generated = null,
     showArchived = false,
     activitySerial = 0,
     accessLost = false;
@@ -234,6 +232,7 @@ export async function renderWorkspace(id, valid = () => true) {
   state.captureDraft={owner:scopeUser,read(){
     return showArchived?{kind:"workspace-list",value:{archived:true}}:null;
   }};
+  const invite = { receipt:null, busy:false, version:0, unknown:null, notice:"" };
   const cache = { polls: null, series: null };
   const errors = { polls: "", series: "" };
   const signatures = new WeakMap();
@@ -262,7 +261,7 @@ export async function renderWorkspace(id, valid = () => true) {
     accessLost = true;
     activitySerial++;
     clearCache();
-    generated = null;
+    invite.receipt = null;
     current = null;
     put(
       '<section class="wrap narrow page"><div class="panel" role="alert"><h1>' +
@@ -273,15 +272,20 @@ export async function renderWorkspace(id, valid = () => true) {
       rlText("团队空间", "Team spaces"),
     );
   }
-  async function reload(focus = "",newInvite=null) {
+  // A roster read that began before an invitation write cannot restore its old list.
+  function acceptWorkspace(fresh, version) {
+    if (fresh.workspace.role === "owner" && (invite.busy || version !== invite.version))
+      fresh = { ...fresh, invites: current.invites };
+    current = fresh;
+  }
+  async function reload(focus = "") {
     if (!inScope()) return;
-    const beforeRole = current.workspace.role;
+    const beforeRole = current.workspace.role, version = invite.version;
     try {
       const fresh = await api(base);
       if (!inScope()) return;
       if (fresh.workspace.role !== beforeRole) clearCache();
-      if(newInvite){await api.verify();if(!inScope())return;generated=newInvite;}
-      current = fresh;
+      acceptWorkspace(fresh, version);
       uncertainRoles.clear();
       draw();
       if (focus) restoreFocus(focus);
@@ -290,18 +294,18 @@ export async function renderWorkspace(id, valid = () => true) {
       else throw e;
     }
   }
-  function draw() {
+  function draw(invitesOnly = false) {
     if (!inScope()) return;
     const { workspace: w, members, invites = [] } = current,
       owner = w.role === "owner",
       self = state.user?.id,
       writer = owner || w.role === "editor";
     if (
-      generated &&
+      invite.receipt &&
       owner &&
-      !invites.some((i) => i.id === generated.invitation.id)
+      !invites.some((i) => i.id === invite.receipt.invitation.id)
     )
-      generated = null;
+      invite.receipt = null;
     const memberMarkup = members
       .map((m) => {
         const mine = m.id === self,
@@ -373,32 +377,54 @@ export async function renderWorkspace(id, valid = () => true) {
           "link",
         ) +
         "</form>" +
-        (generated
+        (invite.receipt && !invite.unknown
           ? rlText(
               '<div class="team-invite" role="status"><strong>邀请链接已生成</strong><p>复制并发给准备加入的人。链接仅可用一次，只在生成时显示。</p><label>邀请地址<input id="team-invite-url" readonly spellcheck="false" value="',
               '<div class="team-invite" role="status"><strong>Invitation link created</strong><p>Copy and send to the person you want to invite. This single-use link is shown only when created.</p><label>Invitation URL<input id="team-invite-url" readonly spellcheck="false" value="',
             ) +
-            esc(invitationLink(generated.token)) +
+            esc(invitationLink(invite.receipt.token)) +
             '"></label><div class="team-actions"><button class="btn primary small" type="button" id="team-copy">' +
             ic("link", 16) +
             rlText(
               " 复制链接</button></div><small>到期时间：",
               " Copy link</button></div><small>Expires: ",
             ) +
-            esc(formatted(generated.invitation.expiresAt)) +
+            esc(formatted(invite.receipt.invitation.expiresAt)) +
             "</small></div>"
           : "") +
         rlText(
           '<h3 class="team-subheading">已发出的邀请</h3>',
           '<h3 class="team-subheading">Outstanding invitations</h3>',
         ) +
-        (inviteMarkup ||
+        (invite.unknown
+          ? '<div class="team-invite" role="status"><p>' +
+            rlText("请先核对邀请列表，再继续操作。", "Check the invitation list before continuing.") +
+            '</p><button type="button" id="team-check-invites" class="btn quiet small">' +
+            rlText("核对邀请", "Check invitations") + '</button></div>'
+          : "") +
+        (invite.notice ? '<p class="hint" role="status" id="team-invite-feedback">' + esc(invite.notice) + '</p>' : "") +
+        (invite.unknown ? "" : (inviteMarkup ||
           rlText(
             '<p class="hint">当前没有邀请。</p>',
             '<p class="hint">No outstanding invitations.</p>',
-          )) +
+          ))) +
         "</section>"
       : "";
+    const bindInvites = () => {
+      if (owner) bindTeamInvitations({
+        id, base, api, invite, inScope, loseAccess, denied,
+        getWorkspace: () => current,
+        setInvites: rows => { current = {...current, invites:rows}; },
+        redraw: () => draw(true),
+      });
+    };
+    if (invitesOnly) {
+      const section = $("#team-invites");
+      if (!section || !owner) return;
+      section.outerHTML = inviteForm;
+      bindInvites();
+      return;
+    }
     const teamActions = owner
       ? rlText(
           '<section class="panel"><h2>空间设置</h2><form id="team-rename">',
@@ -493,25 +519,12 @@ export async function renderWorkspace(id, valid = () => true) {
         "</div></div></section>",
       w.name,
     );
-    $$("[data-team-jump]").forEach((b) => b.addEventListener("click", () => {
+    $$("[data-team-jump]:not(#team-invites [data-team-jump])").forEach((b) => b.addEventListener("click", () => {
       if (!inScope()) return;
       const section = document.getElementById(b.dataset.teamJump);
       focusVisible(section?.querySelector("h2"), { block: "start" });
     }));
-    if (writer && $("#team-invite-form"))
-      bindForm($("#team-invite-form"), async (fd) => {
-        const res = await api(base + "/invites", "POST", {
-          role: fd.get("role"),
-        });
-        if (!valid()) return;
-        await reload("#team-copy",res);
-        if(inScope())toast(rlText("邀请链接已生成", "Invitation link created"));
-      });
-    $("#team-copy")?.addEventListener("click", async()=>{
-      const currentInvite=generated;
-      try{await api.verify();if(inScope()&&generated===currentInvite)await copy(invitationLink(currentInvite.token));}
-      catch(error){if(inScope())toast(error.message);}
-    });
+    bindInvites();
     if ($("#team-rename"))
       bindForm($("#team-rename"), async (fd) => {
         const name = String(fd.get("name") || "").trim();
@@ -569,13 +582,13 @@ export async function renderWorkspace(id, valid = () => true) {
           // The confirmation describes the exact member and before/after roles.
           // If the roster was changed elsewhere, show the new state and require
           // a fresh decision rather than applying the stale confirmation.
-          const fresh = await api(base);
+          const version = invite.version, fresh = await api(base);
           if (!inScope() || !b.isConnected) return;
           const latest = fresh.members.find(x => x.id === member.id);
           if (fresh.workspace.role !== "owner" || !latest ||
               latest.role !== member.role || latest.name !== member.name) {
             if (fresh.workspace.role !== current.workspace.role) clearCache();
-            current = fresh;
+            acceptWorkspace(fresh, version);
             uncertainRoles.clear();
             draw();
             returnFocus = true;
@@ -669,38 +682,6 @@ export async function renderWorkspace(id, valid = () => true) {
               if (valid()) {
                 await reload();
                 toast(rlText("成员已移除", "Member removed"));
-              }
-            },
-            valid,
-          );
-        }),
-    );
-    $$("[data-revoke]").forEach(
-      (b) =>
-        (b.onclick = async () => {
-          if (
-            !(await confirmAction(
-              rlText("撤销此邀请？", "Revoke this invitation?"),
-              rlText(
-                "撤销后，尚未加入的人不能再通过该链接加入。",
-                "Anyone who has not joined will no longer be able to use this link.",
-              ),
-              rlText("撤销邀请", "Revoke invitation"),
-            ))
-          )
-            return;
-          await action(
-            b,
-            async () => {
-              await api(
-                base + "/invites/" + encodeURIComponent(b.dataset.revoke),
-                "DELETE",
-              );
-              if (valid()) {
-                if (generated?.invitation.id === b.dataset.revoke)
-                  generated = null;
-                await reload();
-                toast(rlText("邀请已撤销", "Invitation revoked"));
               }
             },
             valid,

@@ -31,7 +31,24 @@ Checksums for each release apply to its named ZIP. GitHub's automatic source arc
 
 ## Check your changes
 
-From the project folder, run `npm test` to check scheduling behavior, `npm run release:source` to generate the named source archive and `npm run build` to build the Worker. Browser tests require Playwright and Chromium separately; see the [browser workflow](../.github/workflows/browser.yml) for the commands.
+From the project folder, run `npm test` to check scheduling behavior, `npm run release:source` to generate the named source archive, and `npm run build` to build the Worker.
+
+### Run the browser checks locally
+
+With Node.js 24 and Python 3.12 available, install the browser test tools:
+
+```sh
+python -m pip install -r scripts/browser-requirements.txt
+python -m playwright install chromium
+python scripts/browser-checks.py --list
+python scripts/browser-checks.py
+```
+
+The last command runs every browser check in the [project workflow](../.github/workflows/browser.yml), using temporary accounts and loopback servers. No hosted account is needed. A Python virtual environment is recommended. On Linux, use `python -m playwright install --with-deps chromium` to install missing system dependencies. To use an existing Chrome or Chromium, set `CHROME_BIN` to its absolute executable path.
+
+- **One group:** for example, `python scripts/browser-checks.py --group experience`. Use `--list --json` to see each invocation and its viewport settings.
+- **Results:** every run creates a new directory under `test-results/browser/` with each check’s original output and a `report.json`. The remaining checks still run after a failure; the command returns the first failing check’s exit code.
+- **Resource use:** checks run one at a time by default. Use `--jobs 2` on a machine with spare capacity, up to three at once. Sequential groups are best for diagnosing browser timeouts.
 
 ## Keep a recoverable copy before upgrading
 

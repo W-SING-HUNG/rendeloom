@@ -1,5 +1,21 @@
 # 版本说明 / Release notes
 
+## 1.25.0
+
+- 设置每周可约时间时，可将一天的一个或多个时段复制到选定的星期，预览替换内容并撤销。保存后才影响预约，单独设置的日期不变。
+- 夏令时结束、钟表回拨时，邀约中的两个同名钟点会标明各自的时差。回应、比较推荐、确认安排和查看已保存的选择时，都能辨认具体是哪一次。
+- 新建团队邀请时，如果读取列表中断，可在当前页面重新核对并复制仍有效的链接。撤销成功后，该邀请会从列表移除。
+- 日历应用只检查订阅是否可读取时，服务确认容量和权限，不再读取每条日程的详情。正常下载的日历内容保持不变。
+- 本地开发可用一条命令运行项目的浏览器检查，也可以只运行指定组；每项结果和日志单独保存。从 1.24.0 升级无需数据库迁移。
+
+### English
+
+- Copy a day’s working hours, including split shifts, to selected weekdays. Preview which schedules will change and undo the copy before saving. Date-specific hours are unchanged.
+- Invitations show the UTC offset when a local time occurs twice during a clock change. Participants and organizers can tell the two occurrences apart when responding, comparing results, confirming a time or reviewing saved choices.
+- If the list fails to load after you create a team invitation, you can check it again on the same page and copy the link if it is still active. Revoking an invitation removes it from the list.
+- Calendar subscription checks can confirm availability and capacity without loading the details of every event. Downloaded calendar files retain the same content.
+- Run the project's browser checks locally with one command, or select a workflow group, with results and logs for each check. No database migration is needed when upgrading from 1.24.0.
+
 ## 1.24.0
 
 - 「我的邀约」「系列」和团队活动使用统一的列表层级、状态、搜索与筛选界面，在手机和平板上减少重复信息占用的空间。

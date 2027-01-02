@@ -19,7 +19,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install browser test driver
-        run: python -m pip install 'playwright==1.55.0'
+        run: python -m pip install -r scripts/browser-requirements.txt
+      - name: Check the local browser test plan
+        run: python scripts/check-browser-plan.py
       - name: Check bilingual product entry points
         run: python scripts/check-home-choices.py
       - name: Check chapter links and reading continuity
@@ -105,6 +107,12 @@ jobs:
         run: python -m pip install 'playwright==1.55.0'
       - name: Check candidate-time correction and keyboard focus
         run: python scripts/check-candidate-errors.py
+      - name: Check repeated candidate times through voting, confirmation and calendar download
+        run: python scripts/check-repeated-candidate-times.py
+      - name: Check copying weekly hours and public booking results
+        run: python scripts/check-availability-week-copy.py
+      - name: Verify team invitation delivery and recovery
+        run: python scripts/check-team-invitation-lifecycle.py
       - name: Check guest responses after candidate revision or expiry
         run: |
           python scripts/check-candidate-revisions.py

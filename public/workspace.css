@@ -2166,3 +2166,20 @@ form.booking-date-jump > label:not(.choice):not(.roster-person) { flex: 1 1 8rem
 @media (prefers-reduced-motion:reduce) {
   .booking-date-toggle svg { transition: none; }
 }
+
+/* Weekly hours: the source stays visible above a single list of destination days. */
+.week-copy-dialog { max-height:calc(100dvh - 2rem); overflow:auto; overscroll-behavior:contain; }
+.week-copy-dialog h2, .week-copy-dialog p, .week-copy-dialog .actions { margin:0; }
+.week-copy-dialog form { display:grid; gap:.85rem; min-width:0; }
+.week-copy-source { color:var(--blue); font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.week-copy-dialog fieldset { min-width:0; margin:0; padding:0; border:0; }
+.week-copy-dialog legend { padding:0 0 .45rem; font-weight:600; }
+dialog.week-copy-dialog form label.week-copy-choice { margin:0; display:flex; align-items:center; gap:.75rem; min-height:46px; padding:.4rem .25rem; border-top:1px solid var(--border); cursor:pointer; }
+.week-copy-choice > span { display:grid; grid-template-columns:minmax(5.5rem,auto) 1fr; gap:.5rem; align-items:baseline; flex:1; }
+.week-copy-choice > span > span { font-weight:400; color:var(--muted); font-size:.875rem; overflow-wrap:anywhere; }
+.week-copy-choice:has(:checked) { background:var(--pale); }
+.week-copy-choice:has(:disabled) { cursor:default; }
+.week-copy-dialog .week-copy-choice input { flex:none; width:1.125rem; height:1.125rem; min-height:0; margin:0 !important; accent-color:var(--blue); }
+.availability-week-receipt { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; padding:.2rem .7rem; margin-block:.65rem; border-inline-start:3px solid var(--blue); background:var(--bg); }
+.availability-week-receipt button { min-height:44px; }
+@media(max-width:450px) { .week-copy-dialog { padding:1rem; } .week-copy-choice > span { grid-template-columns:minmax(4.5rem,auto) minmax(0,1fr); gap:.5rem; } }

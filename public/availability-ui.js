@@ -18,6 +18,7 @@ import {
 import { focusVisible } from "./mobile-flow.js";
 import { applyDateChanges } from "./availability-range.js";
 import { editDateRange, rangeError } from "./availability-range-editor.js";
+import { chooseWeekDays, copyWeekHours, undoWeekHours } from "./availability-week-copy.js";
 import { revealSequence } from "./motion.js";
 const weekdays = localizedValues(() => [
   rlText("周日", "Sunday"),
@@ -127,9 +128,9 @@ const windowsHTML = (windows, label) =>
             '<div class="availability-window" data-window><label><span class="sr">' +
             esc(
               label +
-                rlText("时段 ", "Time range ") +
+                rlText("时段 ", ", time range ") +
                 (i + 1) +
-                rlText("开始", "Start"),
+                rlText(" 开始", ", start"),
             ) +
             '</span><input class="from" type="text" inputmode="text" autocomplete="off" maxlength="5" placeholder="09:00" value="' +
             esc(x[0]) +
@@ -139,9 +140,9 @@ const windowsHTML = (windows, label) =>
             ) +
             esc(
               label +
-                rlText("时段 ", "Time range ") +
+                rlText("时段 ", ", time range ") +
                 (i + 1) +
-                rlText("结束", "End"),
+                rlText(" 结束", ", end"),
             ) +
             '</span><input class="to" type="text" inputmode="text" autocomplete="off" maxlength="5" placeholder="17:00" value="' +
             esc(x[1]) +
@@ -149,9 +150,9 @@ const windowsHTML = (windows, label) =>
             i +
             '" aria-label="' +
             esc(
-              rlText("删除", "Remove") +
+              rlText("删除", "Remove ") +
                 label +
-                rlText("时段 ", "Time range ") +
+                rlText("时段 ", ", time range ") +
                 (i + 1),
             ) +
             '">' +
@@ -179,7 +180,7 @@ const rangeSummary = (windows) =>
 const summaryRow = (type, index, title, windows, selected) =>
   '<button type="button" class="availability-summary-row" data-schedule-edit="' +
   type + ':' + index + '" aria-expanded="' + selected + '">' +
-  '<span><strong>' + esc(title) + '</strong><span>' +
+  '<span><strong data-day-title>' + esc(title) + '</strong><span data-day-hours>' +
   esc(rangeSummary(windows)) + '</span></span><span class="availability-row-action">' +
   esc(selected ? rlText("收起", "Close") : rlText("编辑", "Edit")) +
   ic(selected ? "chevronDown" : "right", 16) + '</span></button>';
@@ -195,7 +196,7 @@ function editorHTML(draft, type, index) {
     '<div class="availability-windows">' + windowsHTML(item.windows,label) + '</div>' +
     '<div class="actions"><button type="button" class="btn quiet" data-close-schedule-editor>' +
     rlText("完成编辑", "Done editing") + '</button>' +
-    (weekly ? '' : '<button type="button" class="text-button" data-remove-exception="' + index + '">' +
+    (weekly ? '<button type="button" class="text-button" data-copy-week>'+rlText('复制到其他日子','Copy to other days')+'</button>' : '<button type="button" class="text-button" data-remove-exception="' + index + '">' +
       rlText("移除此日期", "Remove this date") + '</button>') +
     '</div></section>';
 }
@@ -213,7 +214,8 @@ export async function renderAvailability(valid = () => true) {
     selected=restore.restored?remembered.selected:null,
     page=restore.restored?remembered.page:0,
     filter=restore.restored?remembered.filter:"",
-    lastRange=restore.restored?remembered.lastRange:null;
+    lastRange=restore.restored?remembered.lastRange:null,
+    lastWeekCopy=restore.restored?remembered.lastWeekCopy:null;
   put(
     '<section class="wrap page availability-page"><div class="page-heading"><div>' +
     kicker(rlText("个人预约", "Personal bookings")) +
@@ -244,7 +246,7 @@ export async function renderAvailability(valid = () => true) {
   const snapshot=(collectFields=true)=>{
     if(collectFields)collect();
     if(sameAvailability(draft,savedDraft))return null;
-    return {draft,baseline:savedDraft,view,selected,page,filter,lastRange};
+    return {draft,baseline:savedDraft,view,selected,page,filter,lastRange,lastWeekCopy};
   };
   function syncDraft({message=null,collectFields=true}={}){
     if(!valid()||!state.identityKnown||state.user?.id!==owner)return;
@@ -276,8 +278,17 @@ export async function renderAvailability(valid = () => true) {
     if (el.dataset.week !== undefined) draft.weekly[Number(el.dataset.week)] = windows;
     else {
       const index = Number(el.dataset.exception);
-      if (draft.exceptions[index]) draft.exceptions[index] = { date:$(".exception-date-field",el).value,windows };
+      if (draft.exceptions[index]) {
+        const date = $(".exception-date-field",el).value;
+        draft.exceptions[index] = { date,windows };
+        const title = $("[data-day-title]",el.previousElementSibling);
+        const text = date || rlText("未填写日期","Enter date");
+        if (title && title.textContent!==text) title.textContent=text;
+      }
     }
+    // Keep the open row in sync without replacing the focused input or its caret.
+    const summary = $("[data-day-hours]",el.previousElementSibling), text=rangeSummary(windows);
+    if (summary && summary.textContent!==text) summary.textContent=text;
   }
   function entries() {
     return draft.exceptions
@@ -303,7 +314,11 @@ export async function renderAvailability(valid = () => true) {
         rlText("每周重复生效。选择一天以修改各时段。","These hours repeat each week. Choose a day to edit its time ranges.") +
         '</p></div></div><p class="hint">' +
         rlText("采用 24 小时制；午夜可填 24:00。","Use 24-hour time; midnight at the end of a day is 24:00.") +
-        '</p><div class="availability-summary">' +
+        '</p>' +
+        (lastWeekCopy?.length ? '<div class="availability-week-receipt"><span role="status">'+
+          esc(rlText('已更新 '+lastWeekCopy.length+' 天的时段，尚未保存。','Updated '+lastWeekCopy.length+(lastWeekCopy.length===1?' day.':' days.')+' Not saved yet.'))+
+          '</span><button type="button" class="text-button" data-undo-week>'+rlText('撤销复制','Undo copy')+'</button></div>' : '')+
+        '<div class="availability-summary">' +
         weekOrder.map(index => {
           const open=selected===index;
           return summaryRow("week",index,weekdays()[index],draft.weekly[index],open)+(open?editorHTML(draft,"week",index):"");
@@ -372,6 +387,32 @@ export async function renderAvailability(valid = () => true) {
       page+=Number(b.dataset.exceptionPage);selected=null;drawContent();
       const next=$('[data-exception-page="'+b.dataset.exceptionPage+'"]',content);
       focusVisible(next?.disabled?$(".availability-summary button",content):next);return;
+    }
+    if(b.hasAttribute("data-copy-week") && view==="week" && selected!==null){
+      const source=selected, fieldEditor=editor();
+      let normalized;
+      try { normalized=validateWindows(draft.weekly[source],weekdays()[source]); }
+      catch(error) {
+        const message=$("[data-error]",form);
+        if(fieldEditor&&message)fieldEditor.prepend(message);
+        formError(form,error.message);return;
+      }
+      formError(form,"");
+      chooseWeekDays({trigger:b,source,normalized,weekly:draft.weekly,names:weekdays(),order:weekOrder,
+        valid:()=>valid()&&state.identityKnown&&state.user?.id===owner&&!form.dataset.busy,
+        onApply(targets){
+          const changes=copyWeekHours(draft.weekly,source,normalized,targets);
+          if(!changes.length)return;
+          lastWeekCopy=changes;selected=null;markEdited();drawContent();
+          focusVisible($("[data-undo-week]",content));
+        }});
+      return;
+    }
+    if(b.hasAttribute("data-undo-week") && lastWeekCopy?.length){
+      const kept=undoWeekHours(draft.weekly,lastWeekCopy);lastWeekCopy=null;selected=null;
+      markEdited();drawContent();focusVisible($('[data-schedule-view="week"]',content));
+      toast(kept?rlText("已撤销复制，之后单独编辑的时段已保留。","Copy undone. Later edits were kept."):rlText("已撤销复制","Copy undone"));
+      return;
     }
     if(b.hasAttribute("data-add-range")){
       editDateRange({trigger:b,today:localDate(Date.now(),draft.timezone),timezone:draft.timezone,exceptions:draft.exceptions,
@@ -452,7 +493,7 @@ export async function renderAvailability(valid = () => true) {
     try {
       const res=await api("/api/availability","PUT",payload);
       if(!valid())return;
-      draft=structuredClone(res.schedule); savedDraft=structuredClone(draft); lastRange=null; selected=null; drawContent();
+      draft=structuredClone(res.schedule); savedDraft=structuredClone(draft); lastRange=null; lastWeekCopy=null; selected=null; drawContent();
       conflict=false;syncDraft({message:rlText("已保存","Saved")});
       toast(rlText("可用时间已保存","Availability saved"));
     } catch(e){
@@ -476,7 +517,7 @@ export async function renderAvailability(valid = () => true) {
     try{
       const latest=await api("/api/availability");
       if(valid()){
-        draft=structuredClone(latest.schedule);savedDraft=structuredClone(draft);lastRange=null;form.elements.timezone.value=draft.timezone;
+        draft=structuredClone(latest.schedule);savedDraft=structuredClone(draft);lastRange=null;lastWeekCopy=null;form.elements.timezone.value=draft.timezone;
         conflict=false;view="week";selected=null;page=0;filter="";drawContent();formError(form,"");succeeded=true;
         syncDraft();
         toast(rlText("已加载最新设置","Latest settings loaded"));

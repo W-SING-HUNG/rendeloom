@@ -2,7 +2,7 @@ import {
   $, $$, put, accountApi, accountDownload, saveFileBlob, ic, esc, kicker, linkButton, TZ, zones, localDate, clock,
   dt, toast, copy, confirmAction,
 } from "./ui.js";
-import { offsetAt } from "./iana-clock.js";
+import { clockOccurrence } from "./iana-clock.js";
 import { t, locale } from "./i18n.js";
 import { reveal } from "./motion.js";
 import { bindCompactDisclosure, compactDisclosureOpen, rememberCompactDisclosure, focusVisible } from "./mobile-flow.js";
@@ -50,31 +50,17 @@ export function indexCalendarDays(events,dateRanges){
   for(const [name,items] of index)index.set(name,items.sort((a,b)=>a.start-b.start||String(a.e.id??"").localeCompare(String(b.e.id??""))||a.i-b.i).map(x=>x.e));
   return index;
 }
-// The selected day's intervals come from the calendar service. Midnight is
-// exclusive; a civil day need not contain 24 hours (or one continuous span).
-function agendaClock(zone) {
-  // Nearby offset candidates are shared by every row on the same UTC day.
-  // Two separate events entirely inside the two copies of a repeated hour
-  // need an offset even if neither event crosses the transition itself.
-  const days=new Map(), day=86400000;
-  return value => {
-    const ms=Date.parse(value), noon=Math.floor(ms/day)*day+day/2;
-    if(!days.has(noon)) days.set(noon,new Set([-2,-1,0,1,2].map(d=>offsetAt(noon+d*day,zone))));
-    const offset=offsetAt(ms,zone), repeated=[...days.get(noon)].some(other=>
-      other!==offset && offsetAt(ms+offset-other,zone)===other);
-    return {offset, repeated};
-  };
-}
 const offsetText=ms=>{
   const s=Math.abs(ms)/1000,h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;
   return "UTC"+(ms<0?"−":"+")+h+(m||r?":"+String(m).padStart(2,"0"):"")+(r?":"+String(r).padStart(2,"0"):"");
 };
-export function agendaInterval(event, dayRanges, zone, describeClock=agendaClock(zone)) {
+// Midnight is an exclusive endpoint; a local day need not be 24 hours long.
+export function agendaInterval(event, dayRanges, zone) {
   const {start, end} = event, a = Date.parse(start), b = Date.parse(end);
   const inside = value => dayRanges.some(([lo, hi]) => lo <= value && value < hi);
   const full = dayRanges.length > 0 && dayRanges.every(([lo, hi]) => a <= lo && hi <= b);
   const startsHere = inside(a), endsHere = inside(b);
-  const left=describeClock(start), right=describeClock(end);
+  const left=clockOccurrence(a,zone), right=clockOccurrence(b,zone);
   const offsets=left.offset!==right.offset || left.repeated || right.repeated;
   const clockOptions = {hour:"2-digit", minute:"2-digit", hourCycle:"h23"};
   const stamp = (value, label) => '<time datetime="'+esc(value)+'">'+esc(label)+'</time>';
@@ -268,9 +254,9 @@ export async function renderCalendar(valid=()=>true){
    const monthButton='<button type="button" id="cal-date-toggle" class="calendar-month-toggle" aria-controls="cal-date-form" aria-expanded="'+dateOpen+'" aria-label="'+esc(t("跳转到日期，当前显示","Go to date, showing ")+monthName)+'">'+esc(monthName)+ic("chevronDown",16)+'</button>';
    const jumpForm='<form id="cal-date-form" class="calendar-date-form"'+(dateOpen?"":" hidden")+'><label>'+t("跳转到日期","Go to date")+'<input required id="cal-specific-date" type="date" min="'+firstDay+'" max="'+lastDay+'" value="'+esc(dateDraft)+'"></label><button type="submit" class="btn primary">'+t("前往","Go")+'</button></form>';
    const agendaJump='<button id="calendar-agenda-jump" type="button" class="calendar-agenda-jump" aria-controls="calendar-agenda"><span class="calendar-agenda-copy"><strong><time datetime="'+esc(selected)+'">'+esc(selectedLabel)+'</time></strong><small>'+esc(countLabel(active.length))+'</small></span><span class="calendar-agenda-link">'+t("查看日程","View day")+' '+ic("right",16)+'</span></button>';
-   const dayRanges=state.boundaries.get(selected)||[], describeClock=agendaClock(zone);
+   const dayRanges=state.boundaries.get(selected)||[];
    const itemHTML=e=>{
-     const {rail,detail}=agendaInterval(e,dayRanges,zone,describeClock);
+     const {rail,detail}=agendaInterval(e,dayRanges,zone);
      const body='<span class="calendar-event-date">'+rail+'</span><div class="calendar-event-body"><span class="calendar-event-type"><i class="cal-'+esc(e.kind)+'"></i>'+
        esc(kinds[e.kind]||t("日程","Event"))+'</span><strong>'+esc(e.title)+'</strong>'+detail+(e.location?'<span class="hint">'+esc(e.location)+'</span>':"")+"</div>";
      return e.url?'<a class="calendar-event" href="'+esc(e.url)+'">'+body+ic("right")+"</a>":'<div class="calendar-event">'+body+"</div>";

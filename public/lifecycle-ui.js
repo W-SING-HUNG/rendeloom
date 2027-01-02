@@ -5,7 +5,7 @@ import {
   $$,
   esc,
   ic,
-  dt,
+  occurrenceDateTime,
   clock,
   localDate,
   wallToISO,
@@ -33,7 +33,7 @@ const choiceLabels = localizedValues(() => ({
   no: rlText("不方便", "No"),
 }));
 const fmt = (v, zone) =>
-  dt(v, zone, {
+  occurrenceDateTime(v, zone, {
     year: "numeric",
     month: "short",
     day: "numeric",

@@ -29,6 +29,7 @@ import {
   shareInvitation,
   canShareInvitation,
   dt,
+  occurrenceDateTime,
   zones,
   TZ,
   localDate,
@@ -71,7 +72,7 @@ const spaceOption = (spaces, wid) =>
 const slug = (s) => encodeURIComponent(s);
 const note = (s) => '<p class="hint">' + esc(s) + "</p>";
 const fmt = (s, z) =>
-  dt(s.start, z, {
+  occurrenceDateTime(s.start, z, {
     year: "numeric",
     month: "short",
     day: "numeric",
