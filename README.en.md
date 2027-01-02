@@ -5,7 +5,7 @@
 [Try the live demo](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=en) · [Download a release](https://github.com/W-SING-HUNG/rendeloom/releases/latest) · [User guide](https://rendeloom.aurora-starl-7757.chatgpt.site/en/guide) · [简体中文](README.md)
 
 <picture>
-  <source media="(max-width: 640px)" srcset="docs/readme/group-poll-en-narrow.webp">
+  <source media="(max-width: 1080px)" srcset="docs/readme/group-poll-en-narrow.webp">
   <img src="docs/readme/group-poll-en-wide.webp" alt="Actual results for a pottery get-together: all four friends can attend Saturday at 14:00 in Shanghai. The other two times have uncertain or unavailable guests.">
 </picture>
 

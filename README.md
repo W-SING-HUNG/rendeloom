@@ -5,7 +5,7 @@
 [在线体验](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=zh) · [下载正式版](https://github.com/W-SING-HUNG/rendeloom/releases/latest) · [使用指南](https://rendeloom.aurora-starl-7757.chatgpt.site/guide) · [English](README.en.md)
 
 <picture>
-  <source media="(max-width: 640px)" srcset="docs/readme/group-poll-zh-narrow.webp">
+  <source media="(max-width: 1080px)" srcset="docs/readme/group-poll-zh-narrow.webp">
   <img src="docs/readme/group-poll-zh-wide.webp" alt="陶艺小聚的实际时段汇总：四位朋友都能在上海时间周六 14:00 到场，另外两个时段有人待定或不方便。">
 </picture>
 
