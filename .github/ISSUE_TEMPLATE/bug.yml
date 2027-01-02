@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        For a security vulnerability, use the repository's private reporting channel described in SECURITY.md instead. Do not post real invitation, private calendar subscription or booking management links, passwords, recovery codes, cookies, personal information, account exports or production databases here.
-        安全问题请按 SECURITY.md 私下报告。请用虚构资料复现，不公开真实账号或访问凭据。
+        Describe the issue using fictional data; remove private links and account details from screenshots or examples. For security concerns, follow the [private reporting instructions](https://github.com/W-SING-HUNG/rendeloom/security/policy).
+        请使用虚构日程和账号举例；安全问题请按上方指引私下报告。
   - type: input
     id: version
     attributes:
@@ -38,7 +38,7 @@ body:
     id: environment
     attributes:
       label: Environment / 环境
-      description: Browser, operating system, display timezone, and if relevant Node/Docker/Workers. Do not include secrets or private URLs or subscription links.
+      description: Browser and operating system; for date or time issues, include the displayed time zone.
     validations:
       required: true
   - type: textarea
@@ -64,11 +64,4 @@ body:
     id: evidence
     attributes:
       label: Additional evidence / 补充材料
-      description: Redacted screenshots or relevant error messages; never include credentials, private links or personal data.
-  - type: checkboxes
-    id: data_check
-    attributes:
-      label: Privacy / 隐私检查
-      options:
-        - label: I have removed private information and authentication credentials from this report.
-          required: true
+      description: A screenshot or error message can help others see the issue.

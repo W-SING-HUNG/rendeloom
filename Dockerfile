@@ -8,6 +8,7 @@ COPY .github/dependabot.yml .github/dependabot.yml
 COPY .github/ISSUE_TEMPLATE/ .github/ISSUE_TEMPLATE/
 COPY .github/PULL_REQUEST_TEMPLATE.md .github/PULL_REQUEST_TEMPLATE.md
 COPY docs/ docs/
+COPY packaging/ packaging/
 COPY drizzle/ drizzle/
 COPY public/ public/
 COPY scripts/ scripts/
@@ -20,6 +21,7 @@ FROM node:24-bookworm-slim
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATABASE_PATH=/var/lib/rendeloom/main.sqlite
 WORKDIR /app
 COPY --from=source --chown=root:root /source/package.json /source/LICENSE ./
+COPY --from=source --chown=root:root /source/docs/SECURITY.md /source/docs/password-list-license.txt docs/
 COPY --from=source --chown=root:root /source/public/ public/
 COPY --from=source --chown=root:root /source/drizzle/ drizzle/
 COPY --from=source --chown=root:root /source/server/ server/

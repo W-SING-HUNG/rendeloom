@@ -14,7 +14,7 @@ Open `http://127.0.0.1:3000`. Use `/demo` to explore without an account, or regi
 
 ## Talk with the community
 
-Questions and ideas belong in Discussions when that feature is enabled; a reproducible defect or concrete feature request can use the issue forms. English and Chinese contributions are welcome. Please follow the [community standards](CODE_OF_CONDUCT.md). Vulnerabilities should follow [private security reporting](SECURITY.md), never a public bug report.
+Start with the [user guide](docs/USER_GUIDE.en.md) for scheduling questions or the [local setup guide](docs/LOCAL_DEVELOPMENT.en.md) for installation. For a bug or feature proposal, [open an issue](https://github.com/W-SING-HUNG/rendeloom/issues/new/choose) in English or Chinese. Follow the [community standards](CODE_OF_CONDUCT.md); report security concerns through the [private reporting instructions](SECURITY.md).
 
 ## Report a problem
 
@@ -35,7 +35,14 @@ npm run release:source
 npm run build
 ```
 
-For UI changes, run the relevant real Chromium checks in the [design guide](docs/DESIGN.md) and verify keyboard focus, touch controls, responsive layout, both languages and reduced-motion behavior. The [motion guide](docs/MOTION.md) documents the local animation asset and its pinned provenance. Use the release archive and checksum produced by the packaging command together. Generated downloads and build outputs belong in release assets, not tracked source.
+For UI changes, set up the browser tools using the [English](docs/LOCAL_DEVELOPMENT.en.md) or [中文](docs/LOCAL_DEVELOPMENT.md) development guide. Discover the checks and run the group that covers the change:
+
+```sh
+python scripts/browser-checks.py --list
+python scripts/browser-checks.py --group experience
+```
+
+Omit the group to run the full suite. For a scheduling change, use the corresponding scheduling group from the list. Cover narrow and wide layouts, both languages, keyboard focus, touch and reduced motion. The [design guide](docs/DESIGN.md) explains the interface patterns. The [motion guide](docs/MOTION.md) documents the local animation asset and its pinned provenance. Use the release archive and checksum produced by the packaging command together. Generated downloads and build outputs belong in release assets, not tracked source.
 
 When changing how time slots are displayed or ordered, test both interface languages and keep machine-readable times separate from display formats. Try two different time zones, a date near a daylight-saving change, and a required participant whose answer conflicts with the majority. When changing calendar export, import a finished event and confirm the local start, end and title. When changing participation controls, test from a second browser profile so the organizer and guest do not share a session.
 

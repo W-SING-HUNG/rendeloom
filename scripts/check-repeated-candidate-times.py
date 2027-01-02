@@ -32,6 +32,53 @@ def check_text(label, offset):
     label = label.replace("−","-").replace("UTC","GMT").replace("\u200e","")
     return re.search(r"GMT"+re.escape(offset)+r"(?![:\d])", label) if offset else not re.search(r"GMT[+-]",label)
 
+
+def compare_local_file(page, moments, first, second, offsets, zone, lang, width, kind, observed):
+    """A private file must label the same instant as the ballot, without voting."""
+    details=page.locator(".busy-calendar")
+    summary=details.locator("summary")
+    summary.focus()
+    summary.press("Enter")
+    picker=details.locator('input[type=file]')
+    expect(picker).to_be_visible()
+    picker.focus()
+    expect(picker).to_be_focused()
+    before=page.locator('input[type=radio]:checked').evaluate_all("(items) => items.map(el => [el.name,el.value])")
+    token="private-"+token_hex(12)
+    stamp=lambda value:value.strftime("%Y%m%dT%H%M%SZ")
+    text="\r\n".join(("BEGIN:VCALENDAR","VERSION:2.0","BEGIN:VEVENT","UID:"+token,
+        "DTSTART:"+stamp(first),"DTEND:"+stamp(first+timedelta(minutes=15)),"SUMMARY:"+token,
+        "END:VEVENT","END:VCALENDAR",""))
+    writes=[]
+    def observe(request):
+        if request.method not in ("GET","HEAD") or token in request.url or token in (request.post_data or ""):
+            writes.append((request.method, request.resource_type))
+    page.context.on("request",observe)
+    try:
+        picker.set_input_files({"name":token+".ics","mimeType":"text/calendar","buffer":text.encode()})
+        result=details.locator(".busy-results li")
+        expect(result).to_have_count(len(moments))
+        for row,instant in zip(result.all(),moments):
+            status="busy" if instant==first else "clear"
+            expect(row).to_have_attribute("data-status",status)
+            expect(row.locator("strong")).to_have_text(
+                {"busy":"Conflict","clear":"No known conflict"}[status] if lang=="en" else
+                {"busy":"撞期","clear":"未发现重叠"}[status])
+            label=row.locator("span").inner_text()
+            offset=offsets[0] if instant==first else offsets[1] if instant==second else None
+            local_clock=instant.astimezone(ZoneInfo(zone)).strftime("%H:%M")
+            observed.append((kind+" file: "+status, label, local_clock in label and bool(check_text(label,offset))))
+        expect(picker).to_be_focused()
+        assert page.locator('input[type=radio]:checked').evaluate_all("(items) => items.map(el => [el.name,el.value])")==before
+        assert not writes and token not in details.locator(".busy-results").inner_text()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        folder=os.getenv("RL_FOLD_SHOTS")
+        if folder:
+            dest=Path(folder);dest.mkdir(parents=True,exist_ok=True)
+            details.locator(".busy-results").screenshot(path=dest/f"{ENGINE}-{lang}-{width}-{kind}-file.png")
+    finally:
+        page.context.remove_listener("request",observe)
+
 def run(browser, origin, lang, width, height, zone, single=False):
     first, second = fold(zone)
     firstoff, secondoff = ("+11", "+10:30") if zone == ZONES[0] else ("-4","-5")
@@ -66,6 +113,8 @@ def run(browser, origin, lang, width, height, zone, single=False):
                 expect(row).to_have_accessible_name(legend)
                 observed.append(("ballot accessible name",legend,bool(check_text(legend,secondoff if sid==win else firstoff))))
             radio.check()
+        compare_local_file(g,sorted(slots),first,second,(firstoff,secondoff),zone,lang,width,"poll",observed)
+        assert not api(guest,origin,path)["mine"]
         with g.expect_response(lambda r:r.url.endswith("/ballot") and r.request.method=="PUT" and r.ok):
             form.locator("button[type=submit]").click()
         assert api(guest,origin,path)["mine"]["choices"][win]=="yes"
@@ -105,6 +154,9 @@ def run(browser, origin, lang, width, height, zone, single=False):
             expect(sessions).to_have_count(2)
             label("series first",sessions.nth(0),firstoff)
             label("series second",sessions.nth(1),secondoff)
+            compare_local_file(sp,[datetime.fromisoformat(s["start"]) for s in record["slots"]],
+                first,second,(firstoff,secondoff),zone,lang,width,"series",observed)
+            assert api(guest,origin,spath)["mine"]["choices"]==votes
             sp.close()
         h.locator('.choose-final[data-slot="'+win+'"]').click()
         dialog=h.locator("dialog[open]")

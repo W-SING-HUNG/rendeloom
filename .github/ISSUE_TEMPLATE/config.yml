@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Setup and maintenance / 安装与维护
+    url: https://github.com/W-SING-HUNG/rendeloom/blob/main/docs/LOCAL_DEVELOPMENT.md
+    about: Run locally, check a release, or upgrade an existing installation. 提供中英文指南。
+  - name: Report a security concern / 私下报告安全问题
+    url: https://github.com/W-SING-HUNG/rendeloom/security/policy
+    about: Find the private reporting instructions. 公开问题仅用于普通反馈。

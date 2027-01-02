@@ -1,0 +1,54 @@
+# RendeLoom · 本地开发包
+
+[English](README.en.md) · [项目说明](project/README.md) · [部署指南](project/docs/DEPLOYMENT.md)
+
+`project/` 是可直接编辑的完整项目。三个启动入口运行同一套 Node.js 服务，数据写入 `project/data/`，默认只在本机开放。
+
+版本：**{{VERSION}}**。本地开发不需要线上账号、生产数据或部署凭据。
+
+## 第一次打开
+
+安装 [Node.js 24](https://nodejs.org/en/download)，完整解压开发包。选择对应入口：
+
+| 系统 | 启动方式 |
+| --- | --- |
+| Windows | 双击 `Start-Windows.cmd`。 |
+| macOS | 在解压目录打开终端，运行 `sh Start-macOS.command`。 |
+| Linux | 在解压目录打开终端，运行 `sh Start.sh`。 |
+
+看到监听地址后，在浏览器打开 <http://127.0.0.1:3000>；按 Ctrl+C 停止。再次启动会保留原账号和日程。编辑器应打开 **project** 文件夹。若要换一个端口，可从本包根目录运行 `node tools/workspace.mjs start --port 3030`。
+
+## 常用操作
+
+在**开发包根目录**运行以下命令。路径里有空格时，请使用双引号。
+
+| 目的 | 命令 |
+| --- | --- |
+| 查看运行环境和 SQLite 是否就绪 | `node tools/workspace.mjs doctor` |
+| 核对正式源码是否有文件丢失或被改动 | `node tools/verify-source.mjs` |
+| 为正在运行的本地数据库建立备份 | `node tools/workspace.mjs backup "session-backup.sqlite"` |
+| 检查一份已有备份 | `node tools/workspace.mjs check "session-backup.sqlite"` |
+| 在新目录建立可运行的恢复副本 | `node tools/workspace.mjs restore-copy "session-backup.sqlite" "recovered"` |
+| 只启动恢复副本，保留原数据库 | `node tools/workspace.mjs start --database "recovered/rendeloom.sqlite" --port 3031` |
+
+备份使用新文件名，恢复使用尚不存在的目录。示例路径都位于开发包根目录；长期保管请把备份放在另一个私人存储位置。启动恢复副本后，打开 <http://127.0.0.1:3031/healthz>，然后查看原有账号的一条已知日程。确认无误前保留原版本与数据。若实际服务使用自选数据库，创建备份时加 `--database "实际路径"`。
+
+## 升级和备份恢复
+
+升级前暂停写入，用原版本创建并检查备份，保留匹配的原版本。用恢复入口在独立目录建立副本。启动前，在 `project/` 目录运行 `node scripts/upgrade-preflight.mjs <副本的绝对路径>`，按[部署指南](project/docs/DEPLOYMENT.md)核对只读预检结果，再用 {{VERSION}} 启动副本。从 1.9.0 到 1.25.0 的任一版本升级无需数据库迁移；从 1.8.0 升级时自动应用 0012，从 1.7.2 升级时依次应用 0011、0012。
+
+切换前检查旧账号、原日程、团队权限、匿名回应、个人日历和预约下载。切换后，请刷新已经打开的页面，让新版页面与当前账号对应；原有 API 客户端仍可按此前合约调用，新客户端可参考[安全指南](project/docs/SECURITY.md)的账户绑定协议。若恢复含 0012 的早期快照，恢复副本重新开放前应按[部署指南](project/docs/DEPLOYMENT.md)在同一事务中清除两张临时转移票据表中的全部记录，并核对快照之后的设备转移；这不改变已保存的回应。新版发生修改后，优先使用兼容现有数据的修正版，而非直接用旧程序打开含新版变化的数据库。
+
+Cloudflare Workers 与 D1 的本地迁移、启动、发布和恢复步骤请查阅[部署指南](project/docs/WORKERS.md)。
+
+数据库和备份放在私人目录，不能置于 `project/public/`、`project/dist/` 或其路径别名中。本包包含 {{VERSION}} 的完整源码；正式发行页上的 SHA-256 对应同名附件；GitHub 自动生成的源码 ZIP 使用不同的打包格式。历史源码归档独立维护，查阅[历史发行页](https://github.com/W-SING-HUNG/rendeloom/releases)与项目部署指南中的下载、校验说明；本包不重复附带。
+
+## 开发、升级和校验
+
+从 `project/` 运行 `npm test`、`npm run release:source`、`npm run build`，分别检查业务逻辑、生成源码归档和构建 Worker。Windows PowerShell 可用 `npm.cmd`。本包不含 Git 历史；如需长期维护分支，克隆[正式仓库](https://github.com/W-SING-HUNG/rendeloom)，并另行保存数据库与备份。
+
+下载文件的 SHA-256 以随附校验文件为准。在 Windows 可用 `Get-FileHash -Algorithm SHA256 -Path 开发包文件名.zip`；macOS 可用 `shasum -a 256 -c 校验文件名.txt`，Linux 可用 `sha256sum -c 校验文件名.txt`。开发包包含启动器，而[GitHub 正式发行版源码 ZIP](https://github.com/W-SING-HUNG/rendeloom/releases/latest)仅包含项目源码，两者各有独立的校验值。
+
+开发时可在 `project/` 运行 `npm run dev`，该模式默认使用内存数据库，重启后测试数据清空；日常保留数据请使用上面的启动入口。发布已有站点前，按[部署指南](project/docs/DEPLOYMENT.md)保留旧版本下载，并运行 `npm run verify:downloads -- --with-history`。
+
+RendeLoom 采用 [MIT 许可证](project/LICENSE)。第三方组件的许可归属见[项目说明](project/README.md)。

@@ -741,7 +741,7 @@ export async function pollPage(id, valid = () => true) {
               slots: respondableSlots(p),
               duration: p.duration,
               timezone: zone,
-            });
+            }, occurrenceDateTime);
         })
         .catch(() => {});
       bindBallotForm(f, [...$$("[data-tab]"), $("#zone"), $("#check-invitation-account")], async (fd) => {

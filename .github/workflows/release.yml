@@ -4,6 +4,17 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new GitHub Release from an existing version tag
+        type: boolean
+        default: false
+      source_sha256:
+        description: Expected source ZIP SHA-256 (required when publishing)
+        type: string
+      kit_sha256:
+        description: Expected development ZIP SHA-256 (required when publishing)
+        type: string
 permissions:
   contents: read
 jobs:
@@ -33,10 +44,92 @@ jobs:
         run: npm run build
       - name: Verify the public download routes
         run: npm run verify:downloads
+      - name: Build the local development kit
+        run: |
+          python3 scripts/development-kit.py
+          cd release-artifacts
+          sha256sum -c *-development.sha256.txt
+          unzip -q *-development.zip -d "$RUNNER_TEMP/cold-start"
+          cd "$RUNNER_TEMP"/cold-start/RendeLoom-*-dev
+          node tools/verify-source.mjs
+          node tools/workspace.mjs doctor
+      - name: Collect the four versioned attachments
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          mkdir -p "$RUNNER_TEMP/release-files"
+          cp "public/downloads/rendeloom-${version}.zip" "public/downloads/SHA256SUMS-${version}.txt" \
+             "release-artifacts/rendeloom-${version}-development.zip" "release-artifacts/rendeloom-${version}-development.sha256.txt" \
+             "$RUNNER_TEMP/release-files/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rendeloom-source
-          path: |
-            public/downloads/rendeloom-*.zip
-            public/downloads/SHA256SUMS-*.txt
+          path: ${{ runner.temp }}/release-files
           if-no-files-found: error
+  publish:
+    name: Publish verified release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: ${{ inputs.source_sha256 }}
+      KIT_SHA: ${{ inputs.kit_sha256 }}
+    steps:
+      - name: Verify the tag and both completed main workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{64}$ && "$KIT_SHA" =~ ^[a-f0-9]{64}$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          for workflow in verify.yml browser.yml; do
+            gh api -X GET "$repo/actions/workflows/$workflow/runs" -f branch=main -f event=push -f head_sha="$GITHUB_SHA" -f per_page=1 |
+              jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+      - name: Check the source, development kit and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name rendeloom-source --dir "$RUNNER_TEMP/assets"
+          cd "$RUNNER_TEMP/assets"
+          v="${GITHUB_REF_NAME#v}"
+          source="rendeloom-$v.zip"; kit="rendeloom-$v-development.zip"
+          srcsum="SHA256SUMS-$v.txt"; kitsum="rendeloom-$v-development.sha256.txt"
+          test "$(find . -mindepth 1 | wc -l)" -eq 4
+          for file in "$source" "$kit" "$srcsum" "$kitsum"; do test -f "$file"; test ! -L "$file"; done
+          printf '%s  %s\n' "$SOURCE_SHA" "$source" | cmp - "$srcsum"
+          printf '%s  %s\n' "$KIT_SHA" "$kit" | cmp - "$kitsum"
+          sha256sum -c "$srcsum"
+          sha256sum -c "$kitsum"
+          test "v$(unzip -p "$source" "rendeloom-$v/package.json" | jq -r .version)" = "$GITHUB_REF_NAME"
+          unzip -p "$source" "rendeloom-$v/docs/releases/$v.md" > "$RUNNER_TEMP/release-notes.md"
+          test -s "$RUNNER_TEMP/release-notes.md"
+      - name: Create a draft, compare its attachments and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/assets"
+          repo="repos/$GITHUB_REPOSITORY"; tag="$GITHUB_REF_NAME"; v="${tag#v}"
+          test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "This version already has a release. Existing releases are not replaced." >&2; exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "RendeLoom $v" --notes-file "$RUNNER_TEMP/release-notes.md" ./*
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,assets |
+            jq -e --arg tag "$tag" '.isDraft and .tagName == $tag and (.assets | length == 4)' >/dev/null
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$RUNNER_TEMP/downloaded"
+          for file in ./*; do cmp "$file" "$RUNNER_TEMP/downloaded/${file#./}"; done
+          test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest --verify-tag

@@ -821,7 +821,7 @@ export async function renderSeriesDetail(id, valid) {
                 slots: respondableSlots(s),
                 duration: s.duration,
                 timezone: zone,
-              });
+              }, occurrenceDateTime);
           })
           .catch(() => {});
       bindBallotForm(vote, [...$$("[data-mode]"), $("#series-zone"), $("#series-refresh"), $("#check-invitation-account")], async (f) => {

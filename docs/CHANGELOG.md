@@ -1,5 +1,17 @@
 # 版本说明 / Release notes
 
+## 1.25.1
+
+- 对照本地日历文件时，夏令时回拨造成的两个同名钟点现在显示各自的 UTC 时差，与邀约选票一致。
+- 仓库首页用真实示例展示多人投票结果，分开整理在线体验、安装和维护入口。容器中可直接查阅随软件提供的第三方许可。
+- 发行包同时提供完整源码与带启动工具的开发包，两者各有可核对的 SHA-256。由 1.25.0 升级无需新增数据库迁移。
+
+### English
+
+- When checking a local calendar file, repeated times during a clock change now show their UTC offsets, matching the choices on the ballot.
+- The project homepage shows a real poll example and separates the demo, installation and maintenance paths. Third-party notices are directly readable inside the container.
+- Each release kit provides a named source archive and a development archive with desktop launchers, each with its own SHA-256 checksum. No new database migration is required from 1.25.0.
+
 ## 1.25.0
 
 - 设置每周可约时间时，可将一天的一个或多个时段复制到选定的星期，预览替换内容并撤销。保存后才影响预约，单独设置的日期不变。

@@ -1,6 +1,6 @@
 {
   "name": "rendeloom",
-  "version": "1.25.0",
+  "version": "1.25.1",
   "description": "Open-source scheduling workspace for group plans, fair series, personal appointments and shared teams.",
   "private": true,
   "type": "module",
@@ -22,5 +22,13 @@
     "preflight:upgrade": "node scripts/upgrade-preflight.mjs"
   },
   "author": "W-SING-HUNG",
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/W-SING-HUNG/rendeloom.git"
+  },
+  "homepage": "https://rendeloom.aurora-starl-7757.chatgpt.site",
+  "bugs": {
+    "url": "https://github.com/W-SING-HUNG/rendeloom/issues"
+  }
 }

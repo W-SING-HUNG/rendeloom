@@ -1,0 +1,54 @@
+# RendeLoom · local development kit
+
+[简体中文](README.md) · [Project overview](project/README.en.md) · [Deployment guide](project/docs/DEPLOYMENT.md)
+
+`project/` is the full editable source tree. All three launchers run the same Node.js service. The default database lives under `project/data/`, and the service listens only on your computer.
+
+Version: **{{VERSION}}**. Local development needs no hosted account, production data or deployment credentials.
+
+## First launch
+
+Install [Node.js 24](https://nodejs.org/en/download) and extract the entire kit.
+
+| Platform | Launch |
+| --- | --- |
+| Windows | Double-click `Start-Windows.cmd`. |
+| macOS | Open a terminal in this folder and run `sh Start-macOS.command`. |
+| Linux | Open a terminal in this folder and run `sh Start.sh`. |
+
+When the server prints its address, open <http://127.0.0.1:3000>. Press Ctrl+C to stop. Starting again preserves accounts and schedules. Open **project** in your editor. To use a different port, run `node tools/workspace.mjs start --port 3030` from the kit folder.
+
+## Everyday tasks
+
+Run these commands **from the kit folder**. Quote paths containing spaces.
+
+| Goal | Command |
+| --- | --- |
+| Check Node, SQLite and the installation | `node tools/workspace.mjs doctor` |
+| Check the original source files for changes | `node tools/verify-source.mjs` |
+| Back up the running local database | `node tools/workspace.mjs backup "session-backup.sqlite"` |
+| Verify an existing snapshot | `node tools/workspace.mjs check "session-backup.sqlite"` |
+| Prepare an independent restored copy | `node tools/workspace.mjs restore-copy "session-backup.sqlite" "recovered"` |
+| Open the copy without changing the original | `node tools/workspace.mjs start --database "recovered/rendeloom.sqlite" --port 3031` |
+
+Use a new filename for each backup and a new directory for each restore. These examples use the kit folder; keep long-term backups on separate private storage. Open <http://127.0.0.1:3031/healthz> and check a known event using the restored account before switching over. Keep the previous release and its matching snapshot. If your service uses a custom database path, pass `--database "your-path"` to the backup command.
+
+## Upgrades and recovery
+
+Pause writes before an upgrade, create and verify a snapshot with the previous release, and retain that matching executable. Use the restore command to create a separate copy. From `project/`, run `node scripts/upgrade-preflight.mjs <absolute-copy-path>` on that copy. Review the read-only result as described in the [deployment guide](project/docs/DEPLOYMENT.md) before starting the copy with {{VERSION}}. Upgrading from any release between 1.9.0 and 1.25.0 requires no database migration. Upgrading from 1.8.0 automatically applies migration 0012; upgrading from 1.7.2 applies 0011 and 0012 in order.
+
+Verify existing accounts, schedules, team permissions, anonymous responses and private calendar and appointment downloads before switching. Reload browsers' existing pages after upgrading, so the current interface can bind requests to the active account. Legacy API clients retain their previous contract; new clients can consult the account-binding protocol in the [security guide](project/docs/SECURITY.md). When restoring an earlier snapshot containing migration 0012, clear both temporary response-transfer ticket tables in one transaction before reopening the recovered service, following the [deployment guide](project/docs/DEPLOYMENT.md), and reconcile device transfers completed since that snapshot. This leaves the saved responses unchanged. After new changes have been written, prefer a compatible corrective release rather than opening a database containing newer changes in the older application.
+
+For Cloudflare Workers and D1 local migrations, startup, deployment and recovery, consult the [deployment guide](project/docs/WORKERS.en.md).
+
+Keep data and backups in private directories outside `project/public/`, `project/dist/` and their aliases. This kit contains the complete {{VERSION}} source. Use the checksum for the matching named release attachment. GitHub’s automatically generated source ZIP uses a different archive format. Historical source archives are maintained separately; consult the [release history](https://github.com/W-SING-HUNG/rendeloom/releases) and the deployment guide for downloads and checksums rather than duplicating them in this kit.
+
+## Development, upgrades and checksums
+
+From `project/`, run `npm test`, `npm run release:source` and `npm run build` to test scheduling, generate the source archive and build the Worker. In Windows PowerShell you can use `npm.cmd`. The kit is a snapshot rather than a Git checkout; clone the [repository](https://github.com/W-SING-HUNG/rendeloom) for branches and history. Keep your database and backups separate.
+
+Use the checksum list supplied with the kit to verify the download. On Windows, run `Get-FileHash -Algorithm SHA256 -Path kit-filename.zip`. On Linux use `sha256sum -c checksum-filename.txt`; on macOS use `shasum -a 256 -c checksum-filename.txt`. The [named source ZIP](https://github.com/W-SING-HUNG/rendeloom/releases/latest) contains only the source tree, so it has its own checksum.
+
+Run `npm run dev` in `project/` for an isolated development server; its default database is in memory and resets at restart. Use a launcher above to keep local data. Before updating an existing public site, follow the [deployment guide](project/docs/DEPLOYMENT.md) to retain previous downloads and run `npm run verify:downloads -- --with-history`.
+
+RendeLoom uses the [MIT License](project/LICENSE). See [the project overview](project/README.en.md) for third-party notices.

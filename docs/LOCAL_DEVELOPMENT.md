@@ -6,19 +6,23 @@
 
 | 目的 | 从哪里开始 |
 | --- | --- |
-| 先看看邀约如何填写 | 打开[在线示例（1.7.2）](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=zh)，无需注册。 |
+| 先看看邀约如何填写 | 打开[在线示例](https://rendeloom.aurora-starl-7757.chatgpt.site/demo?lang=zh)，无需注册。 |
 | 在电脑上使用或改代码 | 下载并解压[当前主分支源码 ZIP](https://github.com/W-SING-HUNG/rendeloom/archive/refs/heads/main.zip)。 |
 | 使用固定发行版本 | 在[发行页](https://github.com/W-SING-HUNG/rendeloom/releases/latest)取得同一版本的具名 ZIP 和 SHA-256 清单，核对后解压。 |
 | 维护分支、接收更新 | 克隆 [GitHub 仓库](https://github.com/W-SING-HUNG/rendeloom)，使用主分支开发；维护已发行版本时，切换到对应标签。 |
 | 为其他人提供服务 | 按[部署指南](DEPLOYMENT.md)配置域名、HTTPS、持久存储和备份。 |
 
-发布页提供的校验值对应同一版本的具名源码 ZIP。GitHub 自动生成的源码归档采用另一种打包方式。把 ZIP 和清单放在同一目录，选择相应命令（以[正式发行版 1.8.0](https://github.com/W-SING-HUNG/rendeloom/releases/tag/v1.8.0)为例）：
+### 核对下载文件
 
-| 系统 | 核对方法 |
-| --- | --- |
-| Windows PowerShell | `Get-FileHash .\rendeloom-1.8.0.zip -Algorithm SHA256`，将输出的 Hash 与清单第一列逐字比对，字母大小写不影响结果。 |
-| macOS | `shasum -a 256 -c SHA256SUMS-1.8.0.txt` |
-| Linux | `sha256sum -c SHA256SUMS-1.8.0.txt` |
+在[最新发行版](https://github.com/W-SING-HUNG/rendeloom/releases/latest)的 **Assets** 中，将同一版本的 `rendeloom-VERSION.zip` 和 `SHA256SUMS-VERSION.txt` 保存到一个空目录。清单对应的是这份具名 ZIP，而不是 GitHub 自动生成的 *Source code (zip)* 或 *tar.gz*。
+
+先进入该目录校验，再解压：
+
+| 系统 | 命令 | 通过时的结果 |
+| --- | --- | --- |
+| Windows PowerShell | `Get-FileHash .\rendeloom-*.zip -Algorithm SHA256` | **Hash** 与校验清单第一列完全相同，字母大小写不限。 |
+| macOS | `shasum -a 256 -c SHA256SUMS-*.txt` | ZIP 文件名后显示 `OK`。 |
+| Linux | `sha256sum -c SHA256SUMS-*.txt` | ZIP 文件名后显示 `OK`。 |
 
 ## 开始、停止与再次启动
 

@@ -20,6 +20,15 @@ jobs:
         run: |
           npm run release:source
           (cd public/downloads && sha256sum -c "SHA256SUMS-$(node -p "require('../../package.json').version").txt")
+      - name: Check the local development kit
+        run: |
+          python3 scripts/development-kit.py
+          cd release-artifacts
+          sha256sum -c *-development.sha256.txt
+          unzip -q *-development.zip -d "$RUNNER_TEMP/local-kit"
+          cd "$RUNNER_TEMP"/local-kit/RendeLoom-*-dev
+          node tools/verify-source.mjs
+          node tools/workspace.mjs doctor
       - run: npm run build
       - name: Verify the public download routes
         run: npm run verify:downloads
@@ -52,6 +61,13 @@ jobs:
           persist-credentials: false
       - run: docker compose up -d --build --wait --wait-timeout 90
       - run: curl --fail --silent --show-error http://localhost:3000/healthz
+      - name: Check the notices shipped in the running image
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in LICENSE docs/SECURITY.md docs/password-list-license.txt public/vendor/LICENSE-motion-mini.txt; do
+            docker compose exec -T rendeloom cat "/app/$file" | cmp "$file" -
+          done
       - name: Clean up this runner
         if: always()
         run: docker compose down -v

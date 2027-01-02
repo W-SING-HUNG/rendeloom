@@ -1,4 +1,4 @@
-import { wallString, zonedFormatter } from "./iana-clock.js";
+import { wallString } from "./iana-clock.js";
 import { t as rlText, locale, setLocale } from "./i18n.js";
 // Local-only iCalendar comparison. A busy interval uses [start, end), so adjacent appointments do not conflict.
 const DAY = 86400000,
@@ -845,7 +845,7 @@ if (
   };
 }
 
-export function mountBusyCheck(container, config) {
+export function mountBusyCheck(container, config, formatCandidateTime) {
   if (!container) return;
   const el = (type, text) => {
     const e = document.createElement(type);
@@ -972,8 +972,7 @@ export function mountBusyCheck(container, config) {
               " Some events could not be expanded. Review times marked “Check manually”.",
             )
           : "");
-      const f = zonedFormatter(locale(), {
-        timeZone: config.timezone || "UTC",
+      const dateOptions = {
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -981,7 +980,7 @@ export function mountBusyCheck(container, config) {
         hour: "2-digit",
         minute: "2-digit",
         hourCycle: "h23",
-      });
+      };
       for (const r of out.slots) {
         const s = config.slots.find((x) => x.id === r.id);
         const i = el("li"),
@@ -994,7 +993,7 @@ export function mountBusyCheck(container, config) {
             }[r.status],
           );
         i.dataset.status = r.status;
-        i.append(el("span", f.format(new Date(s.start))), v);
+        i.append(el("span", formatCandidateTime(s.start, config.timezone || "UTC", dateOptions)), v);
         results.append(i);
       }
     } catch (e) {
